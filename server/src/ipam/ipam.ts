@@ -98,7 +98,9 @@ export function allocateSegmentPrefix(
   len?: number,
 ): string | null {
   const net = cidrOf(networkCidr);
-  const l = len ?? (net.family === 4 ? DEFAULT_SEGMENT_V4_LEN : DEFAULT_SEGMENT_V6_LEN);
+  // Default segment size, shrunk for small networks so a /24 (v4) or /60 (v6) network still has room
+  // for the gateway's subnet plus the two default segments (a /24 gets /26 segments).
+  const l = len ?? Math.max(net.family === 4 ? DEFAULT_SEGMENT_V4_LEN : DEFAULT_SEGMENT_V6_LEN, net.len + 2);
   const gw = parseIp(gatewayAddress(networkCidr))!;
   return firstFreePrefix(networkCidr, l, taken, (c) => containsAddr(c, gw.family, gw.addr));
 }

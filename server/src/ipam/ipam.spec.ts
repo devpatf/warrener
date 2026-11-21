@@ -70,12 +70,20 @@ describe('segments', () => {
     ]);
   });
 
+  it('default segments shrink for small networks (/24, /60)', () => {
+    expect(defaultSegments('10.42.42.0/24', 'fd3a:12:34:100::/60')).toEqual([
+      { name: 'devices', purpose: 'devices', ipv4Cidr: '10.42.42.64/26', ipv6Cidr: 'fd3a:12:34:101::/64' },
+      { name: 'machines', purpose: 'machines', ipv4Cidr: '10.42.42.128/26', ipv6Cidr: 'fd3a:12:34:102::/64' },
+    ]);
+  });
+
   it.each([
     ['100.64.0.0/16', ['100.64.1.0/24', '100.64.2.0/24'], undefined, '100.64.3.0/24'],
     ['100.64.0.0/16', ['100.64.1.0/24', '100.64.3.0/24'], undefined, '100.64.2.0/24'],
     ['100.64.0.0/16', [], 26, '100.64.0.64/26'],
     ['fd3a:12:34:100::/56', ['fd3a:12:34:101::/64'], undefined, 'fd3a:12:34:102::/64'],
-    ['100.64.0.0/24', [], undefined, null],
+    ['100.64.0.0/24', [], undefined, '100.64.0.64/26'],
+    ['100.64.0.0/24', ['100.64.0.64/26', '100.64.0.128/26', '100.64.0.192/26'], undefined, null],
   ])('in %s taken=%j len=%p → %p', (net, taken, len, out) => {
     expect(allocateSegmentPrefix(net, taken, len)).toBe(out);
   });
