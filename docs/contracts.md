@@ -54,12 +54,13 @@ interface Segment { id: string; networkId: string; name: string; ipv4Cidr: strin
 
 type PeerKind = 'machine' | 'device';
 type PeerStatus = 'active' | 'expired' | 'disabled';
-interface Peer { id: string; kind: PeerKind; networkId: string; segmentId: string; gatewayId: string;
+interface Peer { id: string; kind: PeerKind; networkId: string; segmentId: string; gatewayId?: string; // absent while no gateway is enrolled
   name: string; hostname: string; publicKey: string; ipv4: string; ipv6: string; tags: string[];
   userId?: string; userDisplayName?: string; os?: string; version?: string; status: PeerStatus;
   online: boolean;               // lastHandshakeAt within 180 s
   expiresAt?: string; lastSeenAt?: string; lastHandshakeAt?: string; endpoint?: string;
-  rxBytes: number; txBytes: number; routeIds: string[]; dnsName: string; createdAt: string; }
+  rxBytes: number; txBytes: number;  // from the peer's perspective (gateway counters swapped)
+  routeIds: string[]; dnsName: string; createdAt: string; }
 
 interface EnrollmentKey { id: string; kind: 'machine' | 'gateway'; name: string; prefix: string;
   networkId?: string; segmentId?: string; reusable: boolean; maxUses?: number; uses: number;
@@ -146,8 +147,8 @@ GET    /routes?status=&networkId=   POST /routes/:id/approve  POST /routes/:id/r
 POST   /routes/:id/disable   PATCH /routes/:id { mode?, description? }
 
 GET    /policies   POST /policies   GET/PATCH/DELETE /policies/:id
-PUT    /policies   { policies: PolicyInput[] , prune: boolean }   → { created, updated, deleted }  (declarative apply by name)
-POST   /policies/test { from: { peerId } | { userId } | { cidr }, to: { peerId } | { cidr },
+PUT    /policies   { policies: PolicyInput[] , prune: boolean }   → { created: string[], updated: string[], deleted: string[] }  (policy names; declarative apply by name)
+POST   /policies/test { from: { peerId } | { userId } | { cidr }, to: { peerId } | { cidr },   // cidr also accepts a bare address
          protocol: 'tcp'|'udp'|'icmp', port?: number }
        → { allowed: boolean, matched: { id, name }[], reason?: string,
            path: { from: { label, address }, gateway: { label }, to: { label, address } } }
@@ -178,6 +179,7 @@ or `http://[::1]:<port>/callback` (RFC 8252 §7.3, port ignored when matching). 
 ```
 GET  /oauth/authorize?response_type=code&client_id=&redirect_uri=&code_challenge=&code_challenge_method=S256&state=&scope=
      → no session: 302 /#/login?returnTo=<this url>; session: 302 /#/oauth/consent?request=<id>
+GET  /api/v1/oauth/consent/:request (cookie) → { clientId, clientName, scope, redirectUri, requestedAt }   (404 code REQUEST_EXPIRED)
 POST /api/v1/oauth/consent/:request { approve: boolean, hostname? } (cookie)  → { redirectTo }
 POST /oauth/token   (application/x-www-form-urlencoded)
      grant_type=authorization_code&code=&redirect_uri=&client_id=&code_verifier=
@@ -187,7 +189,7 @@ POST /oauth/token   (application/x-www-form-urlencoded)
      errors RFC 6749/8628: invalid_grant, authorization_pending, slow_down, expired_token, access_denied
 POST /oauth/device/code  client_id=&scope=  → { device_code, user_code: "ABCD-EFGH",
      verification_uri: "<base>/#/device", verification_uri_complete, expires_in: 600, interval: 5 }
-GET  /api/v1/oauth/device/:userCode (cookie) → { clientId, clientName, requestedAt }
+GET  /api/v1/oauth/device/:userCode (cookie) → { clientId, clientName, requestedAt, userCode, scope }   (404 code DEVICE_CODE_INVALID)
 POST /api/v1/oauth/device/:userCode { approve: boolean } (cookie)
 POST /oauth/revoke  token=&client_id=
 ```
@@ -234,7 +236,7 @@ PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) 
   "peer":      { "id": "…", "name": "cobalt", "kind": "machine", "networkId": "…", "dnsName": "cobalt.home.warrener.internal" },
   "interface": { "name": "wrn0", "addresses": ["100.64.1.7/32", "fd3a:12:34:100::7/128"], "mtu": 1380 },
   "gateway":   { "publicKey": "base64", "endpoint": "gw.example.org:51820", "keepaliveSeconds": 25,
-                 "allowedIPs": ["100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24", "192.168.1.20/32"] },
+                 "allowedIPs": ["100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24", "192.168.1.20/32"] } | null,  // null: no gateway enrolled yet
   "dns":       { "servers": ["100.64.0.1", "fd3a:12:34:100::1"], "searchDomains": ["home.warrener.internal"] } | null,
   "routes":    { "advertise": [ { "cidr": "192.168.1.0/24", "mode": "masquerade", "status": "approved" } ] },
   "expiresAt": "2026-11-22T08:00:00Z" | null
@@ -293,3 +295,29 @@ GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on e
 ```
 State on disk: `/var/lib/warrener/state.json` (0600, root) holds private key, tokens, last applied map.
 The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).
+
+## 6. Server clarifications (v1)
+
+Decisions the server made where the sections above were open; clients can rely on them.
+
+- **Selectors:** `network`/`segment` resolve to their prefixes (v4+v6); `any` to all active peers plus all approved
+  routes of active routers; `user`/`group` to active, non-expired devices of active users; `tag` to active machines;
+  `cidr` must lie inside an approved route (checked on save → 400 `CIDR_NOT_IN_ROUTE`, and at compile time).
+- **GatewayMap `firewall.rules`** contain only enabled policies where at least one family has both a source and a
+  destination. A family whose `src*` or `dst*` array is empty must be skipped for that rule. Rules are sorted by
+  policy name; set entries are aggregated CIDRs (host routes as `/32` / `/128`).
+- **Peers without an explicit gateway** are served by the oldest enrolled gateway. v1 supports one active gateway.
+- **Joinable networks:** admins may connect devices to any network; members to networks whose `deviceGroupIds`
+  intersect their groups. `POST /api/agent/v1/devices` requires an OAuth access token (`401 OAUTH_REQUIRED` otherwise).
+- **Agent 401 codes:** an unknown/rotated token is `TOKEN_REVOKED`; a device whose owner is not active is
+  `PEER_DISABLED`. A long-poll that is waiting returns 401 as soon as the peer is disabled/expired.
+- **Device rename / re-enroll:** enrolling again with the same public key in the same network rotates the
+  machine token (same peer, same addresses); a key used by another peer → `409 PUBLIC_KEY_IN_USE`.
+- **OIDC callback redirects** to `/#/login?error=<code>` with code `pending_approval`, `account_disabled`,
+  `not_provisioned`, `account_exists`, `oidc_failed`, `oidc_state`, `oidc_missing_claims` or `oidc_unavailable`.
+- **SSE for members:** only `revision` and `peer.*` events of their own devices.
+- **Error codes** (`code` field) used by the server include `UNAUTHENTICATED`, `CSRF`, `ADMIN_REQUIRED`,
+  `INSUFFICIENT_SCOPE`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `TOTP_REQUIRED`, `TOTP_INVALID`, `ACCOUNT_PENDING`,
+  `ACCOUNT_DISABLED`, `SETUP_DONE`, `LAST_ADMIN`, `ALREADY_EXISTS`, `NAME_TAKEN`, `PREFIX_OVERLAP`, `ROUTE_OVERLAP`,
+  `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
+  `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`.
