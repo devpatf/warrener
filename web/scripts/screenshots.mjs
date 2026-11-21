@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 const base = process.argv[2] || 'http://127.0.0.1:5180';
 const filter = process.argv[3] || '';
 const out = process.argv[4] || 'docs/screenshots';
+const suffix = process.env.LOCALE ? `-${process.env.LOCALE}` : '';
 const themes = (process.env.THEMES || 'light,dark').split(',');
 const viewports = (process.env.VIEWPORTS || 'desktop,mobile').split(',');
 const VP = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -52,8 +53,14 @@ const browser = await chromium.launch();
 const errors = [];
 for (const theme of themes) {
   for (const vpName of viewports) {
-    const ctx = await browser.newContext({ viewport: VP[vpName], deviceScaleFactor: vpName === 'mobile' ? 2 : 1, colorScheme: theme, reducedMotion: 'no-preference' });
-    await ctx.addInitScript((th) => localStorage.setItem('warrener.theme', th), theme);
+    const ctx = await browser.newContext({ viewport: VP[vpName], deviceScaleFactor: vpName === 'mobile' ? 2 : 1, colorScheme: theme, reducedMotion: process.env.REDUCED === '1' ? 'reduce' : 'no-preference' });
+    await ctx.addInitScript(
+      ([th, loc]) => {
+        localStorage.setItem('warrener.theme', th);
+        if (loc) localStorage.setItem('warrener.locale', loc);
+      },
+      [theme, process.env.LOCALE || ''],
+    );
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && errors.push(`${theme}/${vpName}: ${m.text()}`));
     page.on('pageerror', (e) => errors.push(`${theme}/${vpName}: ${e.message}`));
@@ -108,7 +115,7 @@ for (const theme of themes) {
         await page.click('button[type=submit]');
         await page.waitForTimeout(900);
       }
-      const file = `${out}/${name}-${theme}-${vpName}.png`;
+      const file = `${out}/${name}-${theme}-${vpName}${suffix}.png`;
       await page.screenshot({ path: file, fullPage: full });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       console.log(file + (overflow ? '  !! horizontal overflow' : ''));

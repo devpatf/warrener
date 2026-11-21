@@ -88,7 +88,14 @@
   font-weight: 620;
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .cardSub {
+    flex-basis: 100%;
+  }
 }
 .cardSub {
   color: var(--text-3);
