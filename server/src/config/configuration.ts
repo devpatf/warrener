@@ -48,7 +48,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, fresh = false):
     downloadsDir: env.DOWNLOADS_DIR ? path.resolve(env.DOWNLOADS_DIR) : undefined,
     trustProxy:
       tp === undefined || tp === '' ? false : /^\d+$/.test(tp) ? Number(tp) : tp === 'true' ? true : tp,
-    swaggerEnabled: bool(env.SWAGGER_ENABLED, true),
+    swaggerEnabled: bool(env.SWAGGER_ENABLED, !production),
     netmapHoldMs: Number(env.NETMAP_HOLD_MS ?? 50_000),
     rateLimitDisabled: bool(env.RATE_LIMIT_DISABLED, false),
     sessionTtlHours: Number(env.SESSION_TTL_HOURS ?? 24 * 7),

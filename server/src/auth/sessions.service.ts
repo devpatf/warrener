@@ -28,7 +28,7 @@ export class SessionsService {
       .executeTakeFirstOrThrow();
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
-      secure: cfg.production,
+      secure: cfg.publicUrl.startsWith('https://'),
       sameSite: 'lax',
       path: '/',
       expires,

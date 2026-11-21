@@ -1,5 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { KYSELY, Db } from '../src/database/database.module';
+import { PeersService } from '../src/peers/peers.service';
 import { Agent, createApp, createNetwork, deviceLogin, enrollGateway, enrollMachine, setupAdmin, wgKey } from './helpers';
 
 describe('agent API: enrollment → netmap long-poll (e2e)', () => {
@@ -226,5 +228,21 @@ describe('agent API: enrollment → netmap long-poll (e2e)', () => {
     expect(n.ipv4).not.toBe(m.ipv4);
     await netmap(m.token).expect(401);
     await admin.delete(`/api/v1/networks/${net.id}`).expect(409);
+  });
+
+  it('the expiry sweeper ends sessions and wakes the gateway', async () => {
+    const tok = await deviceLogin(app, admin);
+    const d = await http().post('/api/agent/v1/devices').set('Authorization', `Bearer ${tok.access_token}`).send({ networkId: net.id, publicKey: wgKey(), hostname: 'short', os: 'l', version: '1' }).expect(201);
+    const g0 = await netmap(gw.token).expect(200);
+    expect(g0.body.map.peers.map((p: { name: string }) => p.name)).toContain('short');
+    await app.get<Db>(KYSELY).updateTable('peers').set({ expires_at: new Date(Date.now() - 1000) }).where('id', '=', d.body.peerId).execute();
+    const waiting = netmap(gw.token, g0.body.hash);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await app.get(PeersService).sweep()).toBeGreaterThanOrEqual(1);
+    const g1 = await waiting.expect(200);
+    expect(g1.body.map.peers.map((p: { name: string }) => p.name)).not.toContain('short');
+    expect((await netmap(d.body.token).expect(401)).body.code).toBe('SESSION_EXPIRED');
+    const audit = await admin.get(`/api/v1/audit?action=device.expire&targetId=${d.body.peerId}`).expect(200);
+    expect(audit.body.total).toBe(1);
   });
 });

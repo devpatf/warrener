@@ -101,7 +101,7 @@ export class OidcService {
     };
     res.cookie(OIDC_STATE_COOKIE, this.tokens.signState({ ...st }), {
       httpOnly: true,
-      secure: loadConfig().production,
+      secure: loadConfig().publicUrl.startsWith('https://'),
       sameSite: 'lax',
       path: '/api/v1/auth/oidc',
       maxAge: 600_000,
