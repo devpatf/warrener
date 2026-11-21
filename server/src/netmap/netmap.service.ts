@@ -122,22 +122,26 @@ export class NetmapService implements OnModuleInit, OnModuleDestroy {
   /** Current compiled state; recomputed only when the revision moved. */
   async current(): Promise<State> {
     const rev = await this.db.selectFrom('revisions').select('revision').where('id', '=', 1).executeTakeFirstOrThrow();
-    if (this.state && this.state.revision === Number(rev.revision)) return this.state;
-    if (!this.loading) {
-      this.loading = (async () => {
-        const t0 = Date.now();
-        const snap = await this.loadSnapshot();
-        const st: State = { revision: snap.revision, snap, compiled: compile(snap), maps: new Map() };
-        this.logger.debug(`compiled revision ${snap.revision} in ${Date.now() - t0} ms`);
-        if (!this.state || this.state.revision <= st.revision) this.state = st;
-        return st;
-      })().finally(() => {
-        this.loading = null;
-      });
+    const want = Number(rev.revision);
+    for (;;) {
+      if (this.state && this.state.revision >= want) return this.state;
+      if (!this.loading) {
+        this.loading = (async () => {
+          const t0 = Date.now();
+          const snap = await this.loadSnapshot();
+          const st: State = { revision: snap.revision, snap, compiled: compile(snap), maps: new Map() };
+          this.logger.debug(`compiled revision ${snap.revision} in ${Date.now() - t0} ms`);
+          if (!this.state || this.state.revision <= st.revision) this.state = st;
+          return st;
+        })().finally(() => {
+          this.loading = null;
+        });
+      }
+      // A load that started before `want` was committed may return an older
+      // revision: loop and load again rather than serve a stale map.
+      const st = await this.loading;
+      if (st.revision >= want) return st;
     }
-    const st = await this.loading;
-    // A newer revision may have landed while loading; good enough (next event recomputes).
-    return st;
   }
 
   private mapFor(st: State, key: AgentKey): NetmapResponse | null {

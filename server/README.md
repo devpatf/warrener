@@ -51,4 +51,4 @@ Rules of thumb:
 ## Known limits (v1)
 
 - One active gateway (peers without explicit gateway use the oldest one); waiters are in-process (single instance).
-- OIDC upstream is not covered by automated tests against a real IdP.
+- OIDC upstream is tested against a mock IdP (`test/oidc.e2e-spec.ts`), not against real providers.
