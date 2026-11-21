@@ -88,6 +88,14 @@ docker run -d --name warrener-gateway --restart unless-stopped \
 
 The dashboard shows the gateway as online once its first status report arrives.
 
+**Gateway or subnet router directly on a host** (`wrn daemon --gateway` via systemd, or a router installed with
+`install.sh`): if the host's iptables `FORWARD` chain drops by default — Docker sets `-P FORWARD DROP`, ufw does
+the same — that chain would drop tunnel traffic even though Warrener's own nftables table accepts it. `wrn`
+detects this and inserts narrowly scoped accept rules tagged `warrener` (gateway: `-i wrn0 -o wrn0`; router:
+`-i wrn0 -d <approved route>` plus established replies) into `DOCKER-USER`, or at the top of `FORWARD` without
+Docker, for IPv4 and IPv6, and removes them on `wrn down`. Policies are still enforced by `table inet warrener`.
+Inside the gateway container (own network namespace) nothing of this is needed.
+
 ## 4. Enroll a machine (server / VM / subnet router)
 
 1. Dashboard → **Keys** → *Create enrollment key* for a network (optionally with tags, reusable).
@@ -124,10 +132,14 @@ CLI alternative: `wrn login --server https://warrener.example.org && wrn up`.
 The images compile Go, so on the development workstation always hold the Go lock:
 
 ```bash
-scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile -t warrener/server .
-scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile -t warrener/wrn .
+V="--build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD)"
+scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile $V -t warrener/server .
+scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile $V -t warrener/wrn .
 desktop/scripts/build-in-docker.sh      # → desktop/build/packages/*.deb, *.rpm
 ```
+
+Without `VERSION` the binaries report `dev`. `docker compose build` passes `WARRENER_VERSION` /
+`WARRENER_COMMIT` from `.env`.
 
 `wrn` packages: build the binary to `go/bin/wrn` (`cd go && CGO_ENABLED=0 go build -o bin/wrn ./cmd/wrn`),
 then `cd deploy/packaging && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t /tmp`.

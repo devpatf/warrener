@@ -275,6 +275,13 @@ Gateway behaviour: interface + peers (prune peers whose `expiresAt` passed, even
 table; per-rule named counters `pol_<policyId-without-dashes>` reported as `policyCounters`), DNS responder on
 `dns.listen` port 53 (UDP+TCP), forwarding unknown names upstream.
 
+Host firewall compatibility (gateway and subnet router): when the host's iptables `FORWARD` chain drops by
+default (Docker's `-P FORWARD DROP`, ufw), the agent inserts accept rules commented `warrener` — into
+`DOCKER-USER` if it exists, else at the top of `FORWARD`, for iptables and ip6tables — and removes them on
+teardown: gateway `-i wrn0 -o wrn0 -j ACCEPT`; router `-i wrn0 -d <approved route> -j ACCEPT` per route and
+`-o wrn0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`. Policy enforcement stays in `inet warrener`.
+Without iptables, or with policy `ACCEPT` and no `DOCKER-USER`, nothing is touched.
+
 `hash` = sha256 hex of the canonical JSON of `map` (server computes; agent echoes it back in `/status`).
 
 ## 5. Local daemon IPC (`wrn daemon` ⇄ `wrn` CLI / Warrener Desktop)
