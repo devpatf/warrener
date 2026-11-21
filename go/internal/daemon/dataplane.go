@@ -23,6 +23,9 @@ import (
 
 func versionString() string { return version.Version }
 
+// errNoGateway: the PeerMap has gateway: null (contract §4); not an error state.
+var errNoGateway = errors.New("waiting for a gateway to be enrolled")
+
 // applyEnvelope decodes and applies a map, then records the result.
 func (d *Daemon) applyEnvelope(ctx context.Context, env *netmap.Envelope) {
 	kind := env.Kind
@@ -93,10 +96,17 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	if err != nil {
 		return err
 	}
+	if m.Gateway == nil || m.Gateway.PublicKey == "" {
+		// No gateway enrolled yet: keep the interface down, keep polling.
+		if err := d.deps.Host.DeleteLink(iface); err != nil {
+			d.log.Warn("delete interface", "err", err)
+		}
+		return errNoGateway
+	}
 	var errs []error
 	var peers []wg.PeerSpec
 	var allowed []netip.Prefix
-	if gw := m.Gateway; gw != nil && gw.PublicKey != "" {
+	if gw := m.Gateway; gw != nil {
 		gwKey, err := wgtypes.ParseKey(gw.PublicKey)
 		if err != nil {
 			return fmt.Errorf("gateway public key: %w", err)
@@ -118,8 +128,6 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		}
 		ka := time.Duration(gw.KeepaliveSeconds) * time.Second
 		peers = []wg.PeerSpec{{PublicKey: gwKey, Endpoint: ep, Keepalive: ka, AllowedIPs: allowed}}
-	} else {
-		errs = append(errs, errors.New("no gateway enrolled yet"))
 	}
 	routes := allowed
 	if !d.opt.AcceptLocalOverlap {

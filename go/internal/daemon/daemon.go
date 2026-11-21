@@ -471,6 +471,8 @@ func (d *Daemon) Status() ipc.Status {
 	case rt.applied == nil:
 		s.State = ipc.StateConnecting
 		s.Error = rt.lastErr
+	case rt.applyErr == errNoGateway.Error():
+		s.State, s.Error = ipc.StateConnecting, rt.applyErr
 	case rt.applyErr != "":
 		s.State, s.Error = ipc.StateError, rt.applyErr
 	case s.Mode == ipc.ModeGateway:

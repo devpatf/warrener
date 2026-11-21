@@ -266,6 +266,23 @@ func TestApplyPeerSkipsLocalOverlap(t *testing.T) {
 	}
 }
 
+func TestApplyPeerNullGateway(t *testing.T) {
+	r := newRig(t, Options{})
+	m := peerMap(t)
+	_ = r.d.applyPeer(context.Background(), m)
+	m.Gateway = nil
+	r.d.applyEnvelope(context.Background(), mustEnv(t, netmap.KindPeer, m))
+	if _, ok := r.host.Links["wrn0"]; ok {
+		t.Error("interface must be down without a gateway")
+	}
+	r.d.session = &session{}
+	r.d.st.Mode, r.d.st.AgentToken, r.d.st.ServerURL = ipc.ModeMachine, "wpt_x", "http://x"
+	if s := r.d.Status(); s.State != ipc.StateConnecting || !strings.Contains(s.Error, "gateway") {
+		t.Errorf("status = %+v", s)
+	}
+	r.d.session = nil
+}
+
 func parsePfx(ss ...string) (out []netip.Prefix) {
 	for _, s := range ss {
 		p, _ := netmap.ParsePrefix(s)
