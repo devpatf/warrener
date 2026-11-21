@@ -1,0 +1,44 @@
+# nfpm config for the wrn agent/CLI (.deb/.rpm). Paths are relative to deploy/packaging/.
+#   WRN_BINARY=../../go/bin/wrn-linux-amd64 VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t out/
+name: wrn
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: none
+release: "1"
+section: net
+priority: optional
+maintainer: Warrener <warrener@farnkopf.dev>
+vendor: Warrener
+homepage: https://github.com/devpatf/warrener
+license: Apache-2.0
+description: |-
+  Warrener agent and CLI.
+  wrn daemon keeps this host connected to a Warrener network (device, machine, subnet router
+  or gateway); wrn is the admin and join CLI. Warrener Desktop talks to the daemon's socket.
+
+recommends:
+  - wireguard-tools
+  - nftables
+suggests:
+  - systemd-resolved
+
+contents:
+  - src: ${WRN_BINARY}
+    dst: /usr/bin/wrn
+    file_info: { mode: 0755 }
+  - src: ../systemd/wrn.service
+    dst: /usr/lib/systemd/system/wrn.service
+  - src: ./wrn.default
+    dst: /etc/default/wrn
+    type: config|noreplace
+    packager: deb
+  - src: ./wrn.default
+    dst: /etc/sysconfig/wrn
+    type: config|noreplace
+    packager: rpm
+
+scripts:
+  postinstall: ./wrn-postinstall.sh
+  preremove: ./wrn-preremove.sh
+  postremove: ./wrn-postremove.sh

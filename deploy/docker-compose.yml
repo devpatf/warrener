@@ -1,0 +1,81 @@
+# Warrener production stack: server (API + dashboard) + PostgreSQL 17, optional gateway.
+#   cp .env.example .env                       # fill in the secrets
+#   docker compose up -d                       # server + database
+#   docker compose --profile gateway up -d     # … plus the gateway on this host
+# Put a TLS-terminating reverse proxy in front of port 3300 (PUBLIC_URL must be that https URL).
+name: warrener
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-warrener}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-warrener}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: ${WARRENER_SERVER_IMAGE:-warrener/server:latest}
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3300}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-warrener}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-warrener}}
+      WEB_DIST_DIR: /app/web/dist
+      DOWNLOADS_DIR: /app/downloads
+    ports:
+      - "${SERVER_BIND:-127.0.0.1}:${PORT:-3300}:${PORT:-3300}"
+
+  # The hub: terminates all WireGuard tunnels, routes, enforces policies (nftables), answers DNS.
+  # It runs in its own network namespace; only UDP 51820 is published. The first start enrolls with
+  # WARRENER_GATEWAY_KEY (wgk_…); afterwards the token in the state volume is used.
+  gateway:
+    profiles: ["gateway"]
+    image: ${WARRENER_WRN_IMAGE:-warrener/wrn:latest}
+    build:
+      context: ..
+      dockerfile: deploy/wrn.Dockerfile
+    restart: unless-stopped
+    command: ["--gateway"]
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      # The gateway talks to the server over the compose network; peers use PUBLIC_URL.
+      WARRENER_SERVER: ${WARRENER_GATEWAY_SERVER:-http://server:3300}
+      WARRENER_ENROLL_KEY: ${WARRENER_GATEWAY_KEY:-}
+      WARRENER_ENDPOINT: ${WARRENER_GATEWAY_ENDPOINT:-}
+      WARRENER_LOG_LEVEL: ${WARRENER_LOG_LEVEL:-info}
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun # only used by the userspace fallback (no kernel module)
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.conf.all.src_valid_mark: "1"
+    ports:
+      - "51820:51820/udp"
+    volumes:
+      - gateway-state:/var/lib/warrener
+
+volumes:
+  pgdata:
+  gateway-state:
