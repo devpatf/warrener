@@ -1,0 +1,370 @@
+/* ---------- badge ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 560;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.badge[data-tone='ok'] {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.badge[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+.badge[data-tone='error'] {
+  background: var(--error-soft);
+  color: var(--error);
+}
+.badge[data-tone='signal'] {
+  background: var(--signal-soft);
+  color: var(--signal-text);
+}
+.badge[data-tone='outline'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* ---------- status dot + handshake ring ---------- */
+.dotWrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+.dot[data-state='online'] {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+.dot[data-state='warn'] {
+  background: var(--warn);
+}
+.dot[data-state='error'] {
+  background: var(--error);
+}
+.dot[data-state='offline'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--idle);
+}
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ok);
+  pointer-events: none;
+  animation: ring 1400ms var(--ease) forwards;
+}
+@keyframes ring {
+  from {
+    transform: scale(0.8);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    display: none;
+  }
+}
+
+/* ---------- network swatch ---------- */
+.swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+  background: var(--c);
+}
+.netTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* ---------- address chip ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-ligatures: none;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.chipText {
+  padding: 0 4px 0 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.dim {
+  color: var(--text-2);
+}
+.chipCopy {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  height: 100%;
+  width: 22px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 0 5px 5px 0;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.chipCopy:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+/* ---------- copy icon morph ---------- */
+.copyIcon {
+  position: relative;
+  display: grid;
+  width: 14px;
+  height: 14px;
+}
+.copyIcon > svg {
+  grid-area: 1 / 1;
+  transition:
+    transform var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+.copyIcon .check {
+  opacity: 0;
+  transform: scale(0.4) rotate(-20deg);
+  color: var(--ok);
+}
+.copyIcon[data-done='true'] .copy {
+  opacity: 0;
+  transform: scale(0.4);
+}
+.copyIcon[data-done='true'] .check {
+  opacity: 1;
+  transform: none;
+}
+
+.copyBtn {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-ctl);
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.copyBtn:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+/* ---------- command block ---------- */
+.cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-align: left;
+}
+.cmd > button {
+  margin: -4px -2px -4px 0;
+}
+.cmdPrompt {
+  line-height: 1.55;
+  color: var(--signal-text);
+  user-select: none;
+  flex: none;
+}
+.cmdText {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+/* ---------- tag ---------- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  white-space: nowrap;
+}
+.tag::before {
+  content: '#';
+  color: var(--text-3);
+}
+
+/* ---------- avatar ---------- */
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.02em;
+  color: var(--signal-text);
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 1px var(--signal-line);
+}
+
+/* ---------- capacity bar ---------- */
+.capacity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.capTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.capFill {
+  height: 100%;
+  width: 100%;
+  border-radius: 3px;
+  background: var(--c, var(--signal));
+  transform-origin: left center;
+  transform: scaleX(var(--v));
+  animation: grow 700ms var(--ease) both;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capFill {
+    animation: none;
+  }
+}
+.capFill[data-level='warn'] {
+  background: var(--warn);
+}
+.capFill[data-level='error'] {
+  background: var(--error);
+}
+.capMeta {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* ---------- rolling number ---------- */
+.roll {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+}
+.digit {
+  display: inline-block;
+  animation: digitIn 320ms var(--ease) both;
+}
+@keyframes digitIn {
+  from {
+    transform: translateY(55%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .digit {
+    animation: wrn-fade 160ms both;
+  }
+}
+
+/* ---------- skeleton ---------- */
+.skel {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--skeleton);
+}
+.skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+  transform: translateX(-100%);
+  animation: shimmer 1800ms ease-in-out infinite;
+  opacity: 0.6;
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ---------- kbd ---------- */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--text-3);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 var(--line-strong);
+}

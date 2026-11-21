@@ -1,0 +1,31 @@
+import type { RoutesMessages } from '../en/routes';
+
+export const routes: RoutesMessages = {
+  title: 'Routes',
+  subtitle: 'Subnetze, die Machines dem Overlay anbieten, z. B. ein Heim- oder Büro-LAN. Neue Routes warten auf Freigabe.',
+  tabs: { pending: 'Ausstehend', approved: 'Freigegeben', other: 'Abgelehnt & deaktiviert' },
+  advertisedBy: (peer: string) => `angekündigt von ${peer}`,
+  approve: 'Freigeben',
+  reject: 'Ablehnen',
+  disable: 'Deaktivieren',
+  approvedToast: (cidr: string) => `${cidr} freigegeben`,
+  rejectedToast: (cidr: string) => `${cidr} abgelehnt`,
+  disabledToast: (cidr: string) => `${cidr} deaktiviert`,
+  modes: { masquerade: 'Masquerade', routed: 'Geroutet' } as Record<string, string>,
+  modeHint: {
+    masquerade: 'Der Router übersetzt Overlay-Verkehr auf seine eigene LAN-Adresse. Im LAN ist nichts zu konfigurieren.',
+    routed: 'Kein NAT. Der LAN-Router benötigt eine statische Route zurück ins Overlay über diese Machine:',
+  },
+  routedCmd: (via: string) => `ip route add 100.64.0.0/10 via ${via}`,
+  routerLanIp: '<Router-LAN-IP>',
+  cols: { cidr: 'Subnetz', router: 'Router', network: 'Network', mode: 'Modus', approved: 'Freigegeben', status: 'Status' },
+  status: { pending: 'Ausstehend', approved: 'Freigegeben', rejected: 'Abgelehnt', disabled: 'Deaktiviert' } as Record<string, string>,
+  approvedBy: (who: string, when: string) => `${who}, ${when}`,
+  emptyPending: 'Keine wartenden Routes. Machines kündigen Subnetze an mit:',
+  emptyApproved: 'Noch keine freigegebenen Routes.',
+  emptyOther: 'Hier ist nichts.',
+  confirmReject: (cidr: string) => `${cidr} ablehnen?`,
+  confirmRejectText: 'Der Router kündigt das Subnetz weiterhin an, es ist jedoch nicht über das Overlay erreichbar.',
+  overlapHint: 'Freigegebene Routes dürfen sich nicht mit Networks oder anderen freigegebenen Routes überschneiden.',
+  usePolicy: 'Erlauben Sie nach der Freigabe den Zugriff auf das Subnetz mit einer Policy (Ziel: Route oder CIDR).',
+};
