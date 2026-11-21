@@ -15,9 +15,10 @@
     "test": "jest --maxWorkers=2",
     "test:e2e": "jest --config test/jest-e2e.config.js --runInBand",
     "test:all": "npm test && npm run test:e2e",
-    "migrate": "ts-node -r tsconfig-paths/register src/database/migrate.ts up",
-    "migrate:down": "ts-node -r tsconfig-paths/register src/database/migrate.ts down",
-    "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts"
+    "migrate": "ts-node src/database/migrate.ts up",
+    "migrate:down": "ts-node src/database/migrate.ts down",
+    "seed": "ts-node src/database/seed.ts",
+    "simulate": "ts-node src/database/seed.ts --simulate"
   },
   "jest": {
     "moduleFileExtensions": ["js", "json", "ts"],
