@@ -258,6 +258,12 @@ p('device', office, 'ben-xps', { owner: ben, os: 'Arch Linux', hostname: 'xps13'
 p('device', office, 'chloe-framework', { owner: chloe, os: 'Fedora 43', hostname: 'framework' });
 p('device', lab, 'chloe-framework', { owner: chloe, os: 'Fedora 43', hostname: 'framework', online: false });
 p('device', lab, 'dmitri-laptop', { owner: dmitri, os: 'Ubuntu 24.04', hostname: 'dv-laptop', online: false, status: 'disabled', expiresAt: null });
+// VITE_MOCK_CROWD=n adds n more machines, to check the topology on a crowded ring.
+const crowd = Number(import.meta.env.VITE_MOCK_CROWD ?? 0);
+for (let i = 1; i <= crowd; i++) {
+  const set = [home, office, lab][i % 3];
+  p('machine', set, `worker-${String(i).padStart(2, '0')}${i % 4 === 0 ? '-long-hostname' : ''}`, { tags: ['worker'], online: i % 5 !== 0 });
+}
 
 export function recountNetworks() {
   for (const net of networks) {

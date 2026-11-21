@@ -25,6 +25,20 @@ interface Laid {
   bend: number;
   /** 0..1 appearance progress for nodes added after first paint */
   born: number;
+  /** collision-free label placement relative to the node; null = only on hover */
+  label: LabelSpot | null;
+}
+interface LabelSpot {
+  dx: number;
+  dy: number;
+  align: CanvasTextAlign;
+  text: string;
+}
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 interface Packet {
   peerId: string;
@@ -41,6 +55,71 @@ interface Sat {
 }
 
 const GAP = 0.16; // radians between network sectors
+const LABEL_FONT = 11;
+const LABEL_H = 14;
+const LABEL_MAX_W = 132;
+
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Text box for a label anchored at (x, y) with the given alignment (vertically centred). */
+function boxAt(x: number, y: number, w: number, align: CanvasTextAlign): Box {
+  const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+  return { x0: x0 - 2, y0: y - LABEL_H / 2, x1: x0 + w + 2, y1: y + LABEL_H / 2 };
+}
+
+/** Shorten a name with an ellipsis so it fits maxW. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): [string, number] {
+  let w = ctx.measureText(text).width;
+  if (w <= maxW) return [text, w];
+  let t = text;
+  while (t.length > 1 && w > maxW) {
+    t = t.slice(0, -1);
+    w = ctx.measureText(t + '…').width;
+  }
+  return [t + '…', w];
+}
+
+/**
+ * Greedy, collision-aware label placement: busiest/online peers first, each tries the radial spot,
+ * a farther radial spot (clear of route satellites), then above/below the node. A label that fits
+ * nowhere is hidden and shown on hover — crowded rings stay calm instead of overprinting.
+ */
+function placeLabels(ctx: CanvasRenderingContext2D, laid: Laid[], obstacles: Box[], routers: Set<string>, W: number, H: number) {
+  const placed: Box[] = [...obstacles];
+  for (const l of laid) {
+    const r = (l.peer.kind === 'machine' ? 5 : 4) + 3;
+    placed.push({ x0: l.x - r, y0: l.y - r, x1: l.x + r, y1: l.y + r });
+  }
+  const order = [...laid].sort(
+    (a, b) => Number(b.peer.online) - Number(a.peer.online) || b.peer.rxRate + b.peer.txRate - (a.peer.rxRate + a.peer.txRate) || a.peer.name.localeCompare(b.peer.name),
+  );
+  for (const l of order) {
+    const [text, w] = fitText(ctx, l.peer.name, LABEL_MAX_W);
+    const r = l.peer.kind === 'machine' ? 5 : 4;
+    const cos = Math.cos(l.angle);
+    const sin = Math.sin(l.angle);
+    const side: CanvasTextAlign = cos >= 0 ? 'left' : 'right';
+    // all spots stay next to the node so a label never reads as belonging to a neighbour;
+    // only routers get the far spot, beyond their route satellites
+    const cands: LabelSpot[] = [
+      { dx: cos * (r + 7), dy: sin * (r + 7), align: side, text },
+      ...(routers.has(l.peer.id) ? [{ dx: cos * (r + 40), dy: sin * (r + 40), align: side, text }] : []),
+      { dx: cos * (r + 7), dy: sin * (r + 7) - LABEL_H * 0.8, align: side, text },
+      { dx: cos * (r + 7), dy: sin * (r + 7) + LABEL_H * 0.8, align: side, text },
+      { dx: 0, dy: -(r + 10), align: 'center', text },
+      { dx: 0, dy: r + 10, align: 'center', text },
+    ];
+    l.label = null;
+    for (const c of cands) {
+      const b = boxAt(l.x + c.dx, l.y + c.dy, w, c.align);
+      if (b.x0 < 2 || b.y0 < 2 || b.x1 > W - 2 || b.y1 > H - 2) continue;
+      if (placed.some((p) => overlaps(p, b))) continue;
+      placed.push(b);
+      l.label = c;
+      break;
+    }
+  }
+}
 
 /** packets per second on one direction of a tunnel, from bytes/s (log scale, calm). */
 function pps(rate: number): number {
@@ -116,6 +195,7 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
             color,
             bend: 0.1 * (i % 2 ? 1 : -1) * 0.6 + 0.06,
             born: prev ? prev.born : first || known.has(p.id) ? 1 : 0,
+            label: null,
           });
           known.add(p.id);
         });
@@ -132,6 +212,24 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
         if (!sats.has(r.id)) sats.set(r.id, { route: r, born: first ? 1 : 0 });
       }
       for (const id of [...sats.keys()]) if (!live.has(id)) sats.delete(id);
+      // label placement: avoid other labels, nodes, route satellites and the gateway caption
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const obstacles: Box[] = [{ x0: cx - 60, y0: cy - 30, x1: cx + 60, y1: cy + 40 }];
+        for (const sat of sats.values()) {
+          const l = byId.get(sat.route.peerId);
+          if (!l) continue;
+          const idx = [...sats.values()].filter((x) => x.route.peerId === l.peer.id).indexOf(sat);
+          const ang = l.angle + (idx - 0.5) * 0.18;
+          const sx = l.x + Math.cos(ang) * 30;
+          const sy = l.y + Math.sin(ang) * 30;
+          obstacles.push({ x0: sx - 6, y0: sy - 6, x1: sx + 6, y1: sy + 6 });
+        }
+        ctx.font = `500 ${LABEL_FONT}px ${getComputedStyle(document.body).fontFamily}`;
+        // narrow cards (phones) stay label-free: names are one tap away in the tooltip
+        if (W < 520 || laid.length > 80) for (const l of laid) l.label = null;
+        else placeLabels(ctx, laid, obstacles, new Set([...sats.values()].map((x) => x.route.peerId)), W, H);
+      }
       first = false;
     };
 
@@ -233,8 +331,7 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
       }
 
       // nodes
-      const labelsOn = laid.length <= 32 && W >= 520;
-      ctx.font = `500 11px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.font = `500 ${LABEL_FONT}px ${getComputedStyle(document.body).fontFamily}`;
       ctx.textBaseline = 'middle';
       for (const l of laid) {
         if (l.born < 1) l.born = Math.min(1, l.born + (dt || 1) / 0.7);
@@ -258,14 +355,13 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
         if (on) ctx.fill();
         else ctx.stroke();
 
-        if (labelsOn || isHov) {
-          const right = Math.cos(l.angle) >= 0;
-          ctx.textAlign = right ? 'left' : 'right';
-          ctx.globalAlpha = on ? (hov && !isHov ? 0.45 : 0.85) : 0.45;
-          ctx.fillStyle = pal.get(isHov ? '--text' : '--text-2');
-          const off = r + 7;
-          ctx.fillText(l.peer.name, x + Math.cos(l.angle) * off, y + Math.sin(l.angle) * off);
+        if (l.label && !isHov) {
+          ctx.textAlign = l.label.align;
+          ctx.globalAlpha = (on ? (hov ? 0.45 : 0.85) : 0.45) * g;
+          ctx.fillStyle = pal.get('--text-2');
+          ctx.fillText(l.label.text, x + l.label.dx, y + l.label.dy);
         }
+        // the hovered peer's name is in the tooltip, so its canvas label steps aside
       }
 
       // handshake pulses
@@ -335,6 +431,10 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
       },
     };
 
+    // label widths depend on the web font; place again once it has loaded
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && api.current?.relayout());
+
     const unsubHs = handshakeBus.subscribe((id) => {
       if (!byId.has(id) || prefersReducedMotion()) return;
       pulses.push({ peerId: id, t: 0 });
@@ -380,6 +480,7 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
     canvas.addEventListener('click', onClick);
 
     return () => {
+      alive = false;
       unsubHs();
       unsubRoute();
       canvas.removeEventListener('pointermove', onMove);
