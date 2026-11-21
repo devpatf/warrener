@@ -116,8 +116,13 @@ POST   /auth/totp/setup → { secret, otpauthUrl } ; POST /auth/totp/enable { co
 
 GET    /overview → { counts: { peersOnline, peersTotal, devicesActive, machines, routesApproved,
                      routesPending, policies, users }, gateway?: Gateway,
-                     topology: { networks: {id,name,color}[], peers: { id, name, kind, networkId,
-                     online, rxRate, txRate }[] },  // rates in bytes/s, last status interval
+                     topology: { networks: {id,name,color}[],
+                       segments: { id, networkId, name, purpose, ipv4Cidr, ipv6Cidr }[],
+                       peers: { id, name, kind, networkId, segmentId, online, rxRate, txRate }[],  // rates in bytes/s
+                       // who may OPEN connections to whom, per segment/approved route, from the compiled ruleset;
+                       // a one-way policy yields one edge, a mesh an edge with from == to
+                       flows: { from: { kind: 'segment'|'route', id }, to: { kind: 'segment'|'route', id },
+                                policies: { id, name }[] }[] },
                      recentEvents: AuditEvent[] /* 10 */ }
 
 GET    /users?search=&status=      POST /users { email, displayName, role, password? }   (local user)
