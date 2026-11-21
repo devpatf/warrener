@@ -97,3 +97,19 @@ func TestParseDuration(t *testing.T) {
 		t.Errorf("%v", d)
 	}
 }
+
+func TestListAllUnpagedFallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("limit") {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"statusCode":400,"message":"property limit should not exist"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"r1","cidr":"10.0.0.0/24"}],"total":1}`))
+	}))
+	defer srv.Close()
+	rs, err := ListAll[AdminRoute](context.Background(), NewAdmin(srv.URL, nil), "/routes?status=pending")
+	if err != nil || len(rs) != 1 || rs[0].ID != "r1" {
+		t.Fatalf("routes = %v %v", rs, err)
+	}
+}

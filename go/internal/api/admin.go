@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -226,6 +227,14 @@ func ListAll[T any](ctx context.Context, a *Admin, path string) ([]T, error) {
 	for offset := 0; ; {
 		var l List[T]
 		if _, err := a.Get(ctx, path+sep+"limit=500&offset="+itoa(offset), &l); err != nil {
+			// Some list endpoints don't accept paging parameters (400 with
+			// forbidNonWhitelisted): fall back to one unpaged request.
+			if offset == 0 && StatusOf(err) == 400 && strings.Contains(err.Error(), "limit") {
+				if _, err := a.Get(ctx, path, &l); err != nil {
+					return nil, err
+				}
+				return l.Items, nil
+			}
 			return nil, err
 		}
 		all = append(all, l.Items...)

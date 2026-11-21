@@ -11,6 +11,7 @@ import (
 
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/config"
+	"github.com/devpatf/warrener/go/pkg/ipc"
 	"github.com/devpatf/warrener/go/pkg/oauthclient"
 )
 
@@ -102,12 +103,21 @@ func newLogin() *cobra.Command {
 func newLogout() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
-		Short: "Sign out the CLI (revokes the stored refresh token)",
+		Short: "End the device session and sign out the CLI (revokes tokens)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// End this host's device session (if the daemon runs in device mode).
+			c := ipc.NewClient(g.socket)
+			if st, err := c.Status(cmd.Context()); err == nil && st.Mode == ipc.ModeDevice && st.State != ipc.StateLoggedOut {
+				if _, err := c.Logout(cmd.Context()); err != nil {
+					fmt.Fprintln(errOut, amber("warning:"), "could not end the device session:", err)
+				} else {
+					fmt.Fprintf(out, "%s Device session ended\n", green("✓"))
+				}
+			}
 			creds, err := config.LoadCredentials()
 			if errors.Is(err, config.ErrNoCredentials) {
-				fmt.Fprintln(out, "Not logged in.")
+				fmt.Fprintln(out, "CLI not logged in.")
 				return nil
 			}
 			if err != nil {

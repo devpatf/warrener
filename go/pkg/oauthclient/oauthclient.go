@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -79,13 +80,18 @@ type Client struct {
 	ClientID  string
 	Scope     string
 	HTTP      *http.Client
+	// Hostname is sent as the non-standard `hostname` authorize parameter
+	// (shown on the consent page). New fills it with os.Hostname().
+	Hostname string
 
 	meta *Metadata
 }
 
 // New returns a client for the Warrener server at serverURL.
 func New(serverURL, clientID string) *Client {
+	host, _ := os.Hostname()
 	return &Client{
+		Hostname:  host,
 		ServerURL: strings.TrimRight(serverURL, "/"),
 		ClientID:  clientID,
 		Scope:     DefaultScope,
@@ -259,6 +265,9 @@ func (c *Client) AuthCodeURL(ctx context.Context, redirectURI, state string, p P
 		"code_challenge_method": {"S256"},
 		"state":                 {state},
 		"scope":                 {c.Scope},
+	}
+	if c.Hostname != "" {
+		q.Set("hostname", c.Hostname)
 	}
 	sep := "?"
 	if strings.Contains(m.AuthorizationEndpoint, "?") {

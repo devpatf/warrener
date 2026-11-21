@@ -47,6 +47,10 @@ func newFakeAS(t *testing.T) *fakeAS {
 			http.Error(w, "bad redirect", 400)
 			return
 		}
+		if q.Get("hostname") != "test-host" {
+			http.Error(w, "missing hostname", 400)
+			return
+		}
 		f.mu.Lock()
 		f.challenge, f.redirect = q.Get("code_challenge"), q.Get("redirect_uri")
 		f.mu.Unlock()
@@ -120,6 +124,7 @@ func TestS256Vector(t *testing.T) {
 func TestLoginLoopback(t *testing.T) {
 	as := newFakeAS(t)
 	c := New(as.srv.URL, ClientCLI)
+	c.Hostname = "test-host"
 	var shown string
 	tok, err := c.LoginLoopback(context.Background(), LoopbackOptions{
 		Timeout: 10 * time.Second,
