@@ -71,7 +71,9 @@ export function configureApp(app: INestApplication, cfg: AppConfig): void {
     ex.use('/install.sh', (req: express.Request, res: express.Response, next: express.NextFunction) => {
       const f = path.join(dir, 'install.sh');
       if (req.method !== 'GET' || req.path !== '/' || !fs.existsSync(f)) return next();
-      res.type('text/x-shellscript').sendFile(f);
+      // contracts §7: bake the public URL in so `curl … | sudo sh` needs no arguments.
+      const script = fs.readFileSync(f, 'utf8').replaceAll('__WARRENER_URL__', cfg.publicUrl);
+      res.type('text/x-shellscript').set('Cache-Control', 'no-cache').send(script);
     });
   }
 }

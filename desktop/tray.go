@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/devpatf/warrener/desktop/internal/app"
+	"github.com/devpatf/warrener/desktop/internal/ipc"
+)
+
+// tray owns the system tray icon and menu: status, connect/disconnect, network switch,
+// open window, open dashboard, quit. It is rebuilt (cheaply) on every state change.
+type tray struct {
+	wapp *application.App
+	core *app.Core
+	ctx  context.Context
+	show func()
+	st   *application.SystemTray
+
+	mu        sync.Mutex
+	networks  []ipc.Network
+	fetchedAt time.Time
+	lastKey   string
+}
+
+func newTray(wapp *application.App, core *app.Core, ctx context.Context, show func()) *tray {
+	t := &tray{wapp: wapp, core: core, ctx: ctx, show: show}
+	t.st = wapp.SystemTray.New()
+	t.st.SetIcon(trayIdle)
+	t.st.SetTooltip("Warrener")
+	t.st.OnClick(show)
+	t.render(core.View())
+	core.OnChange(func(v app.View) {
+		t.maybeFetchNetworks(v)
+		application.InvokeAsync(func() { t.render(v) })
+	})
+	return t
+}
+
+// maybeFetchNetworks refreshes the network list at most once a minute while a session exists.
+func (t *tray) maybeFetchNetworks(v app.View) {
+	if v.Status == nil || v.Status.State == ipc.StateLoggedOut || v.Status.State == ipc.StateUnconfigured {
+		return
+	}
+	t.mu.Lock()
+	if time.Since(t.fetchedAt) < time.Minute {
+		t.mu.Unlock()
+		return
+	}
+	t.fetchedAt = time.Now()
+	t.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(t.ctx, 10*time.Second)
+		defer cancel()
+		n, err := t.core.Networks(ctx)
+		if err != nil {
+			return
+		}
+		t.mu.Lock()
+		t.networks = n
+		t.lastKey = "" // force re-render
+		t.mu.Unlock()
+		v := t.core.View()
+		application.InvokeAsync(func() { t.render(v) })
+	}()
+}
+
+func statusLabel(v app.View) (label string, icon []byte) {
+	if !v.Daemon.Reachable {
+		return "Service not available", trayAlert
+	}
+	if v.Busy == "login" {
+		return "Waiting for sign-in…", trayIdle
+	}
+	if v.Status == nil {
+		return "Starting…", trayIdle
+	}
+	net := ""
+	if v.Status.Network != nil {
+		net = " · " + v.Status.Network.Name
+	}
+	switch v.Status.State {
+	case ipc.StateConnected:
+		return "Connected" + net, trayConnected
+	case ipc.StateConnecting:
+		return "Connecting…" + net, trayIdle
+	case ipc.StateExpired:
+		return "Session expired, sign in again", trayAlert
+	case ipc.StateError:
+		return "Error: " + v.Status.Error, trayAlert
+	case ipc.StateUnconfigured:
+		return "Not set up", trayIdle
+	case ipc.StateLoggedOut:
+		return "Signed out", trayIdle
+	default:
+		return "Disconnected", trayIdle
+	}
+}
+
+func (t *tray) render(v app.View) {
+	label, icon := statusLabel(v)
+	state := ipc.State("")
+	if v.Status != nil {
+		state = v.Status.State
+	}
+	t.mu.Lock()
+	networks := append([]ipc.Network{}, t.networks...)
+	key := label + "|" + string(state) + "|" + v.Busy + "|" + v.Config.NetworkID
+	for _, n := range networks {
+		key += "|" + n.ID
+	}
+	if key == t.lastKey {
+		t.mu.Unlock()
+		return
+	}
+	t.lastKey = key
+	t.mu.Unlock()
+
+	t.st.SetIcon(icon)
+	t.st.SetTooltip("Warrener: " + label)
+
+	m := t.wapp.NewMenu()
+	m.Add(label).SetEnabled(false)
+	m.AddSeparator()
+	busy := v.Busy != ""
+	connected := state == ipc.StateConnected || state == ipc.StateConnecting
+	if connected {
+		m.Add("Disconnect").SetEnabled(!busy).OnClick(func(*application.Context) {
+			go t.core.Disconnect(t.ctx)
+		})
+	} else if v.Busy == "login" {
+		m.Add("Cancel sign-in").OnClick(func(*application.Context) { t.core.CancelLogin() })
+	} else {
+		text := "Connect"
+		if state == ipc.StateExpired || state == ipc.StateUnconfigured || state == ipc.StateLoggedOut {
+			text = "Sign in and connect"
+		}
+		m.Add(text).SetEnabled(!busy && v.Daemon.Reachable && v.Config.ServerURL != "").OnClick(func(*application.Context) {
+			go t.core.Connect(t.ctx, "")
+		})
+	}
+	if len(networks) > 1 {
+		sub := m.AddSubmenu("Network")
+		current := v.Config.NetworkID
+		if v.Status != nil && v.Status.Network != nil && connected {
+			current = v.Status.Network.ID
+		}
+		for _, n := range networks {
+			id := n.ID
+			sub.AddRadio(n.Name, id == current).OnClick(func(*application.Context) {
+				go t.core.SelectNetwork(t.ctx, id)
+			})
+		}
+	}
+	m.AddSeparator()
+	m.Add("Open Warrener").OnClick(func(*application.Context) { t.show() })
+	m.Add("Open dashboard").SetEnabled(v.Config.ServerURL != "").OnClick(func(*application.Context) {
+		_ = t.core.OpenDashboard()
+	})
+	m.AddSeparator()
+	m.Add("Quit Warrener").OnClick(func(*application.Context) { t.wapp.Quit() })
+	t.st.SetMenu(m)
+}
