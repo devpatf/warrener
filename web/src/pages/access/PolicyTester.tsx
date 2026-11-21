@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api/client';
 import { useApiMutation } from '../../api/queries';
@@ -13,6 +13,35 @@ import { Callout, Card, CardHeader, L } from '../../ui/layout';
 import s from './access.module.css';
 
 type FromType = 'peer' | 'user' | 'cidr';
+
+/** source → gateway → destination, drawn in pixel space so the stroke animation stays exact. */
+function PathLines({ allowed }: { allowed: boolean }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.getBoundingClientRect().width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const a = w / 6;
+  const b = w / 2;
+  const c = (5 * w) / 6;
+  const seg1 = `M${a} 20 Q${(a + b) / 2} 8 ${b} 20`;
+  const seg2 = `M${b} 20 Q${(b + c) / 2} 32 ${c} 20`;
+  return (
+    <svg ref={ref} className={s.pathSvg} aria-hidden>
+      {w > 0 && (
+        <>
+          <path className={s.pathBase} d={`${seg1} ${seg2.replace(/^M[^Q]+/, '')}`} />
+          <path className={s.pathLine} data-ok={allowed} d={seg1} pathLength={1} />
+          {allowed && <path className={`${s.pathLine} ${s.second}`} data-ok="true" d={seg2} pathLength={1} />}
+        </>
+      )}
+    </svg>
+  );
+}
 type ToType = 'peer' | 'cidr';
 
 export function PolicyTester() {
@@ -168,13 +197,7 @@ export function PolicyTester() {
         <Card key={run}>
           <div className={s.path}>
             <div className={s.pathRow}>
-              <svg className={s.pathSvg} viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden>
-                <path className={s.pathBase} d="M50 20 Q100 8 150 20 Q200 32 250 20" vectorEffect="non-scaling-stroke" />
-                <path className={s.pathLine} data-ok={r.allowed} d="M50 20 Q100 8 150 20" pathLength={1} vectorEffect="non-scaling-stroke" />
-                {r.allowed && (
-                  <path className={`${s.pathLine} ${s.second}`} data-ok="true" d="M150 20 Q200 32 250 20" pathLength={1} vectorEffect="non-scaling-stroke" />
-                )}
-              </svg>
+              <PathLines allowed={r.allowed} />
               <div className={s.hop}>
                 <span className={s.hopDot} data-tone={r.allowed ? 'ok' : 'error'} />
                 <span className={s.hopLabel}>{r.path.from.label}</span>

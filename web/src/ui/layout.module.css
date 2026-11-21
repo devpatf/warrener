@@ -305,9 +305,15 @@
     display: none;
   }
 }
+.showSm {
+  display: none;
+}
 @media (max-width: 640px) {
   .hideSm {
     display: none;
+  }
+  .showSm {
+    display: inline;
   }
   .table th:first-child,
   .table td:first-child {

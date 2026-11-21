@@ -211,7 +211,7 @@ export function PeerDetailPage() {
         )}
 
         {peer?.kind !== 'device' && (
-          <Card className={s.full}>
+          <Card>
             <CardHeader title={d.routes} icon="route" />
             {peer && myRoutes.length === 0 ? (
               <EmptyState art={false} title={d.noRoutes} text={d.advertiseHint} command={`sudo wrn up --advertise-routes 192.168.1.0/24`} />
@@ -270,7 +270,7 @@ export function PeerDetailPage() {
         <Field label={t.common.name} hint={d.renameHint}>
           {(fid, desc) => <Input id={fid} mono autoFocus aria-describedby={desc} value={rename ?? ''} onChange={(e) => setRename(e.target.value.toLowerCase())} />}
         </Field>
-        {net && <Command value={`${rename || '…'}.${net.dnsZone}`} prompt="⇢" />}
+        {net && <Command value={`${rename || '…'}.${net.dnsZone}`} prompt="" />}
       </Dialog>
     </Page>
   );

@@ -21,7 +21,7 @@ const pages = [
   ['network-detail', '/#/networks', { click: 'a[href^="#/networks/"]' }],
   ['machines', '/#/machines'],
   ['devices', '/#/devices'],
-  ['peer-detail', '/#/machines', { click: 'tbody tr[data-clickable="true"]' }],
+  ['peer-detail', '/#/machines', { click: 'tbody tr[data-clickable="true"] td:first-child' }],
   ['routes', '/#/routes'],
   ['access', '/#/access'],
   ['policy-editor', '/#/access', { click: '[role="link"]' }],

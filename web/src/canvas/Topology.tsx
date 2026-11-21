@@ -90,7 +90,8 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
       const { networks: nets, peers: ps, routes: rs } = data.current;
       cx = W / 2;
       cy = H / 2;
-      R = Math.max(40, Math.min(W * 0.36, H * 0.38));
+      const wide = W >= 520;
+      R = Math.max(40, wide ? Math.min(W * 0.34, H * 0.38) : Math.min(W * 0.42, H * 0.42));
       const order = new Map(nets.map((n, i) => [n.id, i]));
       const sorted = [...ps].sort((a, b) => (order.get(a.networkId) ?? 99) - (order.get(b.networkId) ?? 99) || a.name.localeCompare(b.name));
       const groups = nets.map((n) => ({ net: n, items: sorted.filter((p) => p.networkId === n.id) })).filter((g) => g.items.length);
@@ -232,7 +233,7 @@ export function Topology({ networks, peers, routes = [], gatewayName = 'gateway'
       }
 
       // nodes
-      const labelsOn = laid.length <= 32 && R > 110;
+      const labelsOn = laid.length <= 32 && W >= 520;
       ctx.font = `500 11px ${getComputedStyle(document.body).fontFamily}`;
       ctx.textBaseline = 'middle';
       for (const l of laid) {

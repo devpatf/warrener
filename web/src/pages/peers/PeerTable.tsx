@@ -95,8 +95,8 @@ export function PeerTable({
                     <div className={L.stack}>
                       <span className={L.cellTitle}>{p.name}</span>
                       <span className={L.cellSub}>
-                        {p.hostname}
-                        {p.os ? ` · ${p.os}` : ''}
+                        <span className={`${L.showSm} mono`}>{p.ipv4} · </span>
+                        {[p.hostname !== p.name ? p.hostname : null, p.os].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                     {p.status !== 'active' && <Badge tone={p.status === 'disabled' ? 'error' : 'warn'}>{t.common.peerStatus[p.status]}</Badge>}
@@ -105,10 +105,12 @@ export function PeerTable({
                 {showUser && <td className={`${L.hideSm} ${L.nowrap}`}>{p.userDisplayName ?? <span className={L.muted}>–</span>}</td>}
                 {!hideNetwork && <td className={L.hideMd}>{net ? <NetworkTag name={net.name} color={net.color} /> : '–'}</td>}
                 <td className={L.hideSm}>
-                  <div className={L.chips} onClick={(e) => e.stopPropagation()}>
-                    <AddressChip value={p.ipv4} />
-                    <span className={L.hideMd} style={{ display: 'contents' }}>
-                      <AddressChip value={p.ipv6} dim />
+                  <div className={L.stack} onClick={(e) => e.stopPropagation()}>
+                    <span>
+                      <AddressChip value={p.ipv4} />
+                    </span>
+                    <span className={`${L.cellSub} mono`} title={p.ipv6}>
+                      {p.ipv6}
                     </span>
                   </div>
                 </td>

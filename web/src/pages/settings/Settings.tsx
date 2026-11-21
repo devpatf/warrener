@@ -384,7 +384,7 @@ function OidcTab({ createSignal }: { createSignal: number }) {
             {(id, d) => <Input id={id} mono aria-describedby={d} placeholder="groups" value={form.groupsClaim ?? ''} onChange={(e) => setForm({ ...form, groupsClaim: e.target.value })} />}
           </Field>
           <Field label={o.callback} className={L.full}>
-            {() => <Command value={callback(form.slug)} prompt="↩" />}
+            {() => <Command value={callback(form.slug)} prompt="" />}
           </Field>
           <div className={L.full} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Checkbox label={o.autoCreate} checked={form.autoCreate} onChange={(e) => setForm({ ...form, autoCreate: e.target.checked })} />
@@ -509,7 +509,7 @@ function ApiKeysTab({ createSignal }: { createSignal: number }) {
             <Callout tone="warn" icon="lock">
               {k.once}
             </Callout>
-            <Command value={created.token} prompt="⚿" />
+            <Command value={created.token} prompt="" />
             <Field label={k.example}>{() => <Command value={`curl -H "Authorization: Bearer ${created.token}" ${location.origin}/api/v1/peers`} />}</Field>
           </>
         ) : (

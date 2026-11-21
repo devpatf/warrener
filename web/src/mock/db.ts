@@ -265,12 +265,13 @@ export function recountNetworks() {
     net.peerCount = ps.length;
     net.onlineCount = ps.filter((x) => x.online).length;
   }
-  for (const s of segments) s.usedAddresses = peers.filter((x) => x.segmentId === s.id).length + (s.purpose === 'machines' ? 1 : 0);
+  segments.forEach((s, i) => {
+    // pretend some addresses are still in their reuse grace period so the capacity bars have some variety
+    const reserved = s.purpose === 'devices' ? [38, 179, 12][i % 3] : s.purpose === 'machines' ? [6, 21, 3][i % 3] : 9;
+    s.usedAddresses = peers.filter((x) => x.segmentId === s.id).length + reserved;
+  });
 }
 recountNetworks();
-// make one segment visibly fuller for the capacity bars
-segments.find((s) => s.id === office.devices.id)!.usedAddresses = 187;
-segments.find((s) => s.id === home.devices.id)!.usedAddresses = 41;
 
 // ---------- routes ----------
 export const routes: Route[] = [];

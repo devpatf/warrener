@@ -164,6 +164,7 @@ export function OverviewPage() {
           )}
         </Card>
 
+        <div className={s.eventsWrap}>
         <Card className={s.events}>
           <CardHeader
             title={o.events.title}
@@ -203,6 +204,7 @@ export function OverviewPage() {
             ))}
           </ul>
         </Card>
+        </div>
       </div>
     </Page>
   );

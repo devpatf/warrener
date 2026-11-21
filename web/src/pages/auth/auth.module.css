@@ -175,10 +175,11 @@
 .factLabel {
   color: var(--text-3);
   font-size: var(--fs-sm);
-  width: 120px;
+  width: 96px;
   flex: none;
 }
 .factValue {
+  flex: 1;
   font-weight: 560;
   min-width: 0;
   overflow-wrap: anywhere;

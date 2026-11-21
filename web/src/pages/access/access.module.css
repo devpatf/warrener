@@ -159,13 +159,21 @@
   grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
   align-items: stretch;
 }
+.connector {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
 @media (max-width: 900px) {
   .flow {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+    gap: 8px;
   }
   .flowSvg {
     display: none;
+  }
+  .connector > span {
+    transform: rotate(90deg);
   }
 }
 .col {
@@ -473,4 +481,30 @@
   padding: 14px var(--sp-5);
   border-top: 1px solid var(--line);
   animation: wrn-enter var(--dur-slow) var(--ease) 700ms both;
+}
+
+.asCode summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  list-style: none;
+}
+.asCode summary::-webkit-details-marker {
+  display: none;
+}
+.asCode summary > span::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform var(--dur) var(--ease);
+}
+.asCode[open] summary > span::before {
+  transform: rotate(90deg);
+}
+.asCode pre {
+  margin-top: 8px;
 }

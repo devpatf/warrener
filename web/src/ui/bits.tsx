@@ -121,9 +121,11 @@ export function AddressChip({ value, short, dim, noCopy }: { value: string | nul
 export function Command({ value, prompt = '$' }: { value: string; prompt?: string }) {
   return (
     <div className={s.cmd}>
-      <span className={s.cmdPrompt} aria-hidden>
-        {prompt}
-      </span>
+      {prompt && (
+        <span className={s.cmdPrompt} aria-hidden>
+          {prompt}
+        </span>
+      )}
       <code className={s.cmdText}>{value}</code>
       <CopyButton value={value} />
     </div>
@@ -175,12 +177,10 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function RollingNumber({ value, duration = 700 }: { value: number; duration?: number }) {
   const [shown, setShown] = useState(() => (matchMedia('(prefers-reduced-motion: reduce)').matches ? value : 0));
   const [counting, setCounting] = useState(shown !== value);
-  const started = useRef(false);
   const stillKeys = useRef<Set<string> | null>(null);
 
   useEffect(() => {
-    if (started.current || !counting) return;
-    started.current = true;
+    if (!counting) return;
     const t0 = performance.now();
     let raf = 0;
     const tick = (t: number) => {

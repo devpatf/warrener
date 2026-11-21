@@ -104,7 +104,7 @@ function CreateKeyDialog({ open, onClose, presetKind }: { open: boolean; onClose
         <Callout tone="warn" icon="lock">
           {t.keys.created.once}
         </Callout>
-        <Field label={t.keys.created.token}>{() => <Command value={created.token!} prompt="⚿" />}</Field>
+        <Field label={t.keys.created.token}>{() => <Command value={created.token!} prompt="" />}</Field>
         <EnrollCommands token={created.token} kind={created.kind} />
       </Dialog>
     );

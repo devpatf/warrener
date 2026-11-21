@@ -69,7 +69,10 @@ function SegmentsTab({ network }: { network: Network }) {
                 <td>
                   <div className={L.stack}>
                     <span className={s.segName}>{seg.name}</span>
-                    <span className={L.cellSub}>{sg.purpose[seg.purpose]}</span>
+                    <span className={L.cellSub}>
+                      {sg.purpose[seg.purpose]}
+                      <span className={`${L.showSm} mono`}> · {seg.ipv4Cidr}</span>
+                    </span>
                   </div>
                 </td>
                 <td className={L.hideSm}>

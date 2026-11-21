@@ -23,7 +23,7 @@ const empty: PolicyInput = { name: '', description: '', enabled: true, sources: 
 
 function Connector({ on }: { on: boolean }) {
   return (
-    <div style={{ position: 'relative', display: 'grid', placeItems: 'center' }} aria-hidden>
+    <div className={s.connector} aria-hidden>
       <svg className={s.flowSvg} viewBox="0 0 64 100" preserveAspectRatio="none">
         <path className={s.tunnelIdle} d="M0 50 C 22 30, 42 70, 64 50" vectorEffect="non-scaling-stroke" />
         <path className={s.tunnel} data-on={on} d="M0 50 C 22 30, 42 70, 64 50" pathLength={1} style={{ ['--len' as string]: 1 }} vectorEffect="non-scaling-stroke" />
@@ -227,15 +227,15 @@ export function PolicyEditorPage() {
             ) : (
               <span className={L.muted}>{e.incomplete}</span>
             )}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-                <span className={L.muted} style={{ fontSize: 'var(--fs-sm)' }}>
+            <details className={s.asCode}>
+              <summary>
+                <span>
                   {e.asCode} · {e.asCodeHint} <code>wrn policy apply -f</code>
                 </span>
                 <CopyButton value={JSON.stringify(body, null, 2)} />
-              </div>
+              </summary>
               <pre className={s.code}>{JSON.stringify(body, null, 2)}</pre>
-            </div>
+            </details>
           </div>
         </Card>
 
