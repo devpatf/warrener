@@ -1,0 +1,84 @@
+# Server-integrated e2e: real Warrener server + Postgres, gateway enrolled with
+# a wgk_ key, machines enrolled with `wrn up --key`, a device via device code.
+name: warrener-go-dev
+
+x-wrn: &wrn
+  image: warrener-go-dev:latest
+  cap_add: [NET_ADMIN]
+  environment: { WARRENER_STATE_DIR: /var/lib/warrener }
+  sysctls:
+    net.ipv6.conf.all.disable_ipv6: "0"
+
+services:
+  pg:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: warrener, POSTGRES_PASSWORD: warrener, POSTGRES_DB: warrener }
+    networks: { underlay: { ipv4_address: 172.31.77.20 } }
+
+  server:
+    image: warrener-go-dev-server:latest
+    depends_on: [pg]
+    environment:
+      DATABASE_URL: postgres://warrener:warrener@172.31.77.20:5432/warrener
+      PUBLIC_URL: http://172.31.77.10:3300
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      BOOTSTRAP_ADMIN_EMAIL: admin@warrener.local
+      BOOTSTRAP_ADMIN_PASSWORD: warrener-admin-pw
+      RATE_LIMIT_DISABLED: "true"
+      NETMAP_HOLD_MS: "20000"
+    networks: { underlay: { ipv4_address: 172.31.77.10 } }
+
+  gw:
+    <<: *wrn
+    hostname: gw
+    profiles: [gw]
+    command: [daemon, --gateway, --server, http://172.31.77.10:3300, --endpoint, "172.31.77.2:51820", --name, gw1, --log-level, debug]
+    environment: { WARRENER_STATE_DIR: /var/lib/warrener, WARRENER_ENROLL_KEY: "${GW_KEY:-}" }
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks: { underlay: { ipv4_address: 172.31.77.2 } }
+
+  peer-a:
+    <<: *wrn
+    hostname: peer-a
+    command: [daemon]
+    networks: { underlay: { ipv4_address: 172.31.77.3 } }
+
+  peer-b:
+    <<: *wrn
+    hostname: peer-b
+    command: [daemon, --userspace]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    networks: { underlay: { ipv4_address: 172.31.77.4 } }
+
+  router:
+    <<: *wrn
+    hostname: router
+    command: [daemon]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks:
+      underlay: { ipv4_address: 172.31.77.5 }
+      lan: { ipv4_address: 10.77.0.2 }
+
+  laptop:
+    <<: *wrn
+    hostname: laptop
+    command: [daemon]
+    networks: { underlay: { ipv4_address: 172.31.77.6 } }
+
+  lan:
+    image: warrener-go-dev:latest
+    entrypoint: [/bin/sh, -c, "echo lan-ok > /tmp/index.html && exec httpd -f -p 80 -h /tmp"]
+    networks: { lan: { ipv4_address: 10.77.0.10 } }
+
+networks:
+  underlay:
+    ipam: { config: [{ subnet: 172.31.77.0/24 }] }
+  lan:
+    ipam: { config: [{ subnet: 10.77.0.0/24 }] }

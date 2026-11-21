@@ -283,17 +283,26 @@ HTTP/1.1 over the unix socket `/run/warrener/wrn.sock` (mode 0660, group `warren
 `WARRENER_SOCKET`). JSON bodies. Go types live in `go/pkg/ipc` (importable by `desktop/`).
 
 ```
-GET  /v1/status → { state: "unconfigured"|"logged_out"|"connecting"|"connected"|"expired"|"error",
+GET  /v1/status → { state: "unconfigured"|"logged_out"|"disconnected"|"connecting"|"connected"|"expired"|"error",
                     mode: "device"|"machine"|"gateway", serverUrl?, peer?: { id, name, ipv4, ipv6, dnsName },
                     network?: { id, name }, gateway?: { endpoint, lastHandshake?, rxBytes, txBytes },
                     expiresAt?, error?, version }
 POST /v1/device/session { serverUrl, accessToken, refreshToken, networkId? }   // after login in CLI/desktop
 POST /v1/up   { networkId? }       POST /v1/down       POST /v1/logout
-POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes? }   (root only via SO_PEERCRED uid 0)
+POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes?, routeMode?: "masquerade"|"routed",
+                          force?: boolean }   (root only via SO_PEERCRED uid 0)
+     // already enrolled with this server and !force → only updates advertised routes (PUT /routes) and comes up
 GET  /v1/networks   → { items: { id, name, color }[] }        (joinable, proxied with the user's token)
 GET  /v1/resources  → same as GET /api/v1/me/resources
 GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on every change
 ```
+`state`: `disconnected` = session/enrollment present but the tunnel is down (`wrn down`, `POST /v1/down`);
+`connecting` = up, waiting for the first map or a handshake (< 180 s); `logged_out` = device mode without a session.
+Mutations return the new status object; errors use the §0 error body with `code` (`NEEDS_LOGIN`, `SESSION_EXPIRED`,
+`FORBIDDEN`, `WRONG_MODE`, `NOT_CONFIGURED`, `INVALID_REQUEST`, `SERVER_ERROR` or a passed-through server code).
+In device mode `/v1/up`, `/v1/down`, `/v1/logout`, `/v1/device/session` are open to socket users; in machine/gateway
+mode they require uid 0.
+
 State on disk: `/var/lib/warrener/state.json` (0600, root) holds private key, tokens, last applied map.
 The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).
 
