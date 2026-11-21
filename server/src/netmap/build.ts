@@ -1,0 +1,115 @@
+/** Pure PeerMap / GatewayMap builders (contracts §4). */
+import { aggregateStrings } from '../ipam/ip';
+import { gatewayAddress } from '../ipam/ipam';
+import { CompiledRule, CompiledRuleset } from '../policies/compiler/types';
+import { Snapshot, SnapPeer, effectiveGatewayId, isPeerActive } from './snapshot';
+
+export const INTERFACE_NAME = 'wrn0';
+export const GATEWAY_MTU = 1420;
+export const KEEPALIVE_SECONDS = 25;
+
+export interface PeerMap {
+  peer: { id: string; name: string; kind: 'machine' | 'device'; networkId: string; dnsName: string };
+  interface: { name: string; addresses: string[]; mtu: number };
+  gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number; allowedIPs: string[] } | null;
+  dns: { servers: string[]; searchDomains: string[] } | null;
+  routes: { advertise: { cidr: string; mode: 'masquerade' | 'routed'; status: string }[] };
+  expiresAt: string | null;
+}
+
+export interface GatewayMap {
+  gateway: { id: string; name: string };
+  interface: { name: string; listenPort: number; mtu: number; addresses: string[] };
+  peers: { id: string; name: string; publicKey: string; allowedIPs: string[]; expiresAt: string | null }[];
+  firewall: { rules: CompiledRule[] };
+  dns: {
+    listen: string[];
+    zones: { zone: string; records: { name: string; type: 'A' | 'AAAA' | 'CNAME'; value: string }[] }[];
+    upstream: string[];
+  };
+}
+
+const byStr = <T>(f: (x: T) => string) => (a: T, b: T) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
+
+export function dnsName(peer: Pick<SnapPeer, 'name'>, zone: string): string {
+  return `${peer.name}.${zone}`;
+}
+
+export function buildPeerMap(snap: Snapshot, compiled: CompiledRuleset, peerId: string): PeerMap | null {
+  const peer = snap.peers.find((p) => p.id === peerId);
+  if (!peer) return null;
+  const net = snap.networks.find((n) => n.id === peer.networkId);
+  if (!net) return null;
+  const gwId = effectiveGatewayId(peer, snap);
+  const gw = snap.gateways.find((g) => g.id === gwId);
+  const gw4 = gatewayAddress(net.ipv4Cidr);
+  const gw6 = gatewayAddress(net.ipv6Cidr);
+  const allowed = compiled.allowedIpsByPeer[peer.id] ?? aggregateStrings([`${gw4}/32`, `${gw6}/128`]);
+  return {
+    peer: { id: peer.id, name: peer.name, kind: peer.kind, networkId: peer.networkId, dnsName: dnsName(peer, net.dnsZone) },
+    interface: { name: INTERFACE_NAME, addresses: [`${peer.ipv4}/32`, `${peer.ipv6}/128`], mtu: net.mtu },
+    gateway:
+      gw && gw.publicKey
+        ? { publicKey: gw.publicKey, endpoint: gw.endpoint, keepaliveSeconds: KEEPALIVE_SECONDS, allowedIPs: allowed }
+        : null,
+    dns: { servers: [gw4, gw6], searchDomains: [net.dnsZone] },
+    routes: {
+      advertise: snap.routes
+        .filter((r) => r.peerId === peer.id)
+        .map((r) => ({ cidr: r.cidr, mode: r.mode, status: r.status }))
+        .sort(byStr((r) => r.cidr)),
+    },
+    expiresAt: peer.expiresAt,
+  };
+}
+
+export function buildGatewayMap(snap: Snapshot, compiled: CompiledRuleset, gatewayId: string): GatewayMap | null {
+  const gw = snap.gateways.find((g) => g.id === gatewayId);
+  if (!gw) return null;
+  const activeUsers = new Set(snap.activeUserIds);
+  const networks = [...snap.networks].sort(byStr((n) => n.slug));
+  const prefixLen = (c: string) => c.split('/')[1];
+  const addresses = networks.flatMap((n) => [
+    `${gatewayAddress(n.ipv4Cidr)}/${prefixLen(n.ipv4Cidr)}`,
+    `${gatewayAddress(n.ipv6Cidr)}/${prefixLen(n.ipv6Cidr)}`,
+  ]);
+  const active = snap.peers.filter((p) => isPeerActive(p, snap, activeUsers));
+  const mine = active.filter((p) => effectiveGatewayId(p, snap) === gw.id);
+  const peers = mine
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      publicKey: p.publicKey,
+      allowedIPs: aggregateStrings([
+        `${p.ipv4}/32`,
+        `${p.ipv6}/128`,
+        ...snap.routes.filter((r) => r.peerId === p.id && r.status === 'approved').map((r) => r.cidr),
+      ]),
+      expiresAt: p.expiresAt,
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
+  const zones = networks.map((n) => {
+    const auto = active
+      .filter((p) => p.networkId === n.id)
+      .flatMap((p) => [
+        { name: p.name, type: 'A' as const, value: p.ipv4 },
+        { name: p.name, type: 'AAAA' as const, value: p.ipv6 },
+      ]);
+    const custom = snap.dnsRecords.filter((r) => r.networkId === n.id).map((r) => ({ name: r.name, type: r.type, value: r.value }));
+    const records = [...auto, ...custom].sort((a, b) =>
+      a.name !== b.name ? (a.name < b.name ? -1 : 1) : a.type !== b.type ? (a.type < b.type ? -1 : 1) : a.value < b.value ? -1 : a.value > b.value ? 1 : 0,
+    );
+    return { zone: n.dnsZone, records };
+  });
+  return {
+    gateway: { id: gw.id, name: gw.name },
+    interface: { name: INTERFACE_NAME, listenPort: gw.listenPort, mtu: GATEWAY_MTU, addresses },
+    peers,
+    firewall: { rules: compiled.rules },
+    dns: {
+      listen: networks.flatMap((n) => [gatewayAddress(n.ipv4Cidr), gatewayAddress(n.ipv6Cidr)]),
+      zones,
+      upstream: [],
+    },
+  };
+}
