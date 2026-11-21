@@ -15,6 +15,7 @@ import (
 	"github.com/devpatf/warrener/go/internal/config"
 	"github.com/devpatf/warrener/go/internal/daemon"
 	"github.com/devpatf/warrener/go/internal/dns"
+	"github.com/devpatf/warrener/go/internal/fwcompat"
 	"github.com/devpatf/warrener/go/internal/nft"
 	"github.com/devpatf/warrener/go/internal/resolved"
 	"github.com/devpatf/warrener/go/internal/router"
@@ -286,6 +287,7 @@ func newDaemon() *cobra.Command {
 				NFT:      nft.Exec{},
 				Sysctl:   router.ProcSysctl{},
 				Resolved: resolved.NewManager(),
+				IPTables: fwcompat.Exec{},
 			}
 			if opt.Gateway {
 				srv := dns.NewServer(log)

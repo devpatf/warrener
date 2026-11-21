@@ -12,6 +12,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
 	"github.com/devpatf/warrener/go/internal/api"
+	"github.com/devpatf/warrener/go/internal/fwcompat"
 	"github.com/devpatf/warrener/go/internal/nft"
 	"github.com/devpatf/warrener/go/internal/resolved"
 	"github.com/devpatf/warrener/go/internal/router"
@@ -175,8 +176,16 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	}
 
 	// Subnet router.
-	if err := d.router.Apply(ctx, iface, router.Approved(m)); err != nil {
+	approved := router.Approved(m)
+	if err := d.router.Apply(ctx, iface, approved); err != nil {
 		errs = append(errs, fmt.Errorf("subnet router: %w", err))
+	}
+	var cidrs []netip.Prefix
+	for _, r := range approved {
+		cidrs = append(cidrs, r.CIDR)
+	}
+	if err := d.compat.Ensure(ctx, fwcompat.RouterRules(iface, cidrs)); err != nil {
+		d.log.Warn("forwarding may be blocked by the host firewall", "err", err)
 	}
 	return errors.Join(errs...)
 }
@@ -227,6 +236,11 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	res, err := wg.Apply(d.deps.Host, spec)
 	if err != nil {
 		return errors.Join(append(errs, err)...)
+	}
+	// A host FORWARD chain with policy DROP (Docker, ufw) would drop wrn0 → wrn0 traffic
+	// before `inet warrener` can accept it.
+	if err := d.compat.Ensure(ctx, fwcompat.GatewayRules(iface)); err != nil {
+		d.log.Warn("forwarding may be blocked by the host firewall", "err", err)
 	}
 	if res.Changed() {
 		d.log.Info("interface updated", "iface", iface, "peers", len(peers), "addrsAdded", res.AddedAddrs,
@@ -290,6 +304,7 @@ func (d *Daemon) teardown(ctx context.Context) {
 	if err := d.router.Teardown(ctx); err != nil && pm != nil && pm.Routes != nil {
 		d.log.Warn("remove router table", "err", err)
 	}
+	d.compat.Remove(ctx)
 	if mode == "gateway" || gm != nil {
 		if d.deps.DNS != nil {
 			d.deps.DNS.Close()

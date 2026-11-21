@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devpatf/warrener/go/internal/api"
+	"github.com/devpatf/warrener/go/internal/fwcompat"
 	"github.com/devpatf/warrener/go/internal/nft"
 	"github.com/devpatf/warrener/go/internal/resolved"
 	"github.com/devpatf/warrener/go/internal/router"
@@ -61,6 +62,7 @@ type Deps struct {
 	Sysctl   router.Sysctl
 	DNS      DNSServer
 	Resolved *resolved.Manager
+	IPTables fwcompat.Runner // nil: never touch iptables (tests)
 	Now      func() time.Time
 }
 
@@ -73,6 +75,7 @@ type Daemon struct {
 
 	fwd    *router.Forwarding
 	router *router.Router
+	compat *fwcompat.Manager
 
 	ctl sync.Mutex // serialises control operations (IPC mutations, session start/stop)
 
@@ -134,6 +137,7 @@ func New(opt Options, log *slog.Logger, deps Deps) *Daemon {
 		deps:     deps,
 		fwd:      fwd,
 		router:   &router.Router{NFT: deps.NFT, Fwd: fwd},
+		compat:   &fwcompat.Manager{Run: deps.IPTables, Log: log},
 		notifyCh: make(chan struct{}),
 		started:  deps.Now(),
 	}
