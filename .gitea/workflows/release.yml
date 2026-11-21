@@ -1,0 +1,89 @@
+# Release sketch: on a version tag build and push the images, build wrn + desktop packages and
+# attach them to the Gitea release. Needs secrets REGISTRY_USER / REGISTRY_TOKEN (package write)
+# and a runner with Docker (act_runner with the host's docker socket).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: github.com/devpatf/warrener
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+      - name: server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/server.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/server:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}/server:latest
+      - name: wrn image (gateway)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/wrn.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/wrn:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}/wrn:latest
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+      - name: wrn binaries + .deb/.rpm
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            (cd go && CGO_ENABLED=0 GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=$VERSION" \
+              -o ../dist/wrn-linux-$arch ./cmd/wrn)
+            for fmt in deb rpm; do
+              mkdir -p go/bin && cp dist/wrn-linux-$arch go/bin/wrn
+              (cd deploy/packaging && ARCH=$arch nfpm package -f wrn.nfpm.yaml -p $fmt -t ../../dist/)
+            done
+          done
+      - name: Warrener Desktop .deb/.rpm (GTK4/WebKitGTK toolchain container)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          docker build -t warrener/desktop-build -f deploy/desktop-build.Dockerfile deploy
+          docker run --rm -u "$(id -u):$(id -g)" -e VERSION -v "$PWD:/src" warrener/desktop-build \
+            /src/desktop/scripts/build-linux.sh
+          cp desktop/build/packages/* dist/
+      - run: cd dist && sha256sum * > SHA256SUMS && ls -la
+      - name: attach to release
+        uses: akkuman/gitea-release-action@v1
+        with:
+          files: dist/*
+          token: ${{ secrets.GITHUB_TOKEN }}

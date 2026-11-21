@@ -1,0 +1,135 @@
+package ipc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// fakeDaemon serves handler on a unix socket in a temp dir.
+func fakeDaemon(t *testing.T, handler http.Handler) *Client {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "wrn-ipc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "wrn.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: handler}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return New(sock)
+}
+
+func TestStatusAndUp(t *testing.T) {
+	var gotUp upRequest
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"state":"connected","mode":"device","peer":{"id":"p1","name":"laptop","ipv4":"100.64.1.7","ipv6":"fd3a::7"},
+			"network":{"id":"n1","name":"home"},"expiresAt":"2026-11-22T08:00:00Z","version":"0.1.0"}`)
+	})
+	mux.HandleFunc("POST /v1/up", func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&gotUp)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	c := fakeDaemon(t, mux)
+	ctx := context.Background()
+
+	s, err := c.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.State != StateConnected || s.Peer.IPv4 != "100.64.1.7" || s.Network.Name != "home" {
+		t.Fatalf("unexpected status %+v", s)
+	}
+	if s.ExpiresAt == nil || !s.ExpiresAt.Equal(time.Date(2026, 11, 22, 8, 0, 0, 0, time.UTC)) {
+		t.Fatalf("expiresAt %v", s.ExpiresAt)
+	}
+	if err := c.Up(ctx, "n1"); err != nil {
+		t.Fatal(err)
+	}
+	if gotUp.NetworkID != "n1" {
+		t.Fatalf("up body %+v", gotUp)
+	}
+}
+
+func TestAPIErrorAndNeedsLogin(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/up", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"statusCode":401,"error":"Unauthorized","message":"no device session","code":"LOGIN_REQUIRED"}`)
+	})
+	mux.HandleFunc("POST /v1/down", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	})
+	c := fakeDaemon(t, mux)
+	err := c.Up(context.Background(), "")
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Code != "LOGIN_REQUIRED" || !NeedsLogin(err) {
+		t.Fatalf("got %v", err)
+	}
+	err = c.Down(context.Background())
+	if !errors.As(err, &ae) || ae.StatusCode != 500 || ae.Message != "boom" || NeedsLogin(err) {
+		t.Fatalf("got %#v", err)
+	}
+	if UnavailableReason(err) != "" {
+		t.Fatal("api error must not count as unavailable")
+	}
+}
+
+func TestListsNeverNil(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/networks", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"items":null}`) })
+	mux.HandleFunc("GET /v1/resources", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"items":[{"name":"cobalt","address":"100.64.2.10"}],"total":1}`)
+	})
+	c := fakeDaemon(t, mux)
+	n, err := c.Networks(context.Background())
+	if err != nil || n == nil || len(n) != 0 {
+		t.Fatalf("networks %v %v", n, err)
+	}
+	r, err := c.Resources(context.Background())
+	if err != nil || len(r) != 1 || r[0].Services == nil {
+		t.Fatalf("resources %v %v", r, err)
+	}
+}
+
+func TestWatchStream(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/watch", func(w http.ResponseWriter, r *http.Request) {
+		fl := w.(http.Flusher)
+		for _, st := range []string{"logged_out", "connecting", "connected"} {
+			io.WriteString(w, `{"state":"`+st+`"}`+"\n\n")
+			fl.Flush()
+		}
+		io.WriteString(w, "not json\n")
+	})
+	c := fakeDaemon(t, mux)
+	var got []State
+	err := c.Watch(context.Background(), func(s Status) { got = append(got, s.State) })
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("err %v", err)
+	}
+	if len(got) != 3 || got[2] != StateConnected {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestUnavailableReason(t *testing.T) {
+	c := New(filepath.Join(t.TempDir(), "missing.sock"))
+	_, err := c.Status(context.Background())
+	if r := UnavailableReason(err); r != "not_running" {
+		t.Fatalf("reason %q for %v", r, err)
+	}
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>Warrener</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#14868a"/>
+      <stop offset="1" stop-color="#0a4a52"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.69" r="0.42">
+      <stop offset="0" stop-color="#7ff2e8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#7ff2e8" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sq"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
+  <circle cx="32" cy="44" r="20" fill="url(#glow)" clip-path="url(#sq)"/>
+  <g fill="none" stroke="#e9fffc" stroke-width="4" stroke-linecap="round">
+    <path d="M10 25 C 19.5 25, 24.6 30.5, 27.4 38.6" stroke-opacity="0.78"/>
+    <path d="M27 9.5 C 34 16.5, 33.6 26.5, 32 36.8"/>
+    <path d="M54 25 C 44.5 25, 39.4 30.5, 36.6 38.6" stroke-opacity="0.78"/>
+  </g>
+  <circle cx="32" cy="44" r="6.4" fill="#ffffff"/>
+  <circle cx="32" cy="44" r="2.6" fill="#0d6267"/>
+</svg>

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Warrener
+GenericName=Network client
+Comment=Connect this computer to your Warrener networks
+Exec=warrener-desktop
+Icon=dev.farnkopf.Warrener
+Terminal=false
+Categories=Network;
+Keywords=WireGuard;VPN;Network;Tunnel;
+StartupNotify=true
+StartupWMClass=dev.farnkopf.Warrener
+SingleMainWindow=true

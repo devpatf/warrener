@@ -1,0 +1,186 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/devpatf/warrener/desktop/internal/config"
+	"github.com/devpatf/warrener/desktop/internal/ipc"
+)
+
+type fakePlatform struct {
+	mu       sync.Mutex
+	notified []string
+	emitted  int
+}
+
+func (p *fakePlatform) Emit(string, any) { p.mu.Lock(); p.emitted++; p.mu.Unlock() }
+func (p *fakePlatform) OpenURL(u string) error {
+	// act as the browser: follow the authorize redirect back to the loopback callback
+	go func() {
+		if res, err := http.Get(u); err == nil {
+			res.Body.Close()
+		}
+	}()
+	return nil
+}
+func (p *fakePlatform) Notify(id, _, _ string) { p.mu.Lock(); p.notified = append(p.notified, id); p.mu.Unlock() }
+func (p *fakePlatform) AutostartEnabled() (bool, error) { return false, nil }
+func (p *fakePlatform) SetAutostart(bool) error         { return nil }
+func (p *fakePlatform) notes() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string{}, p.notified...)
+}
+
+// daemon is a fake wrn daemon: /v1/up needs a session first.
+type daemon struct {
+	mu      sync.Mutex
+	session *ipc.DeviceSessionRequest
+	state   ipc.State
+	exp     *time.Time
+	ups     []string
+}
+
+func (d *daemon) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		json.NewEncoder(w).Encode(ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp})
+	})
+	mux.HandleFunc("POST /v1/device/session", func(w http.ResponseWriter, r *http.Request) {
+		var s ipc.DeviceSessionRequest
+		json.NewDecoder(r.Body).Decode(&s)
+		d.mu.Lock()
+		d.session = &s
+		d.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /v1/up", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ NetworkID string }
+		json.NewDecoder(r.Body).Decode(&b)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.session == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"statusCode":401,"message":"not logged in","code":"NEEDS_LOGIN"}`)
+			return
+		}
+		d.ups = append(d.ups, b.NetworkID)
+		d.state = ipc.StateConnected
+		exp := time.Now().Add(8 * time.Hour).UTC().Truncate(time.Second)
+		d.exp = &exp
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}
+
+func startDaemon(t *testing.T, d *daemon) *ipc.Client {
+	t.Helper()
+	dir, _ := os.MkdirTemp("", "wrn-app")
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "wrn.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: d.handler()}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return ipc.New(sock)
+}
+
+func startAS(t *testing.T) *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		back, _ := url.Parse(q.Get("redirect_uri"))
+		back.RawQuery = url.Values{"state": {q.Get("state")}, "code": {"c"}}.Encode()
+		http.Redirect(w, r, back.String(), http.StatusFound)
+	})
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"access_token":"at","token_type":"Bearer","expires_in":900,"refresh_token":"rt"}`)
+	})
+	srv := httptest.NewServer(mux) // no metadata → contract default endpoints
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestConnectSignsInWhenNeeded(t *testing.T) {
+	d := &daemon{state: ipc.StateLoggedOut}
+	as := startAS(t)
+	cfgPath := filepath.Join(t.TempDir(), "desktop.json")
+	config.Save(cfgPath, config.Config{ServerURL: as.URL, NetworkID: "n1"})
+	p := &fakePlatform{}
+	c := New(Options{Client: startDaemon(t, d), Platform: p, ConfigPath: cfgPath, Version: "test"})
+
+	if err := c.Connect(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.session == nil || d.session.AccessToken != "at" || d.session.RefreshToken != "rt" || d.session.ServerURL != as.URL {
+		t.Fatalf("session %+v", d.session)
+	}
+	if len(d.ups) != 1 || d.ups[0] != "n1" {
+		t.Fatalf("ups %v", d.ups)
+	}
+	v := c.View()
+	if v.Status == nil || v.Status.State != ipc.StateConnected || v.Busy != "" || v.Error != "" {
+		t.Fatalf("view %+v", v)
+	}
+	if v.SessionStartedAt == nil {
+		t.Fatal("session start not tracked")
+	}
+	if p.emitted == 0 {
+		t.Fatal("no state events emitted")
+	}
+}
+
+func TestExpiryNotification(t *testing.T) {
+	p := &fakePlatform{}
+	c := New(Options{Client: ipc.New(filepath.Join(t.TempDir(), "none.sock")), Platform: p,
+		ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	soon := time.Now().Add(5 * time.Minute)
+	c.setStatus(&ipc.Status{State: ipc.StateConnected, ExpiresAt: &soon})
+	deadline := time.Now().Add(2 * time.Second)
+	for len(p.notes()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := p.notes(); len(n) != 1 || n[0] != "warrener-session-expiring" {
+		t.Fatalf("notes %v", n)
+	}
+	// same session again → no second warning
+	c.setStatus(&ipc.Status{State: ipc.StateConnected, ExpiresAt: &soon})
+	time.Sleep(50 * time.Millisecond)
+	c.setStatus(&ipc.Status{State: ipc.StateExpired, ExpiresAt: &soon})
+	if n := p.notes(); len(n) != 2 || n[1] != "warrener-session-ended" {
+		t.Fatalf("notes %v", n)
+	}
+	// a session far in the future arms a timer instead of firing
+	later := time.Now().Add(3 * time.Hour)
+	c.setStatus(&ipc.Status{State: ipc.StateConnected, ExpiresAt: &later})
+	if c.expiryTimer == nil {
+		t.Fatal("timer not armed")
+	}
+}
+
+func TestDaemonUnavailable(t *testing.T) {
+	c := New(Options{Client: ipc.New(filepath.Join(t.TempDir(), "none.sock")), ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	c.Refresh(context.Background())
+	v := c.View()
+	if v.Daemon.Reachable || v.Daemon.Problem != "not_running" {
+		t.Fatalf("daemon %+v", v.Daemon)
+	}
+}

@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/dist-mock
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+.git
+desktop
+test
+docs
+**/*.log

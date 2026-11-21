@@ -1,0 +1,1313 @@
+/* Warrener Desktop — layout for a ~380×560 window. Only transform/opacity are animated. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-ligatures: none;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.boot {
+  height: 100%;
+  background: var(--bg);
+}
+
+/* ── shell ─────────────────────────────────────────────── */
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand-name {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.icon-btn.small {
+  width: 24px;
+  height: 24px;
+}
+
+/* network picker */
+.picker {
+  position: relative;
+}
+
+.picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  max-width: 170px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.picker-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.picker-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.picker-btn svg {
+  color: var(--text-3);
+  flex: none;
+}
+
+.picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.net-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  transform-origin: top right;
+  animation: pop 160ms var(--ease) both;
+}
+
+.popover-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popover-item:hover {
+  background: var(--surface-2);
+}
+
+.popover-check {
+  margin-left: auto;
+  color: var(--signal);
+}
+
+.popover-note {
+  padding: 8px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* error banner */
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 12px 0;
+  padding: 8px 6px 8px 10px;
+  border: 1px solid color-mix(in oklch, var(--error) 30%, transparent);
+  border-radius: var(--radius-ctl);
+  background: var(--error-soft);
+  color: var(--text);
+  font-size: 12px;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.banner > svg {
+  color: var(--error);
+  flex: none;
+  margin-top: 1px;
+}
+
+.banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── main ──────────────────────────────────────────────── */
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 18px;
+  flex: none;
+}
+
+.hero-text {
+  margin-top: 12px;
+  text-align: center;
+  max-width: 100%;
+}
+
+.hero-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.hero-sub {
+  margin-top: 2px;
+  color: var(--text-2);
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-phase='error'] .hero-sub {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 8px;
+  min-height: 0;
+}
+
+.hero-actions:not(:empty) {
+  margin-top: 10px;
+}
+
+/* ── connect toggle + session ring ─────────────────────── */
+
+.toggle-wrap {
+  --size: 156px;
+  --tone: var(--idle);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+}
+
+.toggle-wrap[data-phase='connected'],
+.toggle-wrap[data-phase='connecting'],
+.toggle-wrap[data-phase='signin'] {
+  --tone: var(--signal);
+}
+
+.toggle-wrap[data-phase='expiring'],
+.toggle-wrap[data-phase='expired'] {
+  --tone: var(--warn);
+}
+
+.toggle-wrap[data-phase='error'] {
+  --tone: var(--error);
+}
+
+.ring,
+.ring-spinner {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ring circle {
+  fill: none;
+}
+
+.ring-track {
+  stroke: var(--line);
+  stroke-width: 3;
+}
+
+.ring-session {
+  stroke: var(--tone);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 900ms linear, stroke var(--dur-slow) var(--ease);
+}
+
+.ring-tip {
+  fill: var(--tone);
+  stroke: var(--bg) !important;
+  stroke-width: 2.5;
+  fill-opacity: 1;
+}
+
+.toggle-wrap[data-phase='expiring'] .ring-track {
+  stroke: color-mix(in oklch, var(--warn) 30%, var(--line));
+}
+
+.toggle-wrap[data-phase='expired'] .ring-track {
+  stroke-dasharray: 2 5;
+  stroke: color-mix(in oklch, var(--warn) 55%, var(--line));
+}
+
+.ring-spinner {
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+.ring-spinner circle {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.toggle-wrap[data-phase='connecting'] .ring-spinner,
+.toggle-wrap[data-phase='signin'] .ring-spinner,
+.toggle-wrap[data-phase='disconnecting'] .ring-spinner {
+  opacity: 1;
+  animation: spin 1.6s linear infinite;
+}
+
+.toggle-wrap[data-phase='signin'] .ring-spinner {
+  animation-duration: 3.2s;
+  opacity: 0.55;
+}
+
+.toggle-wrap[data-phase='disconnecting'] .ring-spinner {
+  --tone: var(--idle);
+  animation-direction: reverse;
+}
+
+.toggle {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.5) inset, 0 6px 18px -10px oklch(0.25 0.03 240 / 0.35);
+  transition:
+    transform var(--dur) var(--ease),
+    background var(--dur-slow) var(--ease),
+    border-color var(--dur-slow) var(--ease),
+    color var(--dur-slow) var(--ease);
+}
+
+.toggle:hover:not(:disabled) {
+  transform: scale(1.025);
+  border-color: var(--line-strong);
+}
+
+.toggle:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.toggle:disabled {
+  cursor: default;
+}
+
+.toggle-wrap[data-phase='connected'] .toggle,
+.toggle-wrap[data-phase='expiring'] .toggle {
+  background: var(--signal);
+  border-color: transparent;
+  color: var(--on-signal);
+  box-shadow: 0 10px 28px -12px var(--signal), 0 0 0 6px var(--signal-soft);
+}
+
+.toggle-wrap[data-phase='connecting'] .toggle,
+.toggle-wrap[data-phase='signin'] .toggle {
+  color: var(--signal);
+  border-color: var(--signal-line);
+  background: color-mix(in oklch, var(--signal) 6%, var(--surface));
+}
+
+.toggle-wrap[data-phase='expired'] .toggle {
+  color: var(--warn);
+}
+
+.toggle-wrap[data-phase='error'] .toggle {
+  color: var(--error);
+  border-color: color-mix(in oklch, var(--error) 40%, var(--line));
+}
+
+/* motif */
+.toggle-motif .arc {
+  stroke: currentColor;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+.toggle-motif .node {
+  fill: currentColor;
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--dur-slow) var(--ease);
+}
+
+.toggle-wrap[data-phase='off'] .toggle-motif .arc,
+.toggle-wrap[data-phase='disconnecting'] .toggle-motif .arc {
+  opacity: 0.55;
+}
+
+.toggle-wrap[data-phase='off'] .toggle-motif .node {
+  transform: scale(0.82);
+}
+
+.toggle-wrap[data-phase='expired'] .toggle-motif .arc {
+  opacity: 0.35;
+}
+
+/* handshake: tunnels light up in sequence and converge on the node */
+.toggle-wrap[data-phase='connecting'] .toggle-motif .arc,
+.toggle-wrap[data-phase='signin'] .toggle-motif .arc {
+  animation: arc 1.5s var(--ease) infinite;
+}
+
+.toggle-wrap[data-phase='connecting'] .toggle-motif .arc-2,
+.toggle-wrap[data-phase='signin'] .toggle-motif .arc-2 {
+  animation-delay: 0.18s;
+}
+
+.toggle-wrap[data-phase='connecting'] .toggle-motif .arc-3,
+.toggle-wrap[data-phase='signin'] .toggle-motif .arc-3 {
+  animation-delay: 0.36s;
+}
+
+.toggle-wrap[data-phase='connecting'] .toggle-motif .node,
+.toggle-wrap[data-phase='signin'] .toggle-motif .node {
+  animation: node 1.5s var(--ease) infinite;
+}
+
+.toggle-wrap[data-phase='signin'] .toggle-motif .arc,
+.toggle-wrap[data-phase='signin'] .toggle-motif .node {
+  animation-duration: 2.6s;
+}
+
+/* connected: the node "snaps" in once */
+.toggle-wrap[data-phase='connected'] .toggle-motif .node,
+.toggle-wrap[data-phase='expiring'] .toggle-motif .node {
+  animation: snap 420ms var(--ease) both;
+}
+
+/* soft ring on every new handshake */
+.pulse {
+  position: absolute;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 2px solid var(--signal);
+  pointer-events: none;
+  animation: pulse 1.6s var(--ease) both;
+}
+
+/* ── address card ──────────────────────────────────────── */
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.addr {
+  flex: none;
+  padding: 4px;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.addr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.addr-row:hover {
+  background: var(--surface-2);
+}
+
+.addr-k {
+  width: 30px;
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.addr-v {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.copy-ico {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-3);
+  opacity: 0.7;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.addr-row:hover .copy-ico,
+.cmd:hover .copy-ico {
+  opacity: 1;
+}
+
+.copy-ico svg {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.copy-ico .i-check {
+  opacity: 0;
+  transform: scale(0.6);
+  color: var(--ok);
+}
+
+.copy-ico.is-done {
+  opacity: 1;
+}
+
+.copy-ico.is-done .i-copy {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.copy-ico.is-done .i-check {
+  opacity: 1;
+  transform: none;
+}
+
+.addr-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 4px 0;
+  padding: 7px 4px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+
+.hs-dot.is-fresh {
+  background: var(--ok);
+}
+
+.meta-sep {
+  flex: 1;
+}
+
+.meta-traffic {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.meta-traffic svg:last-of-type {
+  margin-left: 6px;
+}
+
+/* ── resources ─────────────────────────────────────────── */
+
+.resources {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.section-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 2px 6px;
+}
+
+.section-h h2 {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.count {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.res-list {
+  list-style: none;
+  margin: 0 -4px;
+  padding: 0 4px 6px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  scrollbar-width: thin;
+}
+
+.res-list li {
+  animation: rise var(--dur-slow) var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+
+.res {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.res:hover {
+  background: var(--surface-2);
+}
+
+.res-ico {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+}
+
+.res-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.res-name {
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.res-addr {
+  color: var(--text-3);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.res.is-copied .res-addr {
+  color: var(--ok);
+  font-family: var(--font-sans);
+}
+
+.res-svcs {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.svc {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.res-check {
+  color: var(--ok);
+  animation: pop 180ms var(--ease) both;
+}
+
+.tag {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  line-height: 15px;
+}
+
+.res-skeleton {
+  height: 42px;
+  margin: 2px 0;
+  border-radius: var(--radius-ctl);
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite !important;
+  opacity: 0.6;
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 20px 20px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
+  color: var(--text-3);
+  text-align: center;
+  font-size: 12px;
+}
+
+.empty-motif {
+  color: var(--line-strong);
+}
+
+/* ── buttons & inputs ──────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--signal);
+  border-color: transparent;
+  color: var(--on-signal);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--signal-hover);
+}
+
+.btn-warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in oklch, var(--warn) 50%, transparent);
+  color: var(--text);
+}
+
+.btn-warn:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--warn) 24%, transparent);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.btn-block {
+  width: 100%;
+  height: 36px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.input {
+  height: 36px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  user-select: text;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--signal-soft);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.field-error {
+  color: var(--error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ── full screens (setup, daemon help) ─────────────────── */
+
+.screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 28px 40px;
+  text-align: center;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.screen h1 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 22px;
+}
+
+.screen .lead {
+  margin-top: 6px;
+  color: var(--text-2);
+  max-width: 300px;
+}
+
+.setup-art {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  color: var(--signal);
+  background: radial-gradient(circle at 50% 62%, var(--signal-soft), transparent 70%);
+  border: 1px solid var(--line);
+}
+
+.setup-art.is-muted {
+  color: var(--text-3);
+  background: var(--surface);
+}
+
+.setup-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+  text-align: left;
+}
+
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+}
+
+.cmd-prompt {
+  color: var(--text-3);
+}
+
+.cmd-text {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.retrying {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.dot-spin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  border-top-color: var(--text-2);
+  animation: spin 1.2s linear infinite;
+}
+
+/* ── settings sheet ────────────────────────────────────── */
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: slide var(--dur-slow) var(--ease) both;
+}
+
+.sheet-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0 12px 0 8px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.sheet-h h1 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 16px 16px;
+}
+
+.group {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group:last-child {
+  border-bottom: 0;
+}
+
+.group h2 {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.input-row .input {
+  height: 32px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+}
+
+.segmented button {
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font-weight: 500;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.segmented button.is-on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px oklch(0.2 0.02 240 / 0.12), 0 0 0 1px var(--line);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switch-label {
+  display: block;
+  font-weight: 500;
+}
+
+.switch-hint {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--line-strong);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
+  transition: transform var(--dur) var(--ease);
+}
+
+.switch.is-on {
+  background: var(--signal);
+  border-color: transparent;
+}
+
+.switch.is-on .switch-knob {
+  transform: translateX(14px);
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--signal);
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-row.is-danger {
+  color: var(--error);
+}
+
+.link-row:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.sheet-f {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+/* ── motion ────────────────────────────────────────────── */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes arc {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes node {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes snap {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 120ms !important;
+    transition-property: opacity, background-color, color, border-color !important;
+  }
+
+  /* information stays available without motion: show the connecting state statically */
+  .toggle-wrap[data-phase='connecting'] .toggle-motif .arc,
+  .toggle-wrap[data-phase='signin'] .toggle-motif .arc {
+    opacity: 0.8;
+  }
+
+  .ring-spinner {
+    animation: none !important;
+  }
+
+  .pulse {
+    display: none;
+  }
+}

@@ -322,3 +322,10 @@ Decisions the server made where the sections above were open; clients can rely o
   `ACCOUNT_DISABLED`, `SETUP_DONE`, `LAST_ADMIN`, `ALREADY_EXISTS`, `NAME_TAKEN`, `PREFIX_OVERLAP`, `ROUTE_OVERLAP`,
   `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
   `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`.
+
+## 7. Downloads (`DOWNLOADS_DIR`)
+
+The server serves `GET /install.sh` and `GET /downloads/*` from `DOWNLOADS_DIR` (the server image fills it
+from `deploy/`: `install.sh`, `wrn.service`, `wrn-linux-amd64`, `wrn-linux-arm64`, `SHA256SUMS`).
+When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
+so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).

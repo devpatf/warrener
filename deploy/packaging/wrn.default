@@ -1,0 +1,6 @@
+# Options for the Warrener agent (wrn daemon), read by wrn.service.
+# Gateways: WRN_ARGS="--gateway --endpoint gw.example.org:51820"
+WRN_ARGS=
+# Server URL for gateways/machines (devices get it from the login):
+#WARRENER_SERVER=https://warrener.example.org
+#WARRENER_LOG_LEVEL=info
