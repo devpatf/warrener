@@ -20,6 +20,7 @@ const scenarios = [
   { name: 'setup', s: 'setup' },
   { name: 'daemon', s: 'daemon' },
   { name: 'off', s: 'off' },
+  { name: 'disconnected', s: 'disconnected' },
   { name: 'signin', s: 'signin' },
   { name: 'connecting', s: 'connecting' },
   { name: 'connected', s: 'connected' },

@@ -448,10 +448,6 @@ p {
   box-shadow: 0 10px 28px -12px var(--accent), 0 0 0 6px var(--accent-soft);
 }
 
-.toggle-wrap[data-phase='expiring'] .toggle {
-  box-shadow: 0 10px 28px -12px var(--accent), 0 0 0 6px var(--warn-soft);
-}
-
 .toggle-wrap[data-phase='connecting'] .toggle,
 .toggle-wrap[data-phase='signin'] .toggle {
   color: var(--accent);

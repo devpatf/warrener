@@ -27,10 +27,10 @@ export function ConnectToggle({ phase, fraction, pulseKey, label, ringLabel, dis
     <div className="toggle-wrap" data-phase={phase}>
       <svg className="ring" viewBox="0 0 200 200" aria-hidden={!showSession} role={showSession ? 'img' : undefined} aria-label={showSession ? ringLabel : undefined}>
         <circle className="ring-track" cx="100" cy="100" r={R} />
-        {showSession && (
+        {showSession && fraction! > 0 && (
           <circle className="ring-session" cx="100" cy="100" r={R} pathLength={100} strokeDasharray="100 100" strokeDashoffset={offset} transform="rotate(-90 100 100)" />
         )}
-        {showSession && fraction! > 0 && <RingTip fraction={fraction!} />}
+        {showSession && fraction! > 0 && fraction! < 0.995 && <RingTip fraction={fraction!} />}
       </svg>
       <div className="ring-spinner" aria-hidden="true">
         <svg viewBox="0 0 200 200">
