@@ -16,7 +16,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -72,7 +74,7 @@ func Discover(ctx context.Context, hc *http.Client, serverURL string) (*Metadata
 	req.Header.Set("Accept", "application/json")
 	res, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach %s: %w", base, err)
+		return nil, reachError(base, err)
 	}
 	defer res.Body.Close()
 	md := &Metadata{}
@@ -93,6 +95,21 @@ func Discover(ctx context.Context, hc *http.Client, serverURL string) (*Metadata
 		md.RevocationEndpoint = base + "/oauth/revoke"
 	}
 	return md, nil
+}
+
+// reachError turns transport errors into a short, human sentence (keeping the cause for errors.Is).
+func reachError(base string, err error) error {
+	var dnsErr *net.DNSError
+	var ue *url.Error
+	switch {
+	case errors.As(err, &dnsErr):
+		return fmt.Errorf("cannot reach %s: server name not found: %w", base, err)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("cannot reach %s: connection refused: %w", base, err)
+	case errors.As(err, &ue) && ue.Timeout():
+		return fmt.Errorf("cannot reach %s: timed out: %w", base, err)
+	}
+	return fmt.Errorf("cannot reach %s: %w", base, err)
 }
 
 // NewVerifier returns a PKCE code_verifier (43 chars, base64url of 32 random bytes).
@@ -120,6 +137,8 @@ type LoginOptions struct {
 	Timeout     time.Duration          // waiting for the browser; 0 = 5 min
 	// ListenAddr is the loopback address to bind (default "127.0.0.1:0").
 	ListenAddr string
+	// Hostname is shown on the consent page ("Warrener Desktop on <hostname>"); "" = os.Hostname().
+	Hostname string
 }
 
 // Login runs the interactive browser login and returns the tokens.
@@ -210,6 +229,13 @@ func Login(ctx context.Context, opts LoginOptions) (*Token, error) {
 	q.Set("code_challenge_method", "S256")
 	q.Set("state", state)
 	q.Set("scope", Scope)
+	host := opts.Hostname
+	if host == "" {
+		host, _ = os.Hostname()
+	}
+	if host != "" {
+		q.Set("hostname", host)
+	}
 	authURL.RawQuery = q.Encode()
 
 	if err := opts.OpenBrowser(authURL.String()); err != nil {

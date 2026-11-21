@@ -35,6 +35,9 @@ func fakeAS(t *testing.T, deny bool) (*httptest.Server, *url.Values) {
 	})
 	mux.HandleFunc("/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("hostname") != "test-host" {
+			t.Errorf("hostname %q", q.Get("hostname"))
+		}
 		if q.Get("client_id") != ClientID || q.Get("code_challenge_method") != "S256" || q.Get("scope") != Scope {
 			t.Errorf("bad authorize query %v", q)
 		}
@@ -80,7 +83,7 @@ func browser(u string) error {
 
 func TestLoginFlow(t *testing.T) {
 	srv, form := fakeAS(t, false)
-	tok, err := Login(context.Background(), LoginOptions{ServerURL: srv.URL + "/", OpenBrowser: browser, Timeout: 10 * time.Second})
+	tok, err := Login(context.Background(), LoginOptions{ServerURL: srv.URL + "/", Hostname: "test-host", OpenBrowser: browser, Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +98,7 @@ func TestLoginFlow(t *testing.T) {
 
 func TestLoginDenied(t *testing.T) {
 	srv, _ := fakeAS(t, true)
-	_, err := Login(context.Background(), LoginOptions{ServerURL: srv.URL, OpenBrowser: browser, Timeout: 10 * time.Second})
+	_, err := Login(context.Background(), LoginOptions{ServerURL: srv.URL, Hostname: "test-host", OpenBrowser: browser, Timeout: 10 * time.Second})
 	var oe *Error
 	if !errors.As(err, &oe) || oe.Code != "access_denied" {
 		t.Fatalf("err %v", err)
@@ -105,7 +108,7 @@ func TestLoginDenied(t *testing.T) {
 func TestLoginCancelled(t *testing.T) {
 	srv, _ := fakeAS(t, false)
 	ctx, cancel := context.WithCancel(context.Background())
-	_, err := Login(ctx, LoginOptions{ServerURL: srv.URL, OpenBrowser: func(string) error { cancel(); return nil }})
+	_, err := Login(ctx, LoginOptions{ServerURL: srv.URL, Hostname: "test-host", OpenBrowser: func(string) error { cancel(); return nil }})
 	if !errors.Is(err, ErrCancelled) {
 		t.Fatalf("err %v", err)
 	}

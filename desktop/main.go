@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -104,9 +105,13 @@ func main() {
 	})
 	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { go core.Refresh(ctx) })
 
-	newTray(wapp, core, ctx, showWindow)
-
-	go core.Run(ctx)
+	// Start watching the daemon only once GTK runs: emitting events or touching the tray before
+	// the main loop is up can stall startup (seen under Xvfb).
+	wapp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		plat.started.Store(true)
+		newTray(wapp, core, ctx, showWindow)
+		go core.Run(ctx)
+	})
 
 	if err := wapp.Run(); err != nil {
 		log.Error("application failed", "err", err)
@@ -123,13 +128,14 @@ func logLevel() slog.Level {
 
 // platform adapts Wails to app.Platform.
 type platform struct {
+	started  atomic.Bool
 	app      *application.App
 	notifier *notifications.NotificationService
 	log      *slog.Logger
 }
 
 func (p *platform) Emit(event string, data any) {
-	if p.app != nil {
+	if p.started.Load() {
 		p.app.Event.Emit(event, data)
 	}
 }
