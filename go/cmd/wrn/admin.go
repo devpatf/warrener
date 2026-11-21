@@ -454,7 +454,39 @@ func newPeer() *cobra.Command {
 	tagCmd.Flags().StringSliceVar(&setTags, "set", nil, "replace all tags")
 	tagCmd.Flags().StringVar(&peerNet, "network", "", "network of the peer")
 	cmd.AddCommand(tagCmd)
+
+	for _, action := range []string{"disable", "enable"} {
+		action := action
+		short := "Disable a peer (the gateway drops it, its agent tears down)"
+		if action == "enable" {
+			short = "Enable a disabled peer again"
+		}
+		c := &cobra.Command{
+			Use: action + " <peer>", Short: short, Args: cobra.ExactArgs(1),
+			RunE: withAdminArgs(func(ctx context.Context, a *api.Admin, r *resolver, args []string) error {
+				p, err := r.peer(ctx, args[0], peerNet)
+				if err != nil {
+					return err
+				}
+				raw, err := a.Send(ctx, http.MethodPost, "/peers/"+esc(p.ID)+"/"+action, struct{}{}, nil)
+				if err != nil {
+					return err
+				}
+				return done(raw, "Peer %s %s", p.Name, pastTense(action))
+			}),
+		}
+		c.Flags().StringVar(&peerNet, "network", "", "network of the peer")
+		cmd.AddCommand(c)
+	}
 	return cmd
+}
+
+// pastTense: approve → approved, reject → rejected, disable → disabled.
+func pastTense(verb string) string {
+	if strings.HasSuffix(verb, "e") {
+		return verb + "d"
+	}
+	return verb + "ed"
 }
 
 // ---- enrollment keys ----
@@ -660,7 +692,7 @@ func newRoute() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return done(raw, "Route %s via %s: %sd", rt.CIDR, rt.PeerName, strings.TrimSuffix(action, "e"))
+				return done(raw, "Route %s via %s: %s", rt.CIDR, rt.PeerName, pastTense(action))
 			}),
 		})
 	}

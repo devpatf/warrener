@@ -68,14 +68,14 @@ func TestPolicyFile(t *testing.T) {
 
 func TestPolicyFileErrors(t *testing.T) {
 	for name, y := range map[string]string{
-		"dup":       "policies: [{name: a, from: [any], to: [any]}, {name: a, from: [any], to: [any]}]",
-		"noname":    "policies: [{from: [any], to: [any]}]",
-		"badsel":    "policies: [{name: a, from: [wizard:x], to: [any]}]",
-		"badport":   "policies: [{name: a, from: [any], to: [any], services: [tcp:99999]}]",
-		"badproto":  "policies: [{name: a, from: [any], to: [any], services: [sctp:1]}]",
-		"nosource":  "policies: [{name: a, to: [any]}]",
-		"badpeer":   "policies: [{name: a, from: [peer:ghost], to: [any]}]",
-		"notyaml":   "policies: [",
+		"dup":      "policies: [{name: a, from: [any], to: [any]}, {name: a, from: [any], to: [any]}]",
+		"noname":   "policies: [{from: [any], to: [any]}]",
+		"badsel":   "policies: [{name: a, from: [wizard:x], to: [any]}]",
+		"badport":  "policies: [{name: a, from: [any], to: [any], services: [tcp:99999]}]",
+		"badproto": "policies: [{name: a, from: [any], to: [any], services: [sctp:1]}]",
+		"nosource": "policies: [{name: a, to: [any]}]",
+		"badpeer":  "policies: [{name: a, from: [peer:ghost], to: [any]}]",
+		"notyaml":  "policies: [",
 	} {
 		pf, err := ParsePolicyFile([]byte(y))
 		if err == nil {
@@ -89,13 +89,13 @@ func TestPolicyFileErrors(t *testing.T) {
 
 func TestSplitPort(t *testing.T) {
 	for in, want := range map[string]string{
-		"cobalt:22":            "cobalt|22",
-		"peer:cobalt:22":       "peer:cobalt|22",
-		"cidr:10.0.0.1:445":    "cidr:10.0.0.1|445",
-		"[fd00::1]:22":         "fd00::1|22",
-		"fd00::1":              "fd00::1|0",
-		"cobalt":               "cobalt|0",
-		"cidr:192.168.1.0/24":  "cidr:192.168.1.0/24|0",
+		"cobalt:22":           "cobalt|22",
+		"peer:cobalt:22":      "peer:cobalt|22",
+		"cidr:10.0.0.1:445":   "cidr:10.0.0.1|445",
+		"[fd00::1]:22":        "fd00::1|22",
+		"fd00::1":             "fd00::1|0",
+		"cobalt":              "cobalt|0",
+		"cidr:192.168.1.0/24": "cidr:192.168.1.0/24|0",
 	} {
 		h, p := splitPort(in)
 		if got := fmt.Sprintf("%s|%d", h, p); got != want {
@@ -132,6 +132,24 @@ func TestRootHasCommands(t *testing.T) {
 	for _, want := range []string{"login", "logout", "up", "down", "status", "daemon", "network", "peer", "key", "route", "policy", "user", "group", "version"} {
 		if !strings.Contains(" "+strings.Join(names, " ")+" ", " "+want+" ") {
 			t.Errorf("missing command %s in %v", want, names)
+		}
+	}
+}
+
+func TestPeerSubcommandsAndPastTense(t *testing.T) {
+	root := newRoot()
+	peer, _, err := root.Find([]string{"peer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ls", "show", "rm", "tag", "disable", "enable"} {
+		if c, _, err := peer.Find([]string{want}); err != nil || c == peer {
+			t.Errorf("missing peer %s", want)
+		}
+	}
+	for in, want := range map[string]string{"approve": "approved", "reject": "rejected", "disable": "disabled", "enable": "enabled"} {
+		if got := pastTense(in); got != want {
+			t.Errorf("pastTense(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

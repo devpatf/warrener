@@ -243,3 +243,20 @@ func TestParseClaims(t *testing.T) {
 		t.Error("expected error for opaque token")
 	}
 }
+
+func TestBrowserCommands(t *testing.T) {
+	u := "http://x/authorize?a=1"
+	got := BrowserCommands("/usr/bin/capture --flag:firefox %s:", u)
+	want := [][]string{{"/usr/bin/capture", "--flag", u}, {"firefox", u}}
+	if len(got) != len(want) {
+		t.Fatalf("got %q", got)
+	}
+	for i := range want {
+		if strings.Join(got[i], " ") != strings.Join(want[i], " ") {
+			t.Errorf("cmd %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+	if BrowserCommands("", u) != nil {
+		t.Error("empty BROWSER must yield no commands")
+	}
+}

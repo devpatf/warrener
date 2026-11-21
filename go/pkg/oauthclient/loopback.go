@@ -7,8 +7,10 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -27,8 +29,21 @@ type LoopbackOptions struct {
 // ErrNoBrowser is returned by the default opener when no browser is available.
 var ErrNoBrowser = errors.New("no browser available")
 
-// DefaultOpenBrowser starts the desktop's URL handler.
+// DefaultOpenBrowser starts the browser: $BROWSER when set (the usual
+// convention: a colon-separated list of commands, "%s" is replaced by the URL,
+// otherwise the URL is appended), else the desktop's URL handler.
 func DefaultOpenBrowser(u string) error {
+	if cmds := BrowserCommands(os.Getenv("BROWSER"), u); len(cmds) > 0 {
+		var err error
+		for _, argv := range cmds {
+			cmd := exec.Command(argv[0], argv[1:]...)
+			if err = cmd.Start(); err == nil {
+				go func() { _ = cmd.Wait() }()
+				return nil
+			}
+		}
+		return err
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -44,6 +59,29 @@ func DefaultOpenBrowser(u string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// BrowserCommands parses a $BROWSER value into argv lists for url.
+func BrowserCommands(env, url string) [][]string {
+	var out [][]string
+	for _, entry := range strings.Split(env, ":") {
+		f := strings.Fields(entry)
+		if len(f) == 0 {
+			continue
+		}
+		subst := false
+		for i, a := range f {
+			if strings.Contains(a, "%s") {
+				f[i] = strings.ReplaceAll(a, "%s", url)
+				subst = true
+			}
+		}
+		if !subst {
+			f = append(f, url)
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 const callbackPage = `<!doctype html><html><head><meta charset="utf-8"><title>Warrener</title>
