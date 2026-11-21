@@ -123,7 +123,10 @@ type fakeRunner struct {
 	json    []byte
 }
 
-func (f *fakeRunner) Apply(_ context.Context, s string) error { f.scripts = append(f.scripts, s); return nil }
+func (f *fakeRunner) Apply(_ context.Context, s string) error {
+	f.scripts = append(f.scripts, s)
+	return nil
+}
 func (f *fakeRunner) ListTableJSON(context.Context, string) ([]byte, error) {
 	return f.json, nil
 }

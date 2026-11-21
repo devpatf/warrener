@@ -26,15 +26,15 @@ type State struct {
 	PrivateKey string `json:"privateKey"`
 
 	// Enrollment / session
-	PeerID     string     `json:"peerId,omitempty"`
-	GatewayID  string     `json:"gatewayId,omitempty"`
-	AgentToken string     `json:"agentToken,omitempty"` // wpt_ / wgt_
-	NetworkID  string     `json:"networkId,omitempty"`
-	NetworkName string    `json:"networkName,omitempty"`
-	Name       string     `json:"name,omitempty"`
-	IPv4       string     `json:"ipv4,omitempty"`
-	IPv6       string     `json:"ipv6,omitempty"`
-	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	PeerID      string     `json:"peerId,omitempty"`
+	GatewayID   string     `json:"gatewayId,omitempty"`
+	AgentToken  string     `json:"agentToken,omitempty"` // wpt_ / wgt_
+	NetworkID   string     `json:"networkId,omitempty"`
+	NetworkName string     `json:"networkName,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	IPv4        string     `json:"ipv4,omitempty"`
+	IPv6        string     `json:"ipv6,omitempty"`
+	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
 
 	// Device mode: the user's OAuth tokens handed over by the CLI/desktop.
 	OAuthClientID string             `json:"oauthClientId,omitempty"`

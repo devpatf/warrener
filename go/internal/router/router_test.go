@@ -13,11 +13,14 @@ import (
 type sys map[string]string
 
 func (s sys) Get(k string) (string, error) { return s[k], nil }
-func (s sys) Set(k, v string) error       { s[k] = v; return nil }
+func (s sys) Set(k, v string) error        { s[k] = v; return nil }
 
 type runner struct{ scripts []string }
 
-func (r *runner) Apply(_ context.Context, s string) error { r.scripts = append(r.scripts, s); return nil }
+func (r *runner) Apply(_ context.Context, s string) error {
+	r.scripts = append(r.scripts, s)
+	return nil
+}
 func (r *runner) ListTableJSON(context.Context, string) ([]byte, error) { return nil, nil }
 
 func TestForwardingRestore(t *testing.T) {

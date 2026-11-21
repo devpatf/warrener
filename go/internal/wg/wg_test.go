@@ -72,7 +72,7 @@ func TestPlanPeers(t *testing.T) {
 		{PublicKey: b, AllowedIPs: []net.IPNet{mustNet("100.64.1.8/32")}},
 	}
 	want := []wg.PeerSpec{
-		{PublicKey: a, AllowedIPs: pfx("100.64.1.7/32")},                                     // unchanged
+		{PublicKey: a, AllowedIPs: pfx("100.64.1.7/32")},                                            // unchanged
 		{PublicKey: c, AllowedIPs: pfx("100.64.1.9/32"), Endpoint: ep, Keepalive: 25 * time.Second}, // new
 	}
 	got := wg.PlanPeers(cur, want)
