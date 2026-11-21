@@ -566,6 +566,13 @@ func splitPort(s string) (string, int) {
 		}
 		return strings.Trim(s, "[]"), 0
 	}
+	bare := strings.TrimPrefix(s, "cidr:")
+	if _, err := netip.ParseAddr(bare); err == nil {
+		return s, 0 // a bare IPv6 address has no port
+	}
+	if _, err := netip.ParsePrefix(bare); err == nil {
+		return s, 0
+	}
 	i := strings.LastIndex(s, ":")
 	if i < 0 {
 		return s, 0
@@ -574,14 +581,7 @@ func splitPort(s string) (string, int) {
 	if err != nil {
 		return s, 0
 	}
-	rest := s[:i]
-	// Don't split a bare IPv6 address.
-	if strings.Count(rest, ":") > 1 && !strings.HasPrefix(rest, "cidr:") {
-		if _, err := netip.ParseAddr(s); err == nil {
-			return s, 0
-		}
-	}
-	return rest, p
+	return s[:i], p
 }
 
 func testEndpoint(ctx context.Context, r selectorResolver, ref string, isFrom bool) (map[string]string, error) {

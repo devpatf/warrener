@@ -308,10 +308,13 @@ func (c *Client) StartDevice(ctx context.Context) (*DeviceCode, error) {
 	return &dc, nil
 }
 
+// pollUnit scales device-flow intervals (shortened in tests).
+var pollUnit = time.Second
+
 // PollDevice polls the token endpoint until the user approves, denies or the
-// code expires. sleep is used between polls (nil = time-based wait honouring ctx).
+// code expires, honouring interval and slow_down.
 func (c *Client) PollDevice(ctx context.Context, dc *DeviceCode) (*Token, error) {
-	interval := time.Duration(dc.Interval) * time.Second
+	interval := time.Duration(dc.Interval) * pollUnit
 	deadline := time.Now().Add(time.Duration(dc.ExpiresIn) * time.Second)
 	for {
 		if time.Now().After(deadline) {
@@ -332,7 +335,7 @@ func (c *Client) PollDevice(ctx context.Context, dc *DeviceCode) (*Token, error)
 		case IsCode(err, "authorization_pending"):
 			continue
 		case IsCode(err, "slow_down"):
-			interval += 5 * time.Second
+			interval += 5 * pollUnit
 			continue
 		default:
 			return nil, err

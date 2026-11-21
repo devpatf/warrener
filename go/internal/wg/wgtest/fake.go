@@ -1,0 +1,246 @@
+// Package wgtest provides an in-memory wg.Host for tests.
+package wgtest
+
+import (
+	"fmt"
+	"net/netip"
+	"sync"
+
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+)
+
+// Host is a fake wg.Host that records state and calls.
+type Host struct {
+	mu        sync.Mutex
+	Links     map[string]*Link
+	Local     []netip.Prefix
+	Calls     []string
+	Userspace bool
+}
+
+// Link is the fake state of one interface.
+type Link struct {
+	MTU    int
+	Addrs  []netip.Prefix
+	Routes []netip.Prefix
+	Dev    wgtypes.Device
+}
+
+// New returns an empty fake host.
+func New() *Host { return &Host{Links: map[string]*Link{}} }
+
+func (h *Host) rec(f string, a ...any) { h.Calls = append(h.Calls, fmt.Sprintf(f, a...)) }
+
+// Reset clears the call log.
+func (h *Host) Reset() {
+	h.mu.Lock()
+	h.Calls = nil
+	h.mu.Unlock()
+}
+
+func (h *Host) link(name string) (*Link, error) {
+	l, ok := h.Links[name]
+	if !ok {
+		return nil, fmt.Errorf("link %s not found", name)
+	}
+	return l, nil
+}
+
+func (h *Host) EnsureLink(name string, mtu int) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, ok := h.Links[name]
+	if !ok {
+		h.rec("link add %s mtu %d", name, mtu)
+		l = &Link{MTU: mtu, Dev: wgtypes.Device{Name: name}}
+		h.Links[name] = l
+	} else if l.MTU != mtu {
+		h.rec("link set %s mtu %d", name, mtu)
+		l.MTU = mtu
+	}
+	return h.Userspace, nil
+}
+
+func (h *Host) DeleteLink(name string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.Links[name]; ok {
+		h.rec("link del %s", name)
+		delete(h.Links, name)
+	}
+	return nil
+}
+
+func (h *Host) Addresses(name string) ([]netip.Prefix, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return nil, err
+	}
+	return append([]netip.Prefix(nil), l.Addrs...), nil
+}
+
+func (h *Host) AddAddress(name string, p netip.Prefix) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return err
+	}
+	h.rec("addr add %s dev %s", p, name)
+	l.Addrs = append(l.Addrs, p)
+	return nil
+}
+
+func (h *Host) DelAddress(name string, p netip.Prefix) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return err
+	}
+	h.rec("addr del %s dev %s", p, name)
+	l.Addrs = remove(l.Addrs, p)
+	return nil
+}
+
+func (h *Host) Routes(name string) ([]netip.Prefix, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return nil, err
+	}
+	return append([]netip.Prefix(nil), l.Routes...), nil
+}
+
+func (h *Host) AddRoute(name string, p netip.Prefix) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return err
+	}
+	h.rec("route add %s dev %s", p, name)
+	l.Routes = append(l.Routes, p)
+	return nil
+}
+
+func (h *Host) DelRoute(name string, p netip.Prefix) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return err
+	}
+	h.rec("route del %s dev %s", p, name)
+	l.Routes = remove(l.Routes, p)
+	return nil
+}
+
+func (h *Host) LocalSubnets(string) ([]netip.Prefix, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]netip.Prefix(nil), h.Local...), nil
+}
+
+func (h *Host) Device(name string) (*wgtypes.Device, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, ok := h.Links[name]
+	if !ok {
+		return nil, nil
+	}
+	d := l.Dev
+	d.Peers = append([]wgtypes.Peer(nil), l.Dev.Peers...)
+	return &d, nil
+}
+
+// ConfigureDevice applies cfg with wgctrl semantics.
+func (h *Host) ConfigureDevice(name string, cfg wgtypes.Config) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, err := h.link(name)
+	if err != nil {
+		return err
+	}
+	d := &l.Dev
+	if cfg.PrivateKey != nil {
+		h.rec("wg set %s private-key", name)
+		d.PrivateKey = *cfg.PrivateKey
+		d.PublicKey = cfg.PrivateKey.PublicKey()
+	}
+	if cfg.ListenPort != nil {
+		h.rec("wg set %s listen-port %d", name, *cfg.ListenPort)
+		d.ListenPort = *cfg.ListenPort
+	}
+	if cfg.ReplacePeers {
+		d.Peers = nil
+	}
+	for _, pc := range cfg.Peers {
+		idx := -1
+		for i, p := range d.Peers {
+			if p.PublicKey == pc.PublicKey {
+				idx = i
+			}
+		}
+		switch {
+		case pc.Remove:
+			h.rec("wg peer remove %s", short(pc.PublicKey))
+			if idx >= 0 {
+				d.Peers = append(d.Peers[:idx], d.Peers[idx+1:]...)
+			}
+			continue
+		case idx < 0 && pc.UpdateOnly:
+			continue
+		case idx < 0:
+			h.rec("wg peer add %s", short(pc.PublicKey))
+			d.Peers = append(d.Peers, wgtypes.Peer{PublicKey: pc.PublicKey})
+			idx = len(d.Peers) - 1
+		default:
+			h.rec("wg peer update %s", short(pc.PublicKey))
+		}
+		p := &d.Peers[idx]
+		if pc.Endpoint != nil {
+			p.Endpoint = pc.Endpoint
+		}
+		if pc.PersistentKeepaliveInterval != nil {
+			p.PersistentKeepaliveInterval = *pc.PersistentKeepaliveInterval
+		}
+		if pc.ReplaceAllowedIPs {
+			p.AllowedIPs = nil
+		}
+		p.AllowedIPs = append(p.AllowedIPs, pc.AllowedIPs...)
+	}
+	return nil
+}
+
+// Peer returns the fake peer for key.
+func (h *Host) Peer(name string, key wgtypes.Key) *wgtypes.Peer {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l, ok := h.Links[name]
+	if !ok {
+		return nil
+	}
+	for i := range l.Dev.Peers {
+		if l.Dev.Peers[i].PublicKey == key {
+			p := l.Dev.Peers[i]
+			return &p
+		}
+	}
+	return nil
+}
+
+func short(k wgtypes.Key) string { return k.String()[:8] }
+
+func remove(ps []netip.Prefix, p netip.Prefix) []netip.Prefix {
+	out := ps[:0]
+	for _, x := range ps {
+		if x != p {
+			out = append(out, x)
+		}
+	}
+	return out
+}

@@ -100,7 +100,10 @@ type Poller struct {
 	Agent   *api.Agent
 	Log     *slog.Logger
 	Backoff Backoff
-	// Cursor returns the last applied revision and hash.
+	// Cursor returns the last applied revision and hash; it is read once at
+	// start, afterwards the poller advances its own cursor with every
+	// delivered map (avoids re-polling with a stale cursor while the map is
+	// still being applied).
 	Cursor func() (int64, string)
 	// OnError reports transient errors (for status display).
 	OnError func(error)
@@ -109,8 +112,8 @@ type Poller struct {
 // Run polls until ctx ends or a 401 arrives (returned as authError).
 // Envelopes are delivered on out.
 func (p *Poller) Run(ctx context.Context, out chan<- *netmap.Envelope) error {
+	since, hash := p.Cursor()
 	for {
-		since, hash := p.Cursor()
 		env, err := p.Agent.Netmap(ctx, since, hash)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -138,6 +141,7 @@ func (p *Poller) Run(ctx context.Context, out chan<- *netmap.Envelope) error {
 		if env == nil { // 304
 			continue
 		}
+		since, hash = env.Revision, env.Hash
 		select {
 		case out <- env:
 		case <-ctx.Done():
