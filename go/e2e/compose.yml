@@ -1,0 +1,59 @@
+# Container e2e for wrn: gateway + 2 peers + subnet router + LAN host.
+# Every container has its own netns; nothing touches host networking.
+name: warrener-go-dev
+
+x-common: &common
+  image: warrener-go-dev:latest
+  cap_add: [NET_ADMIN]
+  volumes: ["./conf:/conf:ro"]
+  environment: { WARRENER_STATE_DIR: /var/lib/warrener }
+  sysctls:
+    net.ipv6.conf.all.disable_ipv6: "0"
+
+services:
+  gw:
+    <<: *common
+    hostname: gw
+    command: [daemon, --gateway, --netmap-file, /conf/gw.json, --private-key-file, /conf/gw.key, --log-level, debug]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks: { underlay: { ipv4_address: 172.31.77.2 } }
+
+  peer-a:
+    <<: *common
+    hostname: peer-a
+    command: [daemon, --netmap-file, /conf/peer-a.json, --private-key-file, /conf/peer-a.key]
+    networks: { underlay: { ipv4_address: 172.31.77.3 } }
+
+  peer-b:   # userspace wireguard-go (TUN) to exercise the fallback
+    <<: *common
+    hostname: peer-b
+    command: [daemon, --userspace, --netmap-file, /conf/peer-b.json, --private-key-file, /conf/peer-b.key]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    networks: { underlay: { ipv4_address: 172.31.77.4 } }
+
+  router:
+    <<: *common
+    hostname: router
+    command: [daemon, --netmap-file, /conf/router.json, --private-key-file, /conf/router.key]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks:
+      underlay: { ipv4_address: 172.31.77.5 }
+      lan: { ipv4_address: 10.77.0.2 }
+
+  lan:
+    image: warrener-go-dev:latest
+    hostname: lan
+    entrypoint: [/bin/sh, -c, "echo lan-ok > /tmp/index.html && exec httpd -f -p 80 -h /tmp"]
+    networks: { lan: { ipv4_address: 10.77.0.10 } }
+
+networks:
+  underlay:
+    ipam: { config: [{ subnet: 172.31.77.0/24 }] }
+  lan:
+    ipam: { config: [{ subnet: 10.77.0.0/24 }] }

@@ -210,7 +210,7 @@ func peerMap(t *testing.T) *netmap.PeerMap {
 	return &netmap.PeerMap{
 		Peer:      netmap.PeerInfo{ID: "p", Name: "cobalt", Kind: "machine", NetworkID: "n", DNSName: "cobalt.home.warrener.internal"},
 		Interface: netmap.PeerInterface{Name: "wrn0", Addresses: []string{"100.64.1.7/32", "fd3a:12:34:100::7/128"}, MTU: 1380},
-		Gateway: netmap.GatewayPeer{PublicKey: genKey(t).PublicKey().String(), Endpoint: "127.0.0.1:51820", KeepaliveSeconds: 25,
+		Gateway: &netmap.GatewayPeer{PublicKey: genKey(t).PublicKey().String(), Endpoint: "127.0.0.1:51820", KeepaliveSeconds: 25,
 			AllowedIPs: []string{"100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24", "192.168.88.0/24"}},
 		Routes: &netmap.PeerRoutes{Advertise: []netmap.AdvertisedRoute{
 			{CIDR: "10.10.0.0/24", Mode: "masquerade", Status: "approved"},

@@ -122,10 +122,11 @@ type PolicyInput struct {
 	Services     []Service  `json:"services"`
 }
 
+// PolicyApplyResult lists the affected policy names.
 type PolicyApplyResult struct {
-	Created int `json:"created"`
-	Updated int `json:"updated"`
-	Deleted int `json:"deleted"`
+	Created []string `json:"created"`
+	Updated []string `json:"updated"`
+	Deleted []string `json:"deleted"`
 }
 
 type PolicyTestResult struct {

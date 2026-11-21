@@ -478,7 +478,19 @@ Services: tcp:22, tcp:80,443, udp:8000-8100, icmp, any.`,
 			if err != nil {
 				return err
 			}
-			return done(raw, "Policies applied: %d created, %d updated, %d deleted", res.Created, res.Updated, res.Deleted)
+			if g.json {
+				return printJSON(raw)
+			}
+			fmt.Fprintf(out, "%s Policies applied: %d created, %d updated, %d deleted\n", green("✓"), len(res.Created), len(res.Updated), len(res.Deleted))
+			for _, x := range []struct {
+				sign  string
+				names []string
+			}{{green("+"), res.Created}, {amber("~"), res.Updated}, {red("-"), res.Deleted}} {
+				for _, n := range x.names {
+					fmt.Fprintf(out, "  %s %s\n", x.sign, n)
+				}
+			}
+			return nil
 		}),
 	}
 	apply.Flags().StringVarP(&file, "file", "f", "", "policy file (YAML/JSON, - for stdin)")

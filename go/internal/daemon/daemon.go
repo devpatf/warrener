@@ -441,7 +441,7 @@ func (d *Daemon) Status() ipc.Status {
 	}
 
 	var handshake *time.Time
-	if pm := rt.peerMap; pm != nil && running {
+	if pm := rt.peerMap; pm != nil && pm.Gateway != nil && running {
 		gi := &ipc.GatewayInfo{Endpoint: pm.Gateway.Endpoint}
 		if stats, err := d.peerStats(pm); err == nil && stats != nil {
 			if !stats.LastHandshakeTime.IsZero() {

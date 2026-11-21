@@ -34,7 +34,7 @@ type Envelope struct {
 type PeerMap struct {
 	Peer      PeerInfo      `json:"peer"`
 	Interface PeerInterface `json:"interface"`
-	Gateway   GatewayPeer   `json:"gateway"`
+	Gateway   *GatewayPeer  `json:"gateway"` // nil while no gateway is enrolled
 	DNS       *PeerDNS      `json:"dns"`
 	Routes    *PeerRoutes   `json:"routes,omitempty"`
 	ExpiresAt *time.Time    `json:"expiresAt"`

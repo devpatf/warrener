@@ -93,25 +93,33 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	if err != nil {
 		return err
 	}
-	gwKey, err := wgtypes.ParseKey(m.Gateway.PublicKey)
-	if err != nil {
-		return fmt.Errorf("gateway public key: %w", err)
-	}
-	allowed, err := netmap.ParsePrefixes(m.Gateway.AllowedIPs)
-	if err != nil {
-		return err
-	}
-	for i := range allowed {
-		allowed[i] = allowed[i].Masked()
-	}
 	var errs []error
-	var ep *net.UDPAddr
-	if m.Gateway.Endpoint != "" {
-		ep, err = net.ResolveUDPAddr("udp", m.Gateway.Endpoint)
+	var peers []wg.PeerSpec
+	var allowed []netip.Prefix
+	if gw := m.Gateway; gw != nil && gw.PublicKey != "" {
+		gwKey, err := wgtypes.ParseKey(gw.PublicKey)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("resolve gateway endpoint: %w", err))
-			ep = nil
+			return fmt.Errorf("gateway public key: %w", err)
 		}
+		allowed, err = netmap.ParsePrefixes(gw.AllowedIPs)
+		if err != nil {
+			return err
+		}
+		for i := range allowed {
+			allowed[i] = allowed[i].Masked()
+		}
+		var ep *net.UDPAddr
+		if gw.Endpoint != "" {
+			ep, err = net.ResolveUDPAddr("udp", gw.Endpoint)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("resolve gateway endpoint: %w", err))
+				ep = nil
+			}
+		}
+		ka := time.Duration(gw.KeepaliveSeconds) * time.Second
+		peers = []wg.PeerSpec{{PublicKey: gwKey, Endpoint: ep, Keepalive: ka, AllowedIPs: allowed}}
+	} else {
+		errs = append(errs, errors.New("no gateway enrolled yet"))
 	}
 	routes := allowed
 	if !d.opt.AcceptLocalOverlap {
@@ -126,10 +134,8 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		}
 	}
 	routes = wg.RoutesOutsideAddresses(routes, addrs)
-	ka := time.Duration(m.Gateway.KeepaliveSeconds) * time.Second
 	spec := wg.Spec{
-		Name: iface, MTU: m.Interface.MTU, PrivateKey: key, Addresses: addrs, Routes: routes,
-		Peers: []wg.PeerSpec{{PublicKey: gwKey, Endpoint: ep, Keepalive: ka, AllowedIPs: allowed}},
+		Name: iface, MTU: m.Interface.MTU, PrivateKey: key, Addresses: addrs, Routes: routes, Peers: peers,
 	}
 	res, err := wg.Apply(d.deps.Host, spec)
 	d.mu.Lock()
@@ -296,6 +302,9 @@ func (d *Daemon) teardown(ctx context.Context) {
 
 // peerStats returns the device's gateway peer.
 func (d *Daemon) peerStats(m *netmap.PeerMap) (*wgtypes.Peer, error) {
+	if m.Gateway == nil {
+		return nil, nil
+	}
 	dev, err := d.deps.Host.Device(m.InterfaceName())
 	if err != nil || dev == nil {
 		return nil, err
