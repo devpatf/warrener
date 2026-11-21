@@ -1,7 +1,7 @@
 import { compile, normalizeServices, resolveSelector, context } from './compile';
 import { testConnection, serviceAllows } from './explain';
 import { fixture, IDS } from './fixture';
-import { formatCidr } from '../../ipam/ip';
+import { cidrOf, contains, formatCidr } from '../../ipam/ip';
 import { Snapshot } from '../../netmap/snapshot';
 import { Selector } from './types';
 
@@ -152,6 +152,39 @@ describe('compile', () => {
     expect(o.allowedIpsByPeer[IDS.cobalt]).not.toContain('100.64.2.1/32');
     expect(o.allowedIpsByPeer[IDS.cobalt]).toContain('100.64.2.2/31');
     expect(o.allowedIpsByPeer[IDS.router]).not.toContain('192.168.1.0/24');
+  });
+
+  it('tag mesh: no peer gets its own address, even inside an aggregate', () => {
+    const s = fixture();
+    // four machines .132–.135 in a /26 segment aggregate to 100.64.3.132/30 (+ the v6 /126)
+    s.segments.push({ id: 's-mesh', networkId: IDS.home, name: 'mesh', ipv4Cidr: '100.64.3.128/26', ipv6Cidr: 'fd3a:12:34:103::/64' });
+    const mesh = [132, 133, 134, 135].map((n) => ({
+      ...s.peers[0],
+      id: `p-mesh-${n}`,
+      name: `mesh-${n}`,
+      segmentId: 's-mesh',
+      publicKey: `${String(n).repeat(15).slice(0, 43).padEnd(43, 'm')}=`,
+      ipv4: `100.64.3.${n}`,
+      ipv6: `fd3a:12:34:103::${n.toString(16)}`,
+      tags: ['mesh'],
+    }));
+    s.peers.push(...mesh);
+    s.policies = [{ id: 'm', name: 'mesh', enabled: true, sources: [{ type: 'tag', value: 'mesh' }], destinations: [{ type: 'tag', value: 'mesh' }], services: [{ protocol: 'any' }] }];
+    const o = compile(s);
+    for (const p of mesh) {
+      const allowed = o.allowedIpsByPeer[p.id];
+      for (const own of [p.ipv4, p.ipv6]) {
+        expect(allowed.some((c) => contains(cidrOf(c), cidrOf(own.includes(':') ? `${own}/128` : `${own}/32`)))).toBe(false);
+      }
+      // …but every other mesh member is reachable
+      for (const q of mesh.filter((x) => x !== p)) {
+        expect(allowed.some((c) => contains(cidrOf(c), cidrOf(`${q.ipv4}/32`)))).toBe(true);
+        expect(allowed.some((c) => contains(cidrOf(c), cidrOf(`${q.ipv6}/128`)))).toBe(true);
+      }
+    }
+    expect(o.allowedIpsByPeer['p-mesh-132']).toEqual(
+      expect.arrayContaining(['100.64.3.133/32', '100.64.3.134/31']),
+    );
   });
 
   it('is stable under input reordering', () => {
