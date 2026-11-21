@@ -7,6 +7,7 @@ import { CoreModule } from './core/core.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { HealthController } from './health/health.controller';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { HealthController } from './health/health.controller';
     CoreModule,
     AuditModule,
     AuthModule,
+    UsersModule,
   ],
   controllers: [HealthController],
 })
