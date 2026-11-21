@@ -293,3 +293,10 @@ GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on e
 ```
 State on disk: `/var/lib/warrener/state.json` (0600, root) holds private key, tokens, last applied map.
 The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).
+
+## 6. Downloads (`DOWNLOADS_DIR`)
+
+The server serves `GET /install.sh` and `GET /downloads/*` from `DOWNLOADS_DIR` (the server image fills it
+from `deploy/`: `install.sh`, `wrn.service`, `wrn-linux-amd64`, `wrn-linux-arm64`, `SHA256SUMS`).
+When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
+so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).
