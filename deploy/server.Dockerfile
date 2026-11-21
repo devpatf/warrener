@@ -6,47 +6,49 @@
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
 
+# ── package manifests only (keeps the npm layer cached; tolerates a missing web/) ─
+FROM ${NODE_IMAGE} AS manifests
+WORKDIR /src
+COPY . .
+RUN mkdir -p /out && cp package.json package-lock.json /out/ \
+ && for ws in server web; do if [ -f $ws/package.json ]; then mkdir -p /out/$ws && cp $ws/package.json /out/$ws/; fi; done
+
 # ── npm dependencies (root workspaces: server + web) ─────────────────────────
+# Install scripts follow the root package.json "allowScripts" policy (argon2 prebuilds yes, @scarf/scarf no).
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
-COPY server/package.json server/
-COPY web/package.json web/
-RUN --mount=type=cache,target=/root/.npm \
-    if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+COPY --from=manifests /out/ ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 # ── build dashboard + server ─────────────────────────────────────────────────
 FROM deps AS build
-COPY server server
-COPY web web
-RUN npm run build --workspace web && npm run build --workspace server
+COPY . /src
+RUN cp -r /src/server/. ./server/ \
+ && if [ -f /src/web/package.json ]; then mkdir -p web && cp -r /src/web/. ./web/ && npm run build --workspace web; \
+    else mkdir -p web/dist && echo '<!doctype html><title>Warrener</title><p>Dashboard not built.</p>' > web/dist/index.html; fi \
+ && npm run build --workspace server
 
 # ── production node_modules for the server only ─────────────────────────────
 FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
-COPY server/package.json server/
-COPY web/package.json web/
-RUN --mount=type=cache,target=/root/.npm \
-    if [ -f package-lock.json ]; then npm ci --omit=dev --workspace server --include-workspace-root=false --no-audit --no-fund; \
-    else npm install --omit=dev --workspace server --no-audit --no-fund; fi \
+COPY --from=manifests /out/ ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace server --no-audit --no-fund \
  && mkdir -p node_modules server/node_modules
 
-# ── wrn binaries for /downloads (static, cross-compiled) ─────────────────────
+# ── wrn binaries for /downloads (static, cross-compiled; skipped while go/ is absent) ─
 FROM ${GO_IMAGE} AS wrn
 ARG VERSION=dev
 ENV CGO_ENABLED=0 GOFLAGS=-p=4
-WORKDIR /src
-COPY go/go.mod go/go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY go/ ./
+COPY . /src
+WORKDIR /src/go
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    for arch in amd64 arm64; do \
-      GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION}" \
-        -o /out/wrn-linux-$arch ./cmd/wrn || exit 1; \
-    done \
- && cd /out && sha256sum wrn-linux-* > SHA256SUMS
+    mkdir -p /out && if [ -f go.mod ]; then \
+      for arch in amd64 arm64; do \
+        GOARCH=$arch go build -trimpath \
+          -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION}" \
+          -o /out/wrn-linux-$arch ./cmd/wrn || exit 1; \
+      done && cd /out && sha256sum wrn-linux-* > SHA256SUMS; \
+    else echo "go/ not present: image ships without wrn binaries"; fi
 
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE}
