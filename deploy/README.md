@@ -129,5 +129,5 @@ scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile -t warrener/wrn 
 desktop/scripts/build-in-docker.sh      # → desktop/build/packages/*.deb, *.rpm
 ```
 
-`wrn` packages: build the binary (`cd go && CGO_ENABLED=0 go build -o bin/wrn-linux-amd64 ./cmd/wrn`),
-then `cd deploy/packaging && WRN_BINARY=../../go/bin/wrn-linux-amd64 VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t /tmp`.
+`wrn` packages: build the binary to `go/bin/wrn` (`cd go && CGO_ENABLED=0 go build -o bin/wrn ./cmd/wrn`),
+then `cd deploy/packaging && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t /tmp`.

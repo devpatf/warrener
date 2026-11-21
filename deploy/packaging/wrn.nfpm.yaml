@@ -1,5 +1,6 @@
 # nfpm config for the wrn agent/CLI (.deb/.rpm). Paths are relative to deploy/packaging/.
-#   WRN_BINARY=../../go/bin/wrn-linux-amd64 VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t out/
+#   cp <wrn binary for ARCH> ../../go/bin/wrn && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t out/
+# (nfpm does not expand env vars in contents, hence the fixed source path go/bin/wrn)
 name: wrn
 arch: ${ARCH}
 platform: linux
@@ -24,7 +25,7 @@ suggests:
   - systemd-resolved
 
 contents:
-  - src: ${WRN_BINARY}
+  - src: ../../go/bin/wrn
     dst: /usr/bin/wrn
     file_info: { mode: 0755 }
   - src: ../systemd/wrn.service

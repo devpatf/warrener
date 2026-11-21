@@ -69,8 +69,8 @@ jobs:
               -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=$VERSION" \
               -o ../dist/wrn-linux-$arch ./cmd/wrn)
             for fmt in deb rpm; do
-              (cd deploy/packaging && WRN_BINARY=../../dist/wrn-linux-$arch ARCH=$arch \
-                nfpm package -f wrn.nfpm.yaml -p $fmt -t ../../dist/)
+              mkdir -p go/bin && cp dist/wrn-linux-$arch go/bin/wrn
+              (cd deploy/packaging && ARCH=$arch nfpm package -f wrn.nfpm.yaml -p $fmt -t ../../dist/)
             done
           done
       - name: Warrener Desktop .deb/.rpm (GTK4/WebKitGTK toolchain container)
