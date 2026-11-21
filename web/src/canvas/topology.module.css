@@ -1,0 +1,61 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+.tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.tipInner {
+  position: absolute;
+  left: 0;
+  bottom: 14px;
+  transform: translateX(-50%);
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  white-space: nowrap;
+  animation: tipIn var(--dur) var(--ease) both;
+}
+.tipInner[data-flip='true'] {
+  bottom: auto;
+  top: 14px;
+}
+@keyframes tipIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 3px);
+  }
+}
+.tipTitle {
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.tipSub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.tipRates {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}

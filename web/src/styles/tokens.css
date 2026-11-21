@@ -1,0 +1,203 @@
+/*
+ * Warrener design tokens.
+ * Calm, precise, technical: cool neutral greys + ink, one accent ("signal", petrol/teal).
+ * Status colours are used for status only. Light and dark are first-class equals.
+ */
+
+:root {
+  /* typography */
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --fs-3xl: 30px;
+  --lh-tight: 1.25;
+  --lh: 1.5;
+
+  /* spacing (4px grid) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* shape */
+  --radius-card: 10px;
+  --radius-ctl: 6px;
+  --radius-pill: 999px;
+  --control-h: 32px;
+  --control-h-sm: 26px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 200ms;
+  --dur-slow: 280ms;
+
+  --sidebar-w: 232px;
+  --topbar-h: 56px;
+
+  /* ---------- light (default) ---------- */
+  color-scheme: light;
+  --bg: oklch(0.975 0.004 250);
+  --bg-sunken: oklch(0.955 0.005 250);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.97 0.004 250);
+  --surface-3: oklch(0.945 0.006 250);
+  --overlay: oklch(0.25 0.02 255 / 0.32);
+  --line: oklch(0.915 0.006 250);
+  --line-strong: oklch(0.86 0.008 250);
+  --text: oklch(0.23 0.015 255);
+  --text-2: oklch(0.43 0.016 255);
+  --text-3: oklch(0.53 0.015 255);
+  --text-inv: oklch(0.98 0.003 250);
+
+  --signal: oklch(0.52 0.1 195);
+  --signal-hover: oklch(0.47 0.1 195);
+  --signal-text: oklch(0.46 0.095 195);
+  --signal-soft: oklch(0.52 0.1 195 / 0.1);
+  --signal-line: oklch(0.52 0.1 195 / 0.35);
+  --on-signal: oklch(0.99 0.005 195);
+  --focus: oklch(0.52 0.1 195 / 0.45);
+
+  --ok: oklch(0.56 0.13 155);
+  --ok-soft: oklch(0.56 0.13 155 / 0.12);
+  --warn: oklch(0.6 0.13 70);
+  --warn-text: oklch(0.5 0.11 65);
+  --warn-soft: oklch(0.7 0.14 75 / 0.16);
+  --error: oklch(0.55 0.19 25);
+  --error-soft: oklch(0.55 0.19 25 / 0.1);
+  --idle: oklch(0.68 0.01 255);
+  --idle-soft: oklch(0.68 0.01 255 / 0.16);
+
+  /* network identity colours (muted) */
+  --net-teal: oklch(0.6 0.09 190);
+  --net-blue: oklch(0.58 0.1 255);
+  --net-violet: oklch(0.57 0.1 300);
+  --net-rose: oklch(0.6 0.11 10);
+  --net-amber: oklch(0.66 0.1 75);
+  --net-lime: oklch(0.62 0.1 135);
+  --net-cyan: oklch(0.62 0.08 220);
+  --net-slate: oklch(0.58 0.025 255);
+
+  --shadow-pop: 0 1px 2px oklch(0.2 0.02 255 / 0.06), 0 8px 24px -6px oklch(0.2 0.02 255 / 0.14);
+  --shadow-dialog: 0 2px 4px oklch(0.2 0.02 255 / 0.06), 0 24px 56px -12px oklch(0.2 0.02 255 / 0.28);
+  --skeleton: oklch(0.93 0.006 250);
+  --skeleton-shine: oklch(0.97 0.004 250);
+  --canvas-ink: oklch(0.42 0.02 255);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: oklch(0.165 0.008 250);
+    --bg-sunken: oklch(0.145 0.008 250);
+    --surface: oklch(0.2 0.009 250);
+    --surface-2: oklch(0.228 0.01 250);
+    --surface-3: oklch(0.26 0.011 250);
+    --overlay: oklch(0.08 0.01 250 / 0.6);
+    --line: oklch(0.285 0.01 250);
+    --line-strong: oklch(0.36 0.012 250);
+    --text: oklch(0.95 0.005 250);
+    --text-2: oklch(0.78 0.012 250);
+    --text-3: oklch(0.66 0.014 250);
+    --text-inv: oklch(0.18 0.01 250);
+
+    --signal: oklch(0.7 0.11 190);
+    --signal-hover: oklch(0.76 0.11 190);
+    --signal-text: oklch(0.76 0.1 190);
+    --signal-soft: oklch(0.7 0.11 190 / 0.13);
+    --signal-line: oklch(0.7 0.11 190 / 0.4);
+    --on-signal: oklch(0.17 0.03 200);
+    --focus: oklch(0.7 0.11 190 / 0.5);
+
+    --ok: oklch(0.74 0.14 155);
+    --ok-soft: oklch(0.74 0.14 155 / 0.14);
+    --warn: oklch(0.8 0.13 80);
+    --warn-text: oklch(0.83 0.12 80);
+    --warn-soft: oklch(0.8 0.13 80 / 0.14);
+    --error: oklch(0.7 0.16 25);
+    --error-soft: oklch(0.7 0.16 25 / 0.14);
+    --idle: oklch(0.56 0.012 250);
+    --idle-soft: oklch(0.56 0.012 250 / 0.2);
+
+    --net-teal: oklch(0.72 0.09 190);
+    --net-blue: oklch(0.72 0.09 255);
+    --net-violet: oklch(0.72 0.09 300);
+    --net-rose: oklch(0.72 0.1 10);
+    --net-amber: oklch(0.78 0.1 78);
+    --net-lime: oklch(0.76 0.1 135);
+    --net-cyan: oklch(0.75 0.08 220);
+    --net-slate: oklch(0.7 0.025 255);
+
+    --shadow-pop: 0 1px 2px oklch(0 0 0 / 0.3), 0 10px 30px -8px oklch(0 0 0 / 0.55);
+    --shadow-dialog: 0 2px 4px oklch(0 0 0 / 0.3), 0 28px 64px -12px oklch(0 0 0 / 0.7);
+    --skeleton: oklch(0.245 0.01 250);
+    --skeleton-shine: oklch(0.29 0.011 250);
+    --canvas-ink: oklch(0.8 0.015 250);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: oklch(0.165 0.008 250);
+  --bg-sunken: oklch(0.145 0.008 250);
+  --surface: oklch(0.2 0.009 250);
+  --surface-2: oklch(0.228 0.01 250);
+  --surface-3: oklch(0.26 0.011 250);
+  --overlay: oklch(0.08 0.01 250 / 0.6);
+  --line: oklch(0.285 0.01 250);
+  --line-strong: oklch(0.36 0.012 250);
+  --text: oklch(0.95 0.005 250);
+  --text-2: oklch(0.78 0.012 250);
+  --text-3: oklch(0.66 0.014 250);
+  --text-inv: oklch(0.18 0.01 250);
+
+  --signal: oklch(0.7 0.11 190);
+  --signal-hover: oklch(0.76 0.11 190);
+  --signal-text: oklch(0.76 0.1 190);
+  --signal-soft: oklch(0.7 0.11 190 / 0.13);
+  --signal-line: oklch(0.7 0.11 190 / 0.4);
+  --on-signal: oklch(0.17 0.03 200);
+  --focus: oklch(0.7 0.11 190 / 0.5);
+
+  --ok: oklch(0.74 0.14 155);
+  --ok-soft: oklch(0.74 0.14 155 / 0.14);
+  --warn: oklch(0.8 0.13 80);
+  --warn-text: oklch(0.83 0.12 80);
+  --warn-soft: oklch(0.8 0.13 80 / 0.14);
+  --error: oklch(0.7 0.16 25);
+  --error-soft: oklch(0.7 0.16 25 / 0.14);
+  --idle: oklch(0.56 0.012 250);
+  --idle-soft: oklch(0.56 0.012 250 / 0.2);
+
+  --net-teal: oklch(0.72 0.09 190);
+  --net-blue: oklch(0.72 0.09 255);
+  --net-violet: oklch(0.72 0.09 300);
+  --net-rose: oklch(0.72 0.1 10);
+  --net-amber: oklch(0.78 0.1 78);
+  --net-lime: oklch(0.76 0.1 135);
+  --net-cyan: oklch(0.75 0.08 220);
+  --net-slate: oklch(0.7 0.025 255);
+
+  --shadow-pop: 0 1px 2px oklch(0 0 0 / 0.3), 0 10px 30px -8px oklch(0 0 0 / 0.55);
+  --shadow-dialog: 0 2px 4px oklch(0 0 0 / 0.3), 0 28px 64px -12px oklch(0 0 0 / 0.7);
+  --skeleton: oklch(0.245 0.01 250);
+  --skeleton-shine: oklch(0.29 0.011 250);
+  --canvas-ink: oklch(0.8 0.015 250);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 1ms;
+    --dur: 120ms;
+    --dur-slow: 160ms;
+  }
+}
