@@ -426,9 +426,10 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 	defer d.ctl.Unlock()
 	d.mu.Lock()
 	st := *d.st
+	healthy := d.rt.fatal == "" // a revoked/disabled enrollment must not count as "already enrolled"
 	d.mu.Unlock()
 
-	if st.Mode == ipc.ModeMachine && st.AgentToken != "" && !req.Force && (req.ServerURL == "" || req.ServerURL == st.ServerURL) {
+	if st.Mode == ipc.ModeMachine && st.AgentToken != "" && healthy && !req.Force && (req.ServerURL == "" || req.ServerURL == st.ServerURL) {
 		// Already enrolled: update advertised routes and come up.
 		if err := d.withState(func(s *state.State) {
 			if req.AdvertiseRoutes != nil {
@@ -441,8 +442,11 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 		d.restartSessionLocked()
 		return nil
 	}
+	if req.ServerURL == "" {
+		req.ServerURL = st.ServerURL
+	}
 	if req.ServerURL == "" || req.EnrollmentKey == "" {
-		return badRequest("serverUrl and enrollmentKey are required")
+		return badRequest("serverUrl and enrollmentKey are required (this machine is not enrolled)")
 	}
 	host, osName := sysInfo()
 	resp, err := api.NewAgent(req.ServerURL, nil).Enroll(ctx, api.EnrollRequest{

@@ -61,8 +61,17 @@ func newUp() *cobra.Command {
 				if routes == nil && cmd.Flags().Changed("advertise-routes") {
 					req.AdvertiseRoutes = []string{}
 				}
-				if _, err := c.MachineEnroll(ctx, req); err != nil {
+				after, err := c.MachineEnroll(ctx, req)
+				if err != nil {
 					return err
+				}
+				if !g.json && after != nil && after.Peer != nil {
+					if st.Peer != nil && st.Peer.ID != "" && st.Peer.ID == after.Peer.ID && !reenroll {
+						fmt.Fprintf(errOut, "%s Already enrolled as %s; advertised routes updated %s\n", green("✓"), bold(after.Peer.Name),
+							dim("(use --reenroll to enroll again)"))
+					} else {
+						fmt.Fprintf(errOut, "%s Enrolled as %s (%s)\n", green("✓"), bold(after.Peer.Name), strings.TrimSpace(after.Peer.IPv4+"  "+after.Peer.IPv6))
+					}
 				}
 			} else {
 				if err := deviceUp(ctx, c, st, network, device); err != nil {
@@ -163,7 +172,10 @@ func matchNetwork(ns []ipc.Network, want string) (string, error) {
 
 func waitConnected(ctx context.Context, c *ipc.Client, wait time.Duration) error {
 	if wait <= 0 {
-		return printStatus(ctx, c)
+		if err := printStatus(ctx, c); err != nil {
+			return err
+		}
+		return notUpError(ctx, c)
 	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
@@ -175,7 +187,28 @@ func waitConnected(ctx context.Context, c *ipc.Client, wait time.Duration) error
 	if last.State != ipc.StateConnected && !g.json {
 		fmt.Fprintln(errOut, amber("Not connected yet"), dim("(state: "+last.State+")"))
 	}
-	return printStatus(ctx, c)
+	if err := printStatus(ctx, c); err != nil {
+		return err
+	}
+	return notUpError(ctx, c)
+}
+
+// notUpError turns a final state that cannot become connected by waiting into an error, so
+// `wrn up` never exits 0 without a working (or at least connecting) tunnel.
+func notUpError(ctx context.Context, c *ipc.Client) error {
+	s, err := c.Status(ctx)
+	if err != nil {
+		return err
+	}
+	switch s.State {
+	case ipc.StateError, ipc.StateUnconfigured, ipc.StateExpired, ipc.StateLoggedOut:
+		msg := s.Error
+		if msg == "" {
+			msg = strings.ReplaceAll(s.State, "_", " ")
+		}
+		return fmt.Errorf("not connected (%s): %s", s.State, msg)
+	}
+	return nil
 }
 
 func newDown() *cobra.Command {

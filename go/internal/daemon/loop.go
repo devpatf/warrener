@@ -322,19 +322,24 @@ func (d *Daemon) handleAuth(ctx context.Context, code string) (resume bool) {
 		d.setFatal("peer disabled by an administrator")
 		return true
 	default: // TOKEN_REVOKED
+		// The identity is gone on the server (peer deleted or token rotated elsewhere): forget
+		// it, so status no longer shows the old peer and `wrn up --key` enrolls afresh. The
+		// private key, server, mode and advertised routes stay.
 		_ = d.withState(func(st *state.State) {
 			st.LastMap = nil
+			st.AgentToken = ""
+			st.ExpiresAt = nil
 			if st.Mode == ipc.ModeDevice {
-				st.AgentToken = ""
 				st.OAuth = nil
-				st.ExpiresAt = nil
+			} else {
+				st.PeerID, st.NetworkID, st.NetworkName, st.Name, st.IPv4, st.IPv6 = "", "", "", "", "", ""
 			}
 		})
 		d.mu.Lock()
 		isDevice := d.st.Mode == ipc.ModeDevice
 		d.mu.Unlock()
 		if !isDevice {
-			d.setFatal("agent token revoked; enroll again")
+			d.setFatal("agent token revoked (peer removed on the server); enroll again with `wrn up --key wek_…`")
 		}
 		return false
 	}

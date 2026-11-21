@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -622,5 +623,67 @@ func TestApplyGatewayIPv6Disabled(t *testing.T) {
 		if strings.Contains(a, ":") {
 			t.Errorf("DNS listens on IPv6 %s", a)
 		}
+	}
+}
+
+// A machine whose peer was deleted on the server (401 TOKEN_REVOKED) must enroll afresh with
+// `wrn up --key`, instead of being treated as "already enrolled".
+func TestReenrollAfterTokenRevoked(t *testing.T) {
+	var enrolls atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/agent/v1/enroll", func(w http.ResponseWriter, r *http.Request) {
+		n := enrolls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"kind": "machine", "peerId": fmt.Sprintf("p-new-%d", n), "token": "wpt_new",
+			"networkId": "n1", "name": "raven", "ipv4": "100.64.2.9", "ipv6": "fd3a::2:9"})
+	})
+	mux.HandleFunc("GET /api/agent/v1/netmap", func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	mux.HandleFunc("POST /api/agent/v1/status", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	mux.HandleFunc("PUT /api/agent/v1/routes", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"routes": []any{}})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	r := newRig(t, Options{})
+	r.d.st.Mode, r.d.st.ServerURL, r.d.st.AgentToken = ipc.ModeMachine, srv.URL, "wpt_old"
+	r.d.st.PeerID, r.d.st.Name, r.d.st.IPv4 = "p-old", "raven", "100.64.2.5"
+	defer func() {
+		r.d.ctl.Lock()
+		r.d.stopSessionLocked(false)
+		r.d.ctl.Unlock()
+	}()
+
+	r.d.handleAuth(context.Background(), api.CodeTokenRevoked)
+	s := r.d.Status()
+	if s.State != ipc.StateError || !strings.Contains(s.Error, "wrn up --key") {
+		t.Errorf("after revocation: %+v", s)
+	}
+	if s.Peer != nil && (s.Peer.ID == "p-old" || s.Peer.IPv4 == "100.64.2.5") {
+		t.Errorf("status still shows the deleted peer: %+v", s.Peer)
+	}
+	if r.d.st.AgentToken != "" || r.d.st.PrivateKey == "" {
+		t.Errorf("state after revocation: token=%q key kept=%v", r.d.st.AgentToken, r.d.st.PrivateKey != "")
+	}
+
+	root := context.WithValue(context.Background(), credKey{}, PeerCred{Known: true, UID: 0})
+	body, _ := json.Marshal(ipc.MachineEnrollRequest{ServerURL: srv.URL, EnrollmentKey: "wek_x", Name: "raven"})
+	if err := r.d.machineEnroll(root, body); err != nil {
+		t.Fatal(err)
+	}
+	if enrolls.Load() != 1 || r.d.st.PeerID != "p-new-1" || r.d.st.AgentToken != "wpt_new" {
+		t.Errorf("not re-enrolled: calls=%d state=%+v", enrolls.Load(), r.d.st)
+	}
+	if s := r.d.Status(); s.State == ipc.StateError {
+		t.Errorf("still error after enrolling: %+v", s)
+	}
+
+	// A healthy enrollment + --key is idempotent (no new enrollment, routes only)...
+	if err := r.d.machineEnroll(root, body); err != nil || enrolls.Load() != 1 {
+		t.Errorf("healthy re-run enrolled again: calls=%d err=%v", enrolls.Load(), err)
+	}
+	// ...but a token in a fatal state (e.g. disabled/revoked) is not "already enrolled".
+	r.d.setFatal("peer disabled by an administrator")
+	if err := r.d.machineEnroll(root, body); err != nil || enrolls.Load() != 2 {
+		t.Errorf("fatal state did not enroll afresh: calls=%d err=%v", enrolls.Load(), err)
 	}
 }
