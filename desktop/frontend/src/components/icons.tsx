@@ -30,13 +30,13 @@ export function Motif({ size = 24, ...rest }: P) {
 export function LogoMark({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo-mark">
-      <rect x="2" y="2" width="60" height="60" rx="15" fill="var(--accent)" />
-      <g fill="none" stroke="var(--accent-ink)" strokeWidth="4.6" strokeLinecap="round">
+      <rect x="2" y="2" width="60" height="60" rx="15" fill="var(--signal)" />
+      <g fill="none" stroke="var(--on-signal)" strokeWidth="4.6" strokeLinecap="round">
         <path d="M11 26 C 20 26, 25 31, 27.6 38.6" opacity="0.8" />
         <path d="M27.5 11 C 34 17.5, 33.6 27, 32 36.6" />
         <path d="M53 26 C 44 26, 39 31, 36.4 38.6" opacity="0.8" />
       </g>
-      <circle cx="32" cy="44" r="6.6" fill="var(--accent-ink)" />
+      <circle cx="32" cy="44" r="6.6" fill="var(--on-signal)" />
     </svg>
   );
 }

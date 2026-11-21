@@ -15,7 +15,7 @@ body,
 
 body {
   background: var(--bg);
-  color: var(--ink);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
@@ -48,7 +48,7 @@ p {
 }
 
 .muted {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .small {
@@ -66,7 +66,7 @@ p {
 
 :focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+  box-shadow: var(--focus-ring);
 }
 
 .boot {
@@ -80,7 +80,7 @@ p {
   height: 100%;
   display: flex;
   flex-direction: column;
-  animation: rise var(--dur-transition) var(--ease) both;
+  animation: rise var(--dur-slow) var(--ease) both;
 }
 
 .top {
@@ -117,16 +117,16 @@ p {
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: transparent;
-  color: var(--ink-2);
+  color: var(--text-2);
   cursor: pointer;
-  transition: background var(--dur-feedback) var(--ease), color var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .icon-btn:hover {
   background: var(--surface-2);
-  color: var(--ink);
+  color: var(--text);
 }
 
 .icon-btn.small {
@@ -149,9 +149,9 @@ p {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--text);
   cursor: pointer;
-  transition: border-color var(--dur-feedback) var(--ease), background var(--dur-feedback) var(--ease);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
 .picker-btn:hover:not(:disabled) {
@@ -164,7 +164,7 @@ p {
 }
 
 .picker-btn svg {
-  color: var(--ink-3);
+  color: var(--text-3);
   flex: none;
 }
 
@@ -205,7 +205,7 @@ p {
   height: 32px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -217,12 +217,12 @@ p {
 
 .popover-check {
   margin-left: auto;
-  color: var(--accent);
+  color: var(--signal);
 }
 
 .popover-note {
   padding: 8px 10px;
-  color: var(--ink-2);
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -234,11 +234,11 @@ p {
   margin: 10px 12px 0;
   padding: 8px 6px 8px 10px;
   border: 1px solid color-mix(in oklch, var(--error) 30%, transparent);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--error-soft);
-  color: var(--ink);
+  color: var(--text);
   font-size: 12px;
-  animation: rise var(--dur-transition) var(--ease) both;
+  animation: rise var(--dur-slow) var(--ease) both;
 }
 
 .banner > svg {
@@ -286,7 +286,7 @@ p {
 
 .hero-sub {
   margin-top: 2px;
-  color: var(--ink-2);
+  color: var(--text-2);
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -326,7 +326,7 @@ p {
 .toggle-wrap[data-phase='connected'],
 .toggle-wrap[data-phase='connecting'],
 .toggle-wrap[data-phase='signin'] {
-  --tone: var(--accent);
+  --tone: var(--signal);
 }
 
 .toggle-wrap[data-phase='expiring'],
@@ -360,7 +360,7 @@ p {
   stroke: var(--tone);
   stroke-width: 4;
   stroke-linecap: round;
-  transition: stroke-dashoffset 900ms linear, stroke var(--dur-transition) var(--ease);
+  transition: stroke-dashoffset 900ms linear, stroke var(--dur-slow) var(--ease);
 }
 
 .ring-tip {
@@ -381,7 +381,7 @@ p {
 
 .ring-spinner {
   opacity: 0;
-  transition: opacity var(--dur-transition) var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
 }
 
 .ring-spinner circle {
@@ -415,16 +415,16 @@ p {
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--surface);
-  color: var(--ink-3);
+  color: var(--text-3);
   display: grid;
   place-items: center;
   cursor: pointer;
   box-shadow: 0 1px 0 oklch(1 0 0 / 0.5) inset, 0 6px 18px -10px oklch(0.25 0.03 240 / 0.35);
   transition:
-    transform var(--dur-feedback) var(--ease),
-    background var(--dur-transition) var(--ease),
-    border-color var(--dur-transition) var(--ease),
-    color var(--dur-transition) var(--ease);
+    transform var(--dur) var(--ease),
+    background var(--dur-slow) var(--ease),
+    border-color var(--dur-slow) var(--ease),
+    color var(--dur-slow) var(--ease);
 }
 
 .toggle:hover:not(:disabled) {
@@ -442,17 +442,17 @@ p {
 
 .toggle-wrap[data-phase='connected'] .toggle,
 .toggle-wrap[data-phase='expiring'] .toggle {
-  background: var(--accent);
+  background: var(--signal);
   border-color: transparent;
-  color: var(--accent-ink);
-  box-shadow: 0 10px 28px -12px var(--accent), 0 0 0 6px var(--accent-soft);
+  color: var(--on-signal);
+  box-shadow: 0 10px 28px -12px var(--signal), 0 0 0 6px var(--signal-soft);
 }
 
 .toggle-wrap[data-phase='connecting'] .toggle,
 .toggle-wrap[data-phase='signin'] .toggle {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: color-mix(in oklch, var(--accent) 6%, var(--surface));
+  color: var(--signal);
+  border-color: var(--signal-line);
+  background: color-mix(in oklch, var(--signal) 6%, var(--surface));
 }
 
 .toggle-wrap[data-phase='expired'] .toggle {
@@ -467,7 +467,7 @@ p {
 /* motif */
 .toggle-motif .arc {
   stroke: currentColor;
-  transition: opacity var(--dur-transition) var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
 }
 
 .toggle-motif .node {
@@ -475,7 +475,7 @@ p {
   stroke: none;
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform var(--dur-transition) var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 
 .toggle-wrap[data-phase='off'] .toggle-motif .arc,
@@ -529,7 +529,7 @@ p {
   width: 118px;
   height: 118px;
   border-radius: 50%;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--signal);
   pointer-events: none;
   animation: pulse 1.6s var(--ease) both;
 }
@@ -545,7 +545,7 @@ p {
 .addr {
   flex: none;
   padding: 4px;
-  animation: rise var(--dur-transition) var(--ease) both;
+  animation: rise var(--dur-slow) var(--ease) both;
 }
 
 .addr-row {
@@ -556,11 +556,11 @@ p {
   height: 30px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease);
 }
 
 .addr-row:hover {
@@ -570,7 +570,7 @@ p {
 .addr-k {
   width: 30px;
   flex: none;
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -590,9 +590,9 @@ p {
   width: 14px;
   height: 14px;
   flex: none;
-  color: var(--ink-3);
+  color: var(--text-3);
   opacity: 0.7;
-  transition: opacity var(--dur-feedback) var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
 
 .addr-row:hover .copy-ico,
@@ -603,7 +603,7 @@ p {
 .copy-ico svg {
   position: absolute;
   inset: 0;
-  transition: opacity var(--dur-feedback) var(--ease), transform var(--dur-feedback) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .copy-ico .i-check {
@@ -633,7 +633,7 @@ p {
   margin: 2px 4px 0;
   padding: 7px 4px 4px;
   border-top: 1px solid var(--line);
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -684,12 +684,12 @@ p {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--text-3);
 }
 
 .count {
   font-size: 11px;
-  color: var(--ink-3);
+  color: var(--text-3);
 }
 
 .res-list {
@@ -704,7 +704,7 @@ p {
 }
 
 .res-list li {
-  animation: rise var(--dur-transition) var(--ease) both;
+  animation: rise var(--dur-slow) var(--ease) both;
   animation-delay: calc(var(--i, 0) * 30ms);
 }
 
@@ -715,11 +715,11 @@ p {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease);
 }
 
 .res:hover {
@@ -732,9 +732,9 @@ p {
   width: 28px;
   height: 28px;
   flex: none;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--surface-2);
-  color: var(--ink-2);
+  color: var(--text-2);
   border: 1px solid var(--line);
 }
 
@@ -753,7 +753,7 @@ p {
 }
 
 .res-addr {
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -776,7 +776,7 @@ p {
   border-radius: 4px;
   border: 1px solid var(--line);
   background: var(--surface);
-  color: var(--ink-2);
+  color: var(--text-2);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -791,7 +791,7 @@ p {
   font-weight: 500;
   padding: 0 5px;
   border-radius: 4px;
-  color: var(--ink-3);
+  color: var(--text-3);
   background: var(--surface-2);
   border: 1px solid var(--line);
   line-height: 15px;
@@ -800,7 +800,7 @@ p {
 .res-skeleton {
   height: 42px;
   margin: 2px 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite !important;
@@ -817,7 +817,7 @@ p {
   padding: 12px 20px 20px;
   border: 1px dashed var(--line);
   border-radius: var(--radius-card);
-  color: var(--ink-3);
+  color: var(--text-3);
   text-align: center;
   font-size: 12px;
 }
@@ -836,13 +836,13 @@ p {
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--text);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--dur-feedback) var(--ease), border-color var(--dur-feedback) var(--ease), transform var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .btn:hover:not(:disabled) {
@@ -859,19 +859,19 @@ p {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--signal);
   border-color: transparent;
-  color: var(--accent-ink);
+  color: var(--on-signal);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--signal-hover);
 }
 
 .btn-warn {
   background: var(--warn-soft);
   border-color: color-mix(in oklch, var(--warn) 50%, transparent);
-  color: var(--ink);
+  color: var(--text);
 }
 
 .btn-warn:hover:not(:disabled) {
@@ -881,7 +881,7 @@ p {
 .btn-ghost {
   border-color: transparent;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .btn-block {
@@ -898,7 +898,7 @@ p {
 .field-label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 
 .input {
@@ -907,22 +907,22 @@ p {
   min-width: 0;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--text);
   font-size: 12.5px;
   user-select: text;
-  transition: border-color var(--dur-feedback) var(--ease), box-shadow var(--dur-feedback) var(--ease);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .input::placeholder {
-  color: var(--ink-3);
+  color: var(--text-3);
 }
 
 .input:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--signal-soft);
 }
 
 .input[aria-invalid='true'] {
@@ -945,7 +945,7 @@ p {
   justify-content: center;
   padding: 28px 28px 40px;
   text-align: center;
-  animation: rise var(--dur-transition) var(--ease) both;
+  animation: rise var(--dur-slow) var(--ease) both;
 }
 
 .screen h1 {
@@ -957,7 +957,7 @@ p {
 
 .screen .lead {
   margin-top: 6px;
-  color: var(--ink-2);
+  color: var(--text-2);
   max-width: 300px;
 }
 
@@ -967,13 +967,13 @@ p {
   width: 128px;
   height: 128px;
   border-radius: 50%;
-  color: var(--accent);
-  background: radial-gradient(circle at 50% 62%, var(--accent-soft), transparent 70%);
+  color: var(--signal);
+  background: radial-gradient(circle at 50% 62%, var(--signal-soft), transparent 70%);
   border: 1px solid var(--line);
 }
 
 .setup-art.is-muted {
-  color: var(--ink-3);
+  color: var(--text-3);
   background: var(--surface);
 }
 
@@ -994,14 +994,14 @@ p {
   margin-top: 18px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--surface);
   cursor: pointer;
   text-align: left;
 }
 
 .cmd-prompt {
-  color: var(--ink-3);
+  color: var(--text-3);
 }
 
 .cmd-text {
@@ -1016,7 +1016,7 @@ p {
   align-items: center;
   gap: 8px;
   margin-top: 22px;
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 11.5px;
 }
 
@@ -1025,7 +1025,7 @@ p {
   height: 10px;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
-  border-top-color: var(--ink-2);
+  border-top-color: var(--text-2);
   animation: spin 1.2s linear infinite;
 }
 
@@ -1038,7 +1038,7 @@ p {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  animation: slide var(--dur-transition) var(--ease) both;
+  animation: slide var(--dur-slow) var(--ease) both;
 }
 
 .sheet-h {
@@ -1079,7 +1079,7 @@ p {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--text-3);
 }
 
 .input-row {
@@ -1097,7 +1097,7 @@ p {
   padding: 3px;
   gap: 3px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-ctl);
   background: var(--surface-2);
 }
 
@@ -1106,15 +1106,15 @@ p {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--text-2);
   cursor: pointer;
   font-weight: 500;
-  transition: background var(--dur-feedback) var(--ease), color var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .segmented button.is-on {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--text);
   box-shadow: 0 1px 2px oklch(0.2 0.02 240 / 0.12), 0 0 0 1px var(--line);
 }
 
@@ -1138,7 +1138,7 @@ p {
 
 .switch-hint {
   display: block;
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 12px;
 }
 
@@ -1150,7 +1150,7 @@ p {
   border-radius: 999px;
   background: var(--surface-3);
   border: 1px solid var(--line-strong);
-  transition: background var(--dur-feedback) var(--ease), border-color var(--dur-feedback) var(--ease);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
 .switch-knob {
@@ -1162,11 +1162,11 @@ p {
   border-radius: 50%;
   background: var(--surface);
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.25);
-  transition: transform var(--dur-feedback) var(--ease);
+  transition: transform var(--dur) var(--ease);
 }
 
 .switch.is-on {
-  background: var(--accent);
+  background: var(--signal);
   border-color: transparent;
 }
 
@@ -1183,7 +1183,7 @@ p {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--signal);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -1194,7 +1194,7 @@ p {
 }
 
 .link-row:disabled {
-  color: var(--ink-3);
+  color: var(--text-3);
   cursor: default;
 }
 
@@ -1204,7 +1204,7 @@ p {
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  color: var(--ink-3);
+  color: var(--text-3);
   font-size: 11.5px;
 }
 
