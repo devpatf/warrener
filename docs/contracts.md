@@ -1,0 +1,295 @@
+# Warrener — Interface Contracts (v1)
+
+This document is the **binding contract** between the components. Server (`server/`), dashboard (`web/`),
+Go (`go/`) and desktop (`desktop/`) are built in parallel against it. If you need to change something here,
+change this file in the same commit and say so in the commit message (`contract:` prefix in the body).
+Design rationale lives in `docs/superpowers/specs/2026-11-21-warrener-v1-design.md`.
+
+## 0. Conventions
+
+- JSON everywhere, `camelCase` keys, IDs are UUID strings, timestamps ISO-8601 UTC strings, byte counters are numbers.
+- Optional = key may be absent **or** `null` (clients must accept both).
+- Errors: HTTP status + body `{ "statusCode": 400, "error": "Bad Request", "message": "human readable", "code"?: "MACHINE_CODE", "details"?: any }`.
+- Lists: `GET` returns `{ "items": T[], "total": number }`, query `?limit=50&offset=0` (max 500), plus filters noted per endpoint.
+- Base path for the dashboard/admin API: **`/api/v1`**. Agent API: **`/api/agent/v1`**. OAuth: **`/oauth`** + `/.well-known/oauth-authorization-server`.
+- Ports in dev: server **3300**, web (Vite) **5180** (proxies `/api`, `/oauth`, `/.well-known` to 3300), Postgres **5434**.
+- Token prefixes (opaque random tokens, 32 bytes base64url after the prefix):
+  `wrn_` API key · `wek_` machine enrollment key · `wgk_` gateway enrollment key · `wgt_` gateway token · `wpt_` peer token.
+
+### Authentication of `/api/v1`
+- **Web:** cookie `wrn_session` (HttpOnly, Secure in prod, SameSite=Lax). State-changing requests with cookie auth **must** send header `X-Warrener-Client: web` (CSRF guard; server rejects with 403 otherwise).
+- **CLI/automation:** `Authorization: Bearer <OAuth access token | wrn_ API key>`.
+- Roles: `admin` may do everything. `member` may: read `auth/me`, list networks they may join (`GET /networks?joinable=true`), list/delete **their own** devices, use `GET /me/resources`. Everything else → 403.
+
+## 1. Resource shapes (TypeScript notation)
+
+```ts
+type Role = 'admin' | 'member';
+type UserStatus = 'active' | 'pending' | 'disabled';
+
+interface User { id: string; email: string; displayName: string; role: Role; source: 'local' | 'oidc';
+  oidcProviderId?: string; status: UserStatus; totpEnabled: boolean; locale?: 'en' | 'de';
+  groupIds: string[]; createdAt: string; lastLoginAt?: string; }
+
+interface Group { id: string; name: string; description?: string; source: 'local' | 'oidc';
+  oidcProviderId?: string; oidcValue?: string; memberCount: number; createdAt: string; }
+
+interface OidcProvider { id: string; name: string; slug: string; issuer: string; clientId: string;
+  hasClientSecret: boolean; scopes: string[]; groupsClaim?: string; autoCreate: boolean;
+  requireApproval: boolean; enabled: boolean; createdAt: string; }
+// create/update body additionally accepts clientSecret?: string (write-only)
+
+interface ApiKey { id: string; name: string; prefix: string; scopes: ('read'|'write'|'admin')[];
+  expiresAt?: string; lastUsedAt?: string; createdAt: string; }
+// POST response additionally contains token: string (shown once)
+
+interface Network { id: string; name: string; slug: string; description?: string; ipv4Cidr: string;
+  ipv6Cidr: string; dnsZone: string; mtu: number; deviceSessionTtlSeconds: number;
+  color: NetworkColor; deviceGroupIds: string[]; gatewayIpv4: string; gatewayIpv6: string;
+  peerCount: number; onlineCount: number; createdAt: string; }
+type NetworkColor = 'teal'|'blue'|'violet'|'rose'|'amber'|'lime'|'cyan'|'slate';
+
+interface Segment { id: string; networkId: string; name: string; ipv4Cidr: string; ipv6Cidr: string;
+  purpose: 'devices' | 'machines' | 'custom'; usedAddresses: number; capacity: number; }
+
+type PeerKind = 'machine' | 'device';
+type PeerStatus = 'active' | 'expired' | 'disabled';
+interface Peer { id: string; kind: PeerKind; networkId: string; segmentId: string; gatewayId: string;
+  name: string; hostname: string; publicKey: string; ipv4: string; ipv6: string; tags: string[];
+  userId?: string; userDisplayName?: string; os?: string; version?: string; status: PeerStatus;
+  online: boolean;               // lastHandshakeAt within 180 s
+  expiresAt?: string; lastSeenAt?: string; lastHandshakeAt?: string; endpoint?: string;
+  rxBytes: number; txBytes: number; routeIds: string[]; dnsName: string; createdAt: string; }
+
+interface EnrollmentKey { id: string; kind: 'machine' | 'gateway'; name: string; prefix: string;
+  networkId?: string; segmentId?: string; reusable: boolean; maxUses?: number; uses: number;
+  tags: string[]; ephemeral: boolean; expiresAt?: string; revokedAt?: string; createdAt: string; }
+// POST response additionally contains token: string (shown once)
+
+type RouteStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
+interface Route { id: string; peerId: string; peerName: string; networkId: string; cidr: string;
+  mode: 'masquerade' | 'routed'; status: RouteStatus; description?: string;
+  approvedBy?: string; approvedAt?: string; createdAt: string; }
+
+type Selector =
+  | { type: 'any' }
+  | { type: 'user'; id: string } | { type: 'group'; id: string } | { type: 'peer'; id: string }
+  | { type: 'tag'; value: string } | { type: 'segment'; id: string } | { type: 'network'; id: string }
+  | { type: 'route'; id: string } | { type: 'cidr'; value: string };
+type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
+interface Policy { id: string; name: string; description?: string; enabled: boolean;
+  sources: Selector[]; destinations: Selector[]; services: Service[];
+  hits?: number;                 // nft counter packets, from last gateway status
+  createdAt: string; updatedAt: string; }
+
+interface Gateway { id: string; name: string; endpoint: string; listenPort: number; publicKey?: string;
+  online: boolean; lastSeenAt?: string; version?: string; appliedRevision?: number;
+  currentRevision: number; lastError?: string; createdAt: string; }
+
+interface DnsRecord { id: string; networkId: string; name: string; type: 'A'|'AAAA'|'CNAME'; value: string; }
+
+interface AuditEvent { id: string; at: string; actorType: 'user'|'api_key'|'peer'|'gateway'|'system';
+  actorId?: string; actorName?: string; action: string; targetType?: string; targetId?: string;
+  targetName?: string; details?: Record<string, unknown>; ip?: string; }
+```
+
+Validation rules the server enforces (clients may pre-validate): names `^[a-z0-9][a-z0-9-]{0,62}$` for
+network slug, peer name, tag; peer names unique per network; CIDRs canonical (`10.0.0.0/8`, not `10.1.0.0/8`);
+networks/segments/approved routes must not overlap; segments inside their network; ports `"22"`, `"80,443"`, `"8000-8100"`.
+
+## 2. Admin/dashboard endpoints (`/api/v1`)
+
+```
+GET    /health                                 → { status: 'ok', version }              (public)
+GET    /setup/status                           → { needsSetup: boolean }                (public)
+POST   /setup  { email, displayName, password } → User  (only while no user exists; logs in)
+
+POST   /auth/login   { email, password, totp? } → { user: User } | 401 { code: 'TOTP_REQUIRED' }
+POST   /auth/logout
+GET    /auth/me                                → { user: User, csrfHeader: 'X-Warrener-Client' }
+PATCH  /auth/me      { displayName?, locale?, password?, currentPassword? } → User
+GET    /auth/providers                         → { localLogin: boolean, providers: {slug,name}[] } (public)
+GET    /auth/oidc/:slug/start?returnTo=/path   → 302 to IdP                              (public)
+GET    /auth/oidc/:slug/callback               → 302 to returnTo (or /#/login?error=… / pending page)
+POST   /auth/totp/setup → { secret, otpauthUrl } ; POST /auth/totp/enable { code } ; POST /auth/totp/disable { code }
+
+GET    /overview → { counts: { peersOnline, peersTotal, devicesActive, machines, routesApproved,
+                     routesPending, policies, users }, gateway?: Gateway,
+                     topology: { networks: {id,name,color}[], peers: { id, name, kind, networkId,
+                     online, rxRate, txRate }[] },  // rates in bytes/s, last status interval
+                     recentEvents: AuditEvent[] /* 10 */ }
+
+GET    /users?search=&status=      POST /users { email, displayName, role, password? }   (local user)
+GET    /users/:id   PATCH /users/:id { displayName?, role?, status?, password?, groupIds? }   DELETE /users/:id
+GET    /groups      POST /groups { name, description? }   PATCH/DELETE /groups/:id
+PUT    /groups/:id/members { userIds: string[] }
+GET    /oidc-providers  POST  PATCH /oidc-providers/:id  DELETE /oidc-providers/:id
+GET    /api-keys (own)  POST /api-keys { name, scopes, expiresAt? }  DELETE /api-keys/:id
+
+GET    /networks?joinable=true    POST /networks { name, slug, description?, ipv4Cidr?, ipv6Cidr?,
+         dnsZone?, mtu?, deviceSessionTtlSeconds?, color?, deviceGroupIds? }   (cidrs auto-allocated if absent)
+GET    /networks/:id   PATCH /networks/:id   DELETE /networks/:id (409 if peers exist)
+GET    /networks/:id/segments   POST /networks/:id/segments { name, ipv4Cidr?, ipv6Cidr?, purpose }
+PATCH  /segments/:id   DELETE /segments/:id
+GET    /networks/:id/dns-records   POST /networks/:id/dns-records   DELETE /dns-records/:id
+
+GET    /peers?kind=&networkId=&tag=&status=&online=&search=&userId=
+GET    /peers/:id   PATCH /peers/:id { name?, tags? }   POST /peers/:id/disable  POST /peers/:id/enable
+DELETE /peers/:id   (machines: removes; devices: ends session)
+GET    /me/devices (member)   DELETE /me/devices/:id
+GET    /me/resources?peerId= → { items: { name, dnsName?, address, cidr?, services: Service[], via: 'peer'|'route' }[] }
+
+GET    /enrollment-keys   POST /enrollment-keys { kind, name, networkId?, segmentId?, reusable, maxUses?,
+         tags?, ephemeral?, expiresAt? }   DELETE /enrollment-keys/:id (revoke)
+
+GET    /routes?status=&networkId=   POST /routes/:id/approve  POST /routes/:id/reject
+POST   /routes/:id/disable   PATCH /routes/:id { mode?, description? }
+
+GET    /policies   POST /policies   GET/PATCH/DELETE /policies/:id
+PUT    /policies   { policies: PolicyInput[] , prune: boolean }   → { created, updated, deleted }  (declarative apply by name)
+POST   /policies/test { from: { peerId } | { userId } | { cidr }, to: { peerId } | { cidr },
+         protocol: 'tcp'|'udp'|'icmp', port?: number }
+       → { allowed: boolean, matched: { id, name }[], reason?: string,
+           path: { from: { label, address }, gateway: { label }, to: { label, address } } }
+
+GET    /gateways   GET /gateways/:id   PATCH /gateways/:id { name?, endpoint? }   DELETE /gateways/:id
+GET    /audit?action=&actorId=&targetId=&from=&to=
+
+GET    /events   (SSE, cookie or bearer) — event names + data:
+  revision        { revision }
+  peer.updated    Peer
+  peer.removed    { id }
+  peer.handshake  { id, lastHandshakeAt, rxBytes, txBytes }
+  gateway.updated Gateway
+  route.updated   Route
+  audit           AuditEvent
+  (heartbeat comment every 25 s)
+```
+
+## 3. OAuth 2.0 authorization server
+
+Metadata at `GET /.well-known/oauth-authorization-server` (RFC 8414): `issuer`, `authorization_endpoint`,
+`token_endpoint`, `device_authorization_endpoint`, `revocation_endpoint`, `code_challenge_methods_supported: ["S256"]`,
+`grant_types_supported: ["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:device_code"]`.
+
+Public clients (seeded): `wrn-cli`, `warrener-desktop`. Redirect URIs: any `http://127.0.0.1:<port>/callback`
+or `http://[::1]:<port>/callback` (RFC 8252 §7.3, port ignored when matching). Scopes: `openid profile offline_access warrener`.
+
+```
+GET  /oauth/authorize?response_type=code&client_id=&redirect_uri=&code_challenge=&code_challenge_method=S256&state=&scope=
+     → no session: 302 /#/login?returnTo=<this url>; session: 302 /#/oauth/consent?request=<id>
+POST /api/v1/oauth/consent/:request { approve: boolean, hostname? } (cookie)  → { redirectTo }
+POST /oauth/token   (application/x-www-form-urlencoded)
+     grant_type=authorization_code&code=&redirect_uri=&client_id=&code_verifier=
+     grant_type=refresh_token&refresh_token=&client_id=
+     grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=&client_id=
+     → { access_token, token_type: "Bearer", expires_in: 900, refresh_token, scope }
+     errors RFC 6749/8628: invalid_grant, authorization_pending, slow_down, expired_token, access_denied
+POST /oauth/device/code  client_id=&scope=  → { device_code, user_code: "ABCD-EFGH",
+     verification_uri: "<base>/#/device", verification_uri_complete, expires_in: 600, interval: 5 }
+GET  /api/v1/oauth/device/:userCode (cookie) → { clientId, clientName, requestedAt }
+POST /api/v1/oauth/device/:userCode { approve: boolean } (cookie)
+POST /oauth/revoke  token=&client_id=
+```
+Access token = JWT HS256: `{ sub: userId, cid: clientId, scope, iat, exp, iss }`. Refresh tokens rotate; reuse of a
+rotated token revokes the whole family.
+
+## 4. Agent API (`/api/agent/v1`)
+
+Auth header for everything after enrollment: `Authorization: Bearer wgt_…` (gateway) or `wpt_…` (machine/device peer).
+
+```
+POST /enroll                                         (no auth; key in body)
+  { enrollmentKey: "wek_…|wgk_…", publicKey, hostname, name?, os, version, advertiseRoutes?: string[],
+    tags?: string[] /* must be subset of key tags if key has tags; otherwise ignored */,
+    endpoint?: "host:port" /* gateway only, public endpoint */, listenPort?: number /* gateway */ }
+  → machine: { kind: "machine", peerId, token: "wpt_…", networkId, name, ipv4, ipv6 }
+  → gateway: { kind: "gateway", gatewayId, token: "wgt_…" }
+
+POST /devices                                        (Authorization: Bearer <OAuth access token>)
+  { networkId?, publicKey, hostname, os, version }    // networkId absent → user's only/first joinable network
+  → { peerId, token: "wpt_…", networkId, name, ipv4, ipv6, expiresAt }
+  // same publicKey again → same peer, session renewed (new expiresAt, new token, old token revoked)
+  // 403 code NOT_ALLOWED_IN_NETWORK, 409 code NO_JOINABLE_NETWORK
+
+DELETE /devices/self                                 (Bearer wpt_…) → 204, session ends
+
+GET  /netmap?since=<revision>&hash=<lastHash>        (long-poll, server holds up to 50 s)
+  → 200 { revision, hash, kind: "peer"|"gateway", map: PeerMap | GatewayMap }
+  → 304 (no change for this caller within 50 s)
+  → 401 { code: "TOKEN_REVOKED" | "SESSION_EXPIRED" | "PEER_DISABLED" }  (agent must tear down)
+
+POST /status                                         every 30 s (gateway: 15 s)
+  { appliedRevision, appliedHash, error?: string, version, uptimeSeconds,
+    wg?: { publicKey, lastHandshake?: string, rxBytes, txBytes, endpoint?: string }[],  // gateway: all peers; peer: its gateway
+    policyCounters?: { policyId, packets, bytes }[] }                                   // gateway only
+  → 204
+
+PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) → { routes: Route[] }
+```
+
+### PeerMap
+```jsonc
+{
+  "peer":      { "id": "…", "name": "cobalt", "kind": "machine", "networkId": "…", "dnsName": "cobalt.home.warrener.internal" },
+  "interface": { "name": "wrn0", "addresses": ["100.64.1.7/32", "fd3a:12:34:100::7/128"], "mtu": 1380 },
+  "gateway":   { "publicKey": "base64", "endpoint": "gw.example.org:51820", "keepaliveSeconds": 25,
+                 "allowedIPs": ["100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24", "192.168.1.20/32"] },
+  "dns":       { "servers": ["100.64.0.1", "fd3a:12:34:100::1"], "searchDomains": ["home.warrener.internal"] } | null,
+  "routes":    { "advertise": [ { "cidr": "192.168.1.0/24", "mode": "masquerade", "status": "approved" } ] },
+  "expiresAt": "2026-11-22T08:00:00Z" | null
+}
+```
+Agent behaviour: create/update interface, set addresses, one WireGuard peer (the gateway) with `allowedIPs`,
+add kernel routes for every `allowedIPs` entry via the interface (skip entries that overlap a directly connected
+local subnet unless `--accept-local-overlap`), configure split DNS via systemd-resolved if present, and for
+approved advertised routes enable forwarding (+ masquerade for mode `masquerade`, nft table `inet warrener_router`).
+
+### GatewayMap
+```jsonc
+{
+  "gateway":   { "id": "…", "name": "gw1" },
+  "interface": { "name": "wrn0", "listenPort": 51820, "mtu": 1420,
+                 "addresses": ["100.64.0.1/16", "fd3a:12:34:100::1/56", "100.65.0.1/16", "fd3a:12:34:200::1/56"] },
+  "peers": [ { "id": "…", "name": "cobalt", "publicKey": "base64",
+               "allowedIPs": ["100.64.1.7/32", "fd3a:12:34:100::7/128", "192.168.1.0/24"],
+               "expiresAt": null } ],
+  "firewall": {
+    "rules": [ { "policyId": "…", "name": "admins-ssh",
+                 "src4": ["100.64.1.0/24"], "src6": ["fd3a:12:34:101::/64"],
+                 "dst4": ["100.64.2.10/32"], "dst6": ["fd3a:12:34:102::a/128"],
+                 "services": [ { "protocol": "tcp", "ports": "22" } ] } ]
+  },
+  "dns": { "listen": ["100.64.0.1", "fd3a:12:34:100::1"],
+           "zones": [ { "zone": "home.warrener.internal",
+                        "records": [ { "name": "cobalt", "type": "A", "value": "100.64.1.7" },
+                                     { "name": "cobalt", "type": "AAAA", "value": "fd3a:12:34:100::7" } ] } ],
+           "upstream": [] /* empty = use host resolv.conf */ }
+}
+```
+Gateway behaviour: interface + peers (prune peers whose `expiresAt` passed, even offline), `net.ipv4.ip_forward=1`,
+`net.ipv6.conf.all.forwarding=1`, nft table `inet warrener` exactly as in spec §6 (atomic replace; only touches its own
+table; per-rule named counters `pol_<policyId-without-dashes>` reported as `policyCounters`), DNS responder on
+`dns.listen` port 53 (UDP+TCP), forwarding unknown names upstream.
+
+`hash` = sha256 hex of the canonical JSON of `map` (server computes; agent echoes it back in `/status`).
+
+## 5. Local daemon IPC (`wrn daemon` ⇄ `wrn` CLI / Warrener Desktop)
+
+HTTP/1.1 over the unix socket `/run/warrener/wrn.sock` (mode 0660, group `warrener`; override with
+`WARRENER_SOCKET`). JSON bodies. Go types live in `go/pkg/ipc` (importable by `desktop/`).
+
+```
+GET  /v1/status → { state: "unconfigured"|"logged_out"|"connecting"|"connected"|"expired"|"error",
+                    mode: "device"|"machine"|"gateway", serverUrl?, peer?: { id, name, ipv4, ipv6, dnsName },
+                    network?: { id, name }, gateway?: { endpoint, lastHandshake?, rxBytes, txBytes },
+                    expiresAt?, error?, version }
+POST /v1/device/session { serverUrl, accessToken, refreshToken, networkId? }   // after login in CLI/desktop
+POST /v1/up   { networkId? }       POST /v1/down       POST /v1/logout
+POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes? }   (root only via SO_PEERCRED uid 0)
+GET  /v1/networks   → { items: { id, name, color }[] }        (joinable, proxied with the user's token)
+GET  /v1/resources  → same as GET /api/v1/me/resources
+GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on every change
+```
+State on disk: `/var/lib/warrener/state.json` (0600, root) holds private key, tokens, last applied map.
+The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).

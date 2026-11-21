@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+bin/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+desktop/build/bin/
+desktop/frontend/dist/
+test/lab/.state/

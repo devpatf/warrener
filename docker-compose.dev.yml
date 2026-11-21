@@ -1,0 +1,15 @@
+# Local development database. Start with: sudo docker compose -f docker-compose.dev.yml up -d
+services:
+  postgres:
+    image: postgres:17
+    container_name: warrener-dev-postgres
+    environment:
+      POSTGRES_USER: warrener
+      POSTGRES_PASSWORD: warrener
+      POSTGRES_DB: warrener
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - warrener-dev-pg:/var/lib/postgresql/data
+volumes:
+  warrener-dev-pg:
