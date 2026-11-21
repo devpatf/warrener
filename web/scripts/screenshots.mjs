@@ -13,7 +13,7 @@ const email = process.env.WRN_EMAIL || 'alice@example.com';
 const password = process.env.WRN_PASSWORD || 'demo-password';
 const full = process.env.FULL === '1';
 
-const pages = [
+const adminPages = [
   ['login', '/#/login', { auth: false }],
   ['setup', '/#/setup', { auth: false }],
   ['overview', '/#/'],
@@ -40,6 +40,13 @@ const pages = [
   ['device-code', '/#/device?user_code=WXYZ-1234', { deviceLookup: true }],
 ];
 
+const memberPages = [
+  ['member-devices', '/#/'],
+  ['member-resources', '/#/resources'],
+  ['member-connect', '/#/connect'],
+  ['member-settings', '/#/settings'],
+];
+const pages = process.env.MEMBER === '1' ? memberPages : adminPages;
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const errors = [];
@@ -50,6 +57,7 @@ for (const theme of themes) {
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && errors.push(`${theme}/${vpName}: ${m.text()}`));
     page.on('pageerror', (e) => errors.push(`${theme}/${vpName}: ${e.message}`));
+    page.on('response', (r) => r.status() >= 400 && errors.push(`${theme}/${vpName}: HTTP ${r.status()} ${r.request().method()} ${r.url().replace(base, '')}`));
     let authed = false;
     for (const [name, path, opt = {}] of pages) {
       if (filter && !name.includes(filter)) continue;

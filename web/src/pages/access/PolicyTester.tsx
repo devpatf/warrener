@@ -213,10 +213,7 @@ export function PolicyTester() {
               <div className={s.hop} style={{ opacity: r.allowed ? 1 : 0.5 }}>
                 <span className={s.hopDot} data-tone={r.allowed ? 'ok' : undefined} />
                 <span className={s.hopLabel}>{r.path.to.label}</span>
-                <span className={s.hopAddr}>
-                  {r.path.to.address}
-                  {protocol !== 'icmp' ? `:${port}` : ''}
-                </span>
+                <span className={s.hopAddr}>{r.path.to.address}</span>
               </div>
             </div>
           </div>

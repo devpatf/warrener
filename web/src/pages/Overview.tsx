@@ -189,8 +189,8 @@ export function OverviewPage() {
               <li key={ev.id} className={s.event}>
                 <span className={s.eventDot} data-tone={auditTone(ev.action)} />
                 <span className={s.eventText}>
-                  <b>{ev.actorName ?? t.audit.system}</b> {auditText(t, ev)}
-                  {ev.targetName && ev.targetName !== ev.actorName && (
+                  <b>{ev.action === 'auth.login_failed' ? (ev.targetName ?? ev.actorName) : (ev.actorName ?? t.audit.system)}</b> {auditText(t, ev)}
+                  {ev.targetName && ev.targetName !== ev.actorName && ev.action !== 'auth.login_failed' && (
                     <>
                       {' '}
                       <b className={/[\d:]\/\d/.test(ev.targetName) ? 'mono' : undefined}>{ev.targetName}</b>

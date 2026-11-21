@@ -687,9 +687,9 @@ function testPolicy(body: Record<string, unknown>) {
     matched: matched.map(({ id, name }) => ({ id, name })),
     reason: matched.length ? null : `No enabled policy allows ${portLabel} for this pair (default deny).`,
     path: {
-      from: { label: fromPeer?.name ?? fromUser?.displayName ?? from.cidr ?? '?', address: fromPeer?.ipv4 ?? (fromUser ? 'devices of user' : (from.cidr ?? '')) },
+      from: { label: fromPeer?.name ?? fromUser?.displayName ?? from.cidr ?? '?', address: fromPeer?.ipv4 ?? (fromUser ? (db.peers.find((x) => x.userId === fromUser.id)?.ipv4 ?? '') : (from.cidr ?? '')) },
       gateway: { label: db.gateway.name },
-      to: { label: toPeer?.name ?? to.cidr ?? '?', address: toPeer?.ipv4 ?? to.cidr ?? '' },
+      to: { label: toPeer?.name ?? to.cidr ?? '?', address: `${toPeer?.ipv4 ?? to.cidr ?? ''}${port != null ? `:${port}` : ''}` },
     },
   };
 }
