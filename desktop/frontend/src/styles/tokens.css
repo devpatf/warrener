@@ -1,0 +1,112 @@
+/*
+ * Warrener design tokens (desktop). Spec §12: calm, precise, technical. Cool grey + ink neutrals,
+ * one accent ("signal", petrol/teal), status colours only for status. Light and dark are peers.
+ * Keep names in sync with web/src/styles/tokens.css so both apps feel like one product.
+ */
+:root {
+  color-scheme: light;
+
+  --font-sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-feedback: 160ms;
+  --dur-transition: 260ms;
+
+  /* neutrals (light) */
+  --bg: oklch(0.975 0.004 230);
+  --surface: oklch(0.995 0.002 230);
+  --surface-2: oklch(0.955 0.005 230);
+  --surface-3: oklch(0.925 0.006 230);
+  --line: oklch(0.905 0.006 235);
+  --line-strong: oklch(0.84 0.008 235);
+  --ink: oklch(0.23 0.016 245);
+  --ink-2: oklch(0.45 0.014 245);
+  --ink-3: oklch(0.6 0.012 245);
+
+  /* signal */
+  --accent: oklch(0.52 0.1 195);
+  --accent-strong: oklch(0.46 0.095 197);
+  --accent-ink: oklch(0.99 0.01 190);
+  --accent-soft: oklch(0.52 0.1 195 / 0.1);
+  --accent-line: oklch(0.52 0.1 195 / 0.35);
+
+  /* status */
+  --ok: oklch(0.58 0.13 158);
+  --warn: oklch(0.66 0.14 68);
+  --warn-soft: oklch(0.75 0.14 75 / 0.16);
+  --error: oklch(0.56 0.17 27);
+  --error-soft: oklch(0.6 0.17 27 / 0.1);
+  --idle: oklch(0.68 0.01 245);
+
+  --shadow-pop: 0 1px 0 oklch(1 0 0 / 0.6) inset, 0 8px 24px -12px oklch(0.3 0.03 240 / 0.25);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-line);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: oklch(0.17 0.008 245);
+    --surface: oklch(0.205 0.009 245);
+    --surface-2: oklch(0.235 0.01 245);
+    --surface-3: oklch(0.27 0.011 245);
+    --line: oklch(0.285 0.01 245);
+    --line-strong: oklch(0.35 0.012 245);
+    --ink: oklch(0.945 0.005 240);
+    --ink-2: oklch(0.74 0.01 240);
+    --ink-3: oklch(0.58 0.01 240);
+    --accent: oklch(0.7 0.11 190);
+    --accent-strong: oklch(0.76 0.11 188);
+    --accent-ink: oklch(0.2 0.03 200);
+    --accent-soft: oklch(0.7 0.11 190 / 0.12);
+    --accent-line: oklch(0.7 0.11 190 / 0.4);
+    --ok: oklch(0.72 0.14 158);
+    --warn: oklch(0.8 0.14 78);
+    --warn-soft: oklch(0.8 0.14 78 / 0.13);
+    --error: oklch(0.7 0.16 25);
+    --error-soft: oklch(0.7 0.16 25 / 0.12);
+    --idle: oklch(0.5 0.01 245);
+    --shadow-pop: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 10px 30px -14px oklch(0 0 0 / 0.7);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: oklch(0.17 0.008 245);
+  --surface: oklch(0.205 0.009 245);
+  --surface-2: oklch(0.235 0.01 245);
+  --surface-3: oklch(0.27 0.011 245);
+  --line: oklch(0.285 0.01 245);
+  --line-strong: oklch(0.35 0.012 245);
+  --ink: oklch(0.945 0.005 240);
+  --ink-2: oklch(0.74 0.01 240);
+  --ink-3: oklch(0.58 0.01 240);
+  --accent: oklch(0.7 0.11 190);
+  --accent-strong: oklch(0.76 0.11 188);
+  --accent-ink: oklch(0.2 0.03 200);
+  --accent-soft: oklch(0.7 0.11 190 / 0.12);
+  --accent-line: oklch(0.7 0.11 190 / 0.4);
+  --ok: oklch(0.72 0.14 158);
+  --warn: oklch(0.8 0.14 78);
+  --warn-soft: oklch(0.8 0.14 78 / 0.13);
+  --error: oklch(0.7 0.16 25);
+  --error-soft: oklch(0.7 0.16 25 / 0.12);
+  --idle: oklch(0.5 0.01 245);
+  --shadow-pop: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 10px 30px -14px oklch(0 0 0 / 0.7);
+}
+
+/* Network identity colours (contract NetworkColor), muted. */
+:root {
+  --net-teal: oklch(0.66 0.09 190);
+  --net-blue: oklch(0.64 0.1 250);
+  --net-violet: oklch(0.62 0.11 295);
+  --net-rose: oklch(0.65 0.11 10);
+  --net-amber: oklch(0.72 0.11 75);
+  --net-lime: oklch(0.72 0.11 130);
+  --net-cyan: oklch(0.7 0.09 215);
+  --net-slate: oklch(0.62 0.02 250);
+}

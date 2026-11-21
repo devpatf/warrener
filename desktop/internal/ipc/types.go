@@ -17,6 +17,8 @@ const (
 	StateUnconfigured State = "unconfigured"
 	StateLoggedOut    State = "logged_out"
 	StateConnecting   State = "connecting"
+	// StateDisconnected: logged in / enrolled, but the tunnel is down (after `down`).
+	StateDisconnected State = "disconnected"
 	StateConnected    State = "connected"
 	StateExpired      State = "expired"
 	StateError        State = "error"

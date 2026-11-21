@@ -74,7 +74,7 @@ func (d *daemon) handler() http.Handler {
 		defer d.mu.Unlock()
 		if d.session == nil {
 			w.WriteHeader(http.StatusUnauthorized)
-			io.WriteString(w, `{"statusCode":401,"message":"not logged in","code":"LOGIN_REQUIRED"}`)
+			io.WriteString(w, `{"statusCode":401,"message":"not logged in","code":"NEEDS_LOGIN"}`)
 			return
 		}
 		d.ups = append(d.ups, b.NetworkID)

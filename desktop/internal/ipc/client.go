@@ -83,7 +83,7 @@ func NeedsLogin(err error) bool {
 		return false
 	}
 	switch ae.Code {
-	case "LOGIN_REQUIRED", "NOT_LOGGED_IN", "SESSION_EXPIRED", "TOKEN_REVOKED", "NO_SESSION", "UNAUTHORIZED":
+	case "NEEDS_LOGIN", "SESSION_EXPIRED", "NOT_CONFIGURED", "LOGIN_REQUIRED", "TOKEN_REVOKED":
 		return true
 	}
 	return ae.StatusCode == http.StatusUnauthorized

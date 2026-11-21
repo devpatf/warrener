@@ -1,0 +1,78 @@
+// Mirrors desktop/internal/app.View and desktop/internal/ipc types (docs/contracts.md §5).
+
+export type DaemonState = 'unconfigured' | 'logged_out' | 'disconnected' | 'connecting' | 'connected' | 'expired' | 'error';
+
+export interface Status {
+  state: DaemonState;
+  mode?: 'device' | 'machine' | 'gateway';
+  serverUrl?: string | null;
+  peer?: { id: string; name: string; ipv4: string; ipv6: string; dnsName?: string | null } | null;
+  network?: { id: string; name: string } | null;
+  gateway?: { endpoint: string; lastHandshake?: string | null; rxBytes: number; txBytes: number } | null;
+  expiresAt?: string | null;
+  error?: string | null;
+  version?: string | null;
+}
+
+export type DaemonProblem = 'not_running' | 'permission' | 'error';
+
+export interface View {
+  daemon: { reachable: boolean; problem?: DaemonProblem | null; message?: string | null; socket: string };
+  status?: Status | null;
+  config: { serverUrl?: string | null; networkId?: string | null; theme?: Theme | null };
+  busy?: 'connect' | 'disconnect' | 'login' | 'logout' | '' | null;
+  error?: string | null;
+  version: string;
+  sessionStartedAt?: string | null;
+}
+
+export type Theme = 'system' | 'light' | 'dark';
+
+export type NetworkColor = 'teal' | 'blue' | 'violet' | 'rose' | 'amber' | 'lime' | 'cyan' | 'slate';
+
+export interface Network {
+  id: string;
+  name: string;
+  color?: NetworkColor | string | null;
+}
+
+export type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
+
+export interface Resource {
+  name: string;
+  dnsName?: string | null;
+  address: string;
+  cidr?: string | null;
+  services: Service[];
+  via?: 'peer' | 'route' | null;
+}
+
+/** Everything the UI may ask of the backend. Implemented by wails.ts (real) and mock.ts (browser). */
+export interface Bridge {
+  state(): Promise<View>;
+  onState(cb: (v: View) => void): () => void;
+  connect(networkId?: string): Promise<void>;
+  disconnect(): Promise<void>;
+  login(): Promise<void>;
+  cancelLogin(): Promise<void>;
+  logout(): Promise<void>;
+  networks(): Promise<Network[]>;
+  resources(): Promise<Resource[]>;
+  selectNetwork(id: string): Promise<void>;
+  setServerUrl(url: string): Promise<string>;
+  setTheme(theme: Theme): Promise<void>;
+  clearError(): Promise<void>;
+  openDashboard(): Promise<void>;
+  autostart(): Promise<boolean>;
+  setAutostart(enabled: boolean): Promise<void>;
+  copy(text: string): Promise<void>;
+}
+
+/** Errors thrown by bound Go methods arrive as objects or strings; normalise to a message. */
+export function errorMessage(e: unknown): string {
+  if (!e) return 'Unknown error';
+  if (typeof e === 'string') return e;
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+  return String(e);
+}
