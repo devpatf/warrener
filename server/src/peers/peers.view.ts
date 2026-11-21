@@ -97,7 +97,7 @@ export async function queryPeers(db: DbOrTrx, f: PeerFilter): Promise<{ items: P
     ])
     .orderBy('p.name')
     .orderBy('p.id')
-    .limit(f.limit ?? 500)
+    .limit(f.limit ?? (f.ids ? 500 : 50))
     .offset(f.offset ?? 0)
     .execute();
   const gw = await defaultGatewayId(db);
