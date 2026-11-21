@@ -26,6 +26,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/server.Dockerfile
+      args: &version
+        VERSION: ${WARRENER_VERSION:-}
+        COMMIT: ${WARRENER_COMMIT:-}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -58,6 +61,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/wrn.Dockerfile
+      args: *version
     restart: unless-stopped
     command: ["--gateway"]
     depends_on:

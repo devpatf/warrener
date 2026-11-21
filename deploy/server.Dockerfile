@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 # Warrener server image: NestJS API + the built React dashboard (served via WEB_DIST_DIR) +
 # the wrn binaries and install.sh (served via DOWNLOADS_DIR at /install.sh and /downloads/*).
-# Build from the repo root (compiles Go → hold the lock):
-#   scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile -t warrener/server .
+# Build from the repo root (compiles Go → hold the lock); pass the version (otherwise wrn reports "dev"):
+#   scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile \
+#     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/server .
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
 
@@ -37,7 +38,8 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace server --
 
 # ── wrn binaries for /downloads (static, cross-compiled; skipped while go/ is absent) ─
 FROM ${GO_IMAGE} AS wrn
-ARG VERSION=dev
+ARG VERSION=""
+ARG COMMIT=""
 ENV CGO_ENABLED=0 GOFLAGS=-p=4
 COPY . /src
 WORKDIR /src/go
@@ -45,14 +47,17 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     mkdir -p /out && if [ -f go.mod ]; then \
       for arch in amd64 arm64; do \
         GOARCH=$arch go build -trimpath \
-          -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION}" \
+          -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION:-dev} -X github.com/devpatf/warrener/go/internal/version.Commit=${COMMIT}" \
           -o /out/wrn-linux-$arch ./cmd/wrn || exit 1; \
       done && cd /out && sha256sum wrn-linux-* > SHA256SUMS; \
     else echo "go/ not present: image ships without wrn binaries"; fi
 
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE}
-ENV NODE_ENV=production \
+# empty → the server reports its package.json version
+ARG VERSION=""
+ENV WARRENER_VERSION=${VERSION} \
+    NODE_ENV=production \
     PORT=3300 \
     WEB_DIST_DIR=/app/web/dist \
     DOWNLOADS_DIR=/app/downloads

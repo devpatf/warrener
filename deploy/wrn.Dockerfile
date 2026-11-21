@@ -2,11 +2,13 @@
 # wrn agent image — mainly for the gateway (hub): `wrn daemon --gateway`.
 # Needs NET_ADMIN, its own network namespace, forwarding sysctls and UDP 51820 (see docker-compose.yml).
 # Build from the repo root (compiles Go → hold the lock):
-#   scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile -t warrener/wrn .
+#   scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile \
+#     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/wrn .
 ARG GO_IMAGE=golang:1.27-alpine
 
 FROM ${GO_IMAGE} AS build
 ARG VERSION=dev
+ARG COMMIT=""
 ARG TARGETARCH
 ENV CGO_ENABLED=0 GOFLAGS=-p=4
 WORKDIR /src
@@ -15,7 +17,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY go/ ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOARCH=${TARGETARCH:-amd64} go build -trimpath \
-      -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION}" \
+      -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=${VERSION} -X github.com/devpatf/warrener/go/internal/version.Commit=${COMMIT}" \
       -o /out/wrn ./cmd/wrn
 
 FROM alpine:3.22
