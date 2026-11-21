@@ -1,0 +1,133 @@
+# Gitea Actions CI (act_runner). Each job skips itself while its component does not exist yet.
+name: ci
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  GOFLAGS: "-p=4"
+
+jobs:
+  server:
+    name: server (lint + test)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: warrener
+          POSTGRES_PASSWORD: warrener
+          POSTGRES_DB: warrener
+        options: >-
+          --health-cmd "pg_isready -U warrener" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://warrener:warrener@postgres:5432/warrener
+      MASTER_ENCRYPTION_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+      PUBLIC_URL: http://localhost:3300
+    steps:
+      - uses: actions/checkout@v4
+      - id: has
+        run: echo "server=$([ -f server/package.json ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - if: steps.has.outputs.server == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - if: steps.has.outputs.server == 'yes'
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - if: steps.has.outputs.server == 'yes'
+        run: npm run lint --workspace server --if-present
+      - if: steps.has.outputs.server == 'yes'
+        run: npm run typecheck --workspace server --if-present
+      - if: steps.has.outputs.server == 'yes'
+        run: npm test --workspace server
+      - if: steps.has.outputs.server == 'yes'
+        run: npm run test:e2e --workspace server --if-present
+      - if: steps.has.outputs.server == 'yes'
+        run: npm run build --workspace server
+
+  web:
+    name: web (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: has
+        run: echo "web=$([ -f web/package.json ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - if: steps.has.outputs.web == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - if: steps.has.outputs.web == 'yes'
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - if: steps.has.outputs.web == 'yes'
+        run: npm run lint --workspace web --if-present
+      - if: steps.has.outputs.web == 'yes'
+        run: npm run build --workspace web
+
+  go:
+    name: go (vet + test + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: has
+        run: echo "go=$([ -f go/go.mod ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - if: steps.has.outputs.go == 'yes'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - if: steps.has.outputs.go == 'yes'
+        working-directory: go
+        run: go vet ./...
+      - if: steps.has.outputs.go == 'yes'
+        working-directory: go
+        run: go test -race -count=1 ./...
+      - if: steps.has.outputs.go == 'yes'
+        working-directory: go
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH=$arch go build -trimpath -o bin/wrn-linux-$arch ./cmd/wrn
+          done
+          ls -la bin
+
+  desktop:
+    name: desktop (frontend build + backend tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - working-directory: desktop/frontend
+        run: npm ci && npm run build && npm run build:mock
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      # The Wails main package needs GTK4/WebKitGTK headers (built in deploy/desktop-build.Dockerfile);
+      # the backend packages are toolkit-free and tested here.
+      - working-directory: desktop
+        run: go vet ./internal/... && go test -race -count=1 ./internal/...
+
+  deploy-lint:
+    name: deploy (compose + shell lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml --profile gateway config -q
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src koalaman/shellcheck:stable \
+            deploy/install.sh deploy/packaging/*.sh desktop/packaging/*.sh desktop/scripts/*.sh
