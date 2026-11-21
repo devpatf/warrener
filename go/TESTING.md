@@ -17,8 +17,9 @@ make cross                          # static dist/wrn-linux-{amd64,arm64} (CGO_E
 | Package | What is covered |
 |---|---|
 | `internal/nft` | gateway ruleset golden (`testdata/gateway.nft`: per-rule interval sets, v4/v6, tcp port lists/ranges, icmp, any, empty family skipped, counter seeding), empty ruleset, router masquerade golden, error cases (bad ports/proto/family/CIDR), comment injection, counter name, `nft -j` counter parsing |
-| `internal/wg` | address/route diff, peer diff planning (add/update-in-place/remove, keepalive, endpoint), local-overlap filter, routes outside interface prefixes, idempotent `Apply` against the fake host |
-| `internal/daemon` | gateway apply (peers, routes, sysctls, nft, DNS, idempotent re-apply, local expiry pruning, policy counters in `/status`), peer apply (local overlap skip / `--accept-local-overlap`, router table, teardown), null gateway, long-poll loop (304 → 500 backoff → 200 → 401 code), backoff, 401 handling per code, IPC over a real unix socket (status, watch, down/up, 0660 socket, 0600 state, non-root enroll → 403), device session handoff against a fake server |
+| `internal/fwcompat` | iptables compat rules: Docker host (DOCKER-USER), policy DROP without Docker (FORWARD), ACCEPT/no iptables untouched, router rules follow approved routes, idempotent adoption + removal |
+| `internal/wg` | IPv6 disabled (probe or EACCES) → IPv4-only addresses/routes, address/route diff, peer diff planning (add/update-in-place/remove, keepalive, endpoint), local-overlap filter, routes outside interface prefixes, idempotent `Apply` against the fake host |
+| `internal/daemon` | IPv4-only peer/gateway (one warning, no v6 DNS listen), cursor reset on PEER_DISABLED, gateway apply (peers, routes, sysctls, nft, DNS, idempotent re-apply, local expiry pruning, policy counters in `/status`), peer apply (local overlap skip / `--accept-local-overlap`, router table, teardown), null gateway, long-poll loop (304 → 500 backoff → 200 → 401 code), backoff, 401 handling per code, IPC over a real unix socket (status, watch, down/up, 0660 socket, 0600 state, non-root enroll → 403), device session handoff against a fake server |
 | `pkg/oauthclient` | PKCE S256, loopback login with a fake AS (incl. `hostname` param), forged state rejected, device flow with `authorization_pending` + `slow_down`, refresh rotation, revoke, metadata fallback, JWT claims |
 | `internal/api` | contract error body, paging (`ListAll`) incl. unpaged fallback, enroll/status/routes/netmap 304 |
 | `internal/config` | credentials 0600 round trip, automatic refresh + persisting the rotated refresh token |
@@ -134,6 +135,10 @@ cleanup `pkill -f` matched its own ssh command); always run `down -v` before a r
 Not covered by the e2e: the PKCE loopback browser flow (unit-tested against a fake AS only), systemd-resolved
 split DNS (the containers have no resolved; the daemon warns as specified), device session expiry by time
 (the local expiry path is unit-tested; the server-side `SESSION_EXPIRED` 401 is unit-tested), `PEER_DISABLED`.
+
+The cross-host lab in `test/lab/` (real server on labhub, peers on labedge, see its README) supersedes this for
+end-to-end checks and also covers device session expiry, `PEER_DISABLED`, IPv4-only hosts and the Docker
+firewall compat.
 
 Cleanup check after each run: `docker ps -a --filter label=com.docker.compose.project=warrener-go-dev` and
 `docker network ls --filter name=warrener-go-dev` are empty. The images `warrener-go-dev:latest` and
