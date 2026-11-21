@@ -145,6 +145,15 @@ describe('compile', () => {
     expect(o.allowedIpsByPeer[IDS.router]).toContain('100.64.1.1/32');
   });
 
+  it('a peer is never its own counterpart', () => {
+    const s = fixture();
+    s.policies = [{ id: 'x', name: 'mesh', enabled: true, sources: [{ type: 'any' }], destinations: [{ type: 'any' }], services: [{ protocol: 'any' }] }];
+    const o = compile(s);
+    expect(o.allowedIpsByPeer[IDS.cobalt]).not.toContain('100.64.2.1/32');
+    expect(o.allowedIpsByPeer[IDS.cobalt]).toContain('100.64.2.2/31');
+    expect(o.allowedIpsByPeer[IDS.router]).not.toContain('192.168.1.0/24');
+  });
+
   it('is stable under input reordering', () => {
     const a = fixture();
     const b = fixture();

@@ -146,8 +146,11 @@ export function compile(snap: Snapshot): CompiledRuleset {
     }
     const net = netById.get(peer.networkId);
     const gw = net ? [cidrOf(`${gatewayAddress(net.ipv4Cidr)}/32`), cidrOf(`${gatewayAddress(net.ipv6Cidr)}/128`)] : [];
-    // Never route the peer's own advertised LANs back into the tunnel.
-    const result = subtract([...gw, ...counterparts], ownRoutes);
+    // Drop the peer's own host prefixes (it is its own counterpart for 'any' rules)
+    // and never route its own advertised LANs back into the tunnel.
+    const ownHosts = new Set(peerPrefixes(peer).map(formatCidr));
+    const others = counterparts.filter((c) => !ownHosts.has(formatCidr(c)));
+    const result = subtract([...gw, ...others], ownRoutes);
     allowedIpsByPeer[peer.id] = aggregate(result).map(formatCidr);
   }
   return { rules, allowedIpsByPeer, explain };
