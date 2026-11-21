@@ -1,0 +1,18 @@
+# Lab policies (default deny: everything else is dropped at the gateway).
+prune: true
+policies:
+  - name: client-to-server
+    description: machine → machine by tag
+    from: [tag:client]
+    to: [tag:server]
+    services: [tcp:8080, icmp]
+  - name: office-to-lab
+    description: network → network
+    from: [network:office]
+    to: [network:lab]
+    services: [tcp:8080]
+  - name: client-to-lan
+    description: machine → LAN behind the subnet router
+    from: [tag:client]
+    to: [route:10.201.2.0/24, route:fd00:201:2::/64]
+    services: [tcp:80, icmp]

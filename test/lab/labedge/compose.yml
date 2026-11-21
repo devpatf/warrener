@@ -1,0 +1,59 @@
+# Warrener lab — labedge (192.0.2.5): two machines, a subnet router with a "LAN" host behind it,
+# and a device ("laptop"). All reach the gateway over the real LAN (192.0.2.103:51820).
+# Lives in /opt/warrener-lab/labedge; driven by test/lab/up.sh. Nothing is published on labedge.
+name: warrener-lab
+
+x-node: &node
+  image: warrener-lab/node:latest
+  cap_add: [NET_ADMIN]
+  environment: { WARRENER_LOG_LEVEL: debug }
+  sysctls: { net.ipv6.conf.all.disable_ipv6: "0" }
+  volumes: ["/var/lib/warrener"]
+  mem_limit: 96m
+  networks: [uplink]
+
+services:
+  m1:
+    <<: *node
+    hostname: m1
+  m2:
+    <<: *node
+    hostname: m2
+  laptop:
+    <<: *node
+    hostname: laptop
+  # A host with IPv6 switched off by sysctl (wrn0 inherits disable_ipv6=1): wrn must run IPv4-only.
+  v4only:
+    <<: *node
+    hostname: v4only
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+  router:
+    <<: *node
+    hostname: router
+    environment: { WARRENER_LOG_LEVEL: debug, LAB_DOCKER_FORWARD_DROP: "1" }
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks:
+      uplink: {}
+      lan: { ipv4_address: 10.201.2.2, ipv6_address: "fd00:201:2::2" }
+  # A host on the router's LAN. It has no route to the overlay; the router masquerades.
+  lan:
+    image: warrener-lab/node:latest
+    hostname: lan
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /srv && echo lan-ok > /srv/index.html && httpd -f -p 80 -h /srv"]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: "0" }
+    mem_limit: 32m
+    networks:
+      lan: { ipv4_address: 10.201.2.10, ipv6_address: "fd00:201:2::10" }
+
+networks:
+  uplink:
+    ipam: { config: [{ subnet: 10.201.1.0/24 }] }
+  lan:
+    internal: true
+    enable_ipv6: true
+    ipam: { config: [{ subnet: 10.201.2.0/24 }, { subnet: "fd00:201:2::/64" }] }

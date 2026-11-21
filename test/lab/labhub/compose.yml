@@ -1,0 +1,63 @@
+# Warrener lab — labhub (192.0.2.103): server + Postgres + gateway.
+# Lives in /opt/warrener-lab/labhub; driven by test/lab/up.sh. Only TCP 3300 and UDP 51820 are published.
+name: warrener-lab
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: warrener, POSTGRES_PASSWORD: warrener-lab, POSTGRES_DB: warrener }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warrener -d warrener"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 256m
+    networks: [lab]
+
+  server:
+    image: warrener/server:lab
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://warrener:warrener-lab@postgres:5432/warrener
+      PUBLIC_URL: http://192.0.2.103:3300
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      RATE_LIMIT_DISABLED: "true"   # verify.sh logs in many times
+    ports: ["3300:3300"]
+    mem_limit: 384m
+    networks: [lab]
+
+  # The hub. Lab image = deploy/wrn.Dockerfile + test tools. LAB_DOCKER_FORWARD_DROP recreates a bare
+  # Docker host's iptables (FORWARD policy DROP) inside the container to exercise wrn's compat rules.
+  gateway:
+    image: warrener-lab/node:latest
+    profiles: [gateway]
+    hostname: gw1
+    command: ["--gateway", "--name", "gw1"]
+    depends_on: [server]
+    environment:
+      WARRENER_SERVER: http://server:3300
+      WARRENER_ENROLL_KEY: ${GW_KEY:-}
+      WARRENER_ENDPOINT: 192.0.2.103:51820
+      WARRENER_LOG_LEVEL: debug
+      LAB_DOCKER_FORWARD_DROP: "1"
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.conf.all.src_valid_mark: "1"
+    ports: ["51820:51820/udp"]
+    volumes: [gateway-state:/var/lib/warrener]
+    mem_limit: 128m
+    networks: [lab]
+
+networks:
+  lab:
+    ipam: { config: [{ subnet: 10.200.1.0/24 }] }
+
+volumes:
+  pgdata:
+  gateway-state:

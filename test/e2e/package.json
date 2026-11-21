@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Warrener browser e2e (Playwright from the root workspace): npx playwright test -c test/e2e"
+}

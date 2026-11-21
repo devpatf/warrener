@@ -13,3 +13,5 @@ coverage/
 desktop/build/bin/
 desktop/frontend/dist/
 test/lab/.state/
+test/e2e/.results/
+test/e2e/.auth/

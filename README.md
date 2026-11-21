@@ -15,6 +15,39 @@ may reach what — enforced at the gateway, default deny.
 - **Route** — a subnet (e.g. a home LAN) that a machine advertises and an admin approves.
 - **Policy** — `source → destination : services`. Sources/destinations can be users, groups, peers, tags, segments, networks or routes.
 
+## Quickstart (production)
+
+On a Linux host with Docker Compose v2, a DNS name for the dashboard (behind a TLS reverse proxy forwarding
+to `127.0.0.1:3300`) and UDP 51820 open for the gateway:
+
+```bash
+git clone https://github.com/devpatf/warrener.git && cd warrener/deploy
+cp .env.example .env    # set PUBLIC_URL=https://warrener.example.org, POSTGRES_PASSWORD, WARRENER_GATEWAY_ENDPOINT=gw.example.org:51820
+sed -i "s|^MASTER_ENCRYPTION_KEY=.*|MASTER_ENCRYPTION_KEY=$(openssl rand -base64 32)|; s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')|" .env
+sed -i "s|^WARRENER_VERSION=.*|WARRENER_VERSION=$(git describe --tags --always)|" .env
+docker compose up -d --build                              # server + PostgreSQL; open PUBLIC_URL → create the first admin
+wrn login --server https://warrener.example.org         # wrn from PUBLIC_URL/downloads, or any machine with the CLI
+wrn network create home --name Home
+sed -i "s|^WARRENER_GATEWAY_KEY=.*|WARRENER_GATEWAY_KEY=$(wrn key create --kind gateway --name gw1 --json | jq -r .token)|" .env
+docker compose --profile gateway up -d                   # the hub: WireGuard, nftables, DNS
+wrn key create --network home --tags server --reusable --expires 7d   # then on each machine:
+#   curl -fsSL https://warrener.example.org/install.sh | sudo sh -s -- --key wek_…
+```
+
+Nothing is reachable until a policy allows it (`wrn policy apply -f policies.yaml` or *Access* in the
+dashboard). People connect with Warrener Desktop or `wrn up`. Details, TLS proxy and gateway-on-another-host:
+[deploy/README.md](deploy/README.md).
+
+## Testing
+
+| | |
+|---|---|
+| `npm test`, `npm run test:e2e --workspace server` | server unit + API e2e (PostgreSQL) |
+| `npm run lint && npm run build` (in `web/`) | dashboard |
+| `scripts/go test ./...` (in `go/`) | `wrn`, see [go/TESTING.md](go/TESTING.md) |
+| [`test/lab/`](test/lab/README.md) | cross-host lab: real server, gateway and peers in containers on two hosts, `verify.sh` acceptance test |
+| [`test/e2e/`](test/e2e/README.md) | Playwright: dashboard flows and the CLI's OAuth browser login against the lab |
+
 ## Components
 
 | | |
