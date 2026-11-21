@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"sync"
+	"syscall"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
@@ -16,7 +17,15 @@ type Host struct {
 	Local     []netip.Prefix
 	Calls     []string
 	Userspace bool
+	// IPv6Off makes IPv6Disabled report true (disable_ipv6=1 detected up front).
+	IPv6Off bool
+	// RefuseIPv6 makes IPv6 address/route adds fail with EACCES like a kernel with
+	// disable_ipv6=1 does (without the probe noticing).
+	RefuseIPv6 bool
 }
+
+// IPv6Disabled implements wg.IPv6Prober.
+func (h *Host) IPv6Disabled(string) bool { return h.IPv6Off }
 
 // Link is the fake state of one interface.
 type Link struct {
@@ -88,6 +97,9 @@ func (h *Host) AddAddress(name string, p netip.Prefix) error {
 	if err != nil {
 		return err
 	}
+	if (h.RefuseIPv6 || h.IPv6Off) && p.Addr().Is6() {
+		return syscall.EACCES
+	}
 	h.rec("addr add %s dev %s", p, name)
 	l.Addrs = append(l.Addrs, p)
 	return nil
@@ -121,6 +133,9 @@ func (h *Host) AddRoute(name string, p netip.Prefix) error {
 	l, err := h.link(name)
 	if err != nil {
 		return err
+	}
+	if (h.RefuseIPv6 || h.IPv6Off) && p.Addr().Is6() {
+		return syscall.EACCES
 	}
 	h.rec("route add %s dev %s", p, name)
 	l.Routes = append(l.Routes, p)

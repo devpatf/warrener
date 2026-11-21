@@ -144,3 +144,46 @@ func TestApplyIdempotent(t *testing.T) {
 		t.Errorf("peer = %+v", p)
 	}
 }
+
+func TestApplyIPv6Disabled(t *testing.T) {
+	spec := func() wg.Spec {
+		return wg.Spec{
+			Name: "wrn0", MTU: 1380, PrivateKey: key(t),
+			Addresses: pfx("100.64.1.7/32", "fd3a:12:34:100::7/128"),
+			Routes:    pfx("100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24"),
+			Peers:     []wg.PeerSpec{{PublicKey: key(t).PublicKey(), AllowedIPs: pfx("100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24")}},
+		}
+	}
+	for name, setup := range map[string]func(h *wgtest.Host){
+		"probe":          func(h *wgtest.Host) { h.IPv6Off = true },    // disable_ipv6=1 seen up front
+		"kernel refuses": func(h *wgtest.Host) { h.RefuseIPv6 = true }, // EACCES on the v6 address
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := wgtest.New()
+			setup(h)
+			s := spec()
+			res, err := wg.Apply(h, s)
+			if err != nil {
+				t.Fatalf("apply failed: %v", err)
+			}
+			if !res.IPv4Only {
+				t.Error("IPv4Only not reported")
+			}
+			l := h.Links["wrn0"]
+			if !slices.Equal(l.Addrs, pfx("100.64.1.7/32")) {
+				t.Errorf("addrs = %v", l.Addrs)
+			}
+			if !slices.Equal(l.Routes, pfx("100.64.0.1/32", "100.64.2.0/24")) {
+				t.Errorf("routes = %v", l.Routes)
+			}
+			if p := l.Dev.Peers; len(p) != 1 || len(p[0].AllowedIPs) != 3 {
+				t.Errorf("WireGuard allowedIPs should stay complete: %+v", p)
+			}
+			// Re-apply is clean and still IPv4-only.
+			res, err = wg.Apply(h, s)
+			if err != nil || !res.IPv4Only || len(res.AddedAddrs)+len(res.AddedRoutes) != 0 {
+				t.Errorf("re-apply: %+v %v", res, err)
+			}
+		})
+	}
+}

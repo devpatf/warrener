@@ -102,6 +102,7 @@ type rtState struct {
 	activePeers  string
 	userspace    bool
 	dnsWarned    bool
+	v4OnlyWarned bool
 }
 
 type session struct {

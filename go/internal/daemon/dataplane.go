@@ -73,6 +73,30 @@ func (d *Daemon) applyEnvelope(ctx context.Context, env *netmap.Envelope) {
 	})
 }
 
+// noteIPv4Only logs once when IPv6 is disabled on this host (the host sysctl is left alone).
+func (d *Daemon) noteIPv4Only(v4only bool) {
+	d.mu.Lock()
+	first := v4only && !d.rt.v4OnlyWarned
+	if v4only {
+		d.rt.v4OnlyWarned = true
+	}
+	d.mu.Unlock()
+	if first {
+		d.log.Warn("IPv6 disabled on this host; running IPv4-only")
+	}
+}
+
+// only4Addrs keeps the IPv4 entries of a list of addresses.
+func only4Addrs(in []string) []string {
+	out := []string{}
+	for _, a := range in {
+		if ip, err := netip.ParseAddr(a); err == nil && ip.Unmap().Is4() {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 func short(h string) string {
 	if len(h) > 12 {
 		return h[:12]
@@ -153,6 +177,7 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
+	d.noteIPv4Only(res.IPv4Only)
 	if res.Changed() {
 		d.log.Info("interface updated", "iface", iface, "addrsAdded", res.AddedAddrs, "addrsRemoved", res.RemovedAddrs,
 			"routesAdded", res.AddedRoutes, "routesRemoved", res.RemovedRoutes, "peerChanges", res.PeerChanges, "userspace", res.Userspace)
@@ -163,6 +188,9 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		cfg := resolved.Config{}
 		if m.DNS != nil {
 			cfg = resolved.Config{Servers: m.DNS.Servers, Domains: m.DNS.SearchDomains}
+			if res.IPv4Only {
+				cfg.Servers = only4Addrs(cfg.Servers)
+			}
 		}
 		if err := d.deps.Resolved.Apply(ctx, iface, cfg); err != nil {
 			d.mu.Lock()
@@ -237,6 +265,7 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
+	d.noteIPv4Only(res.IPv4Only)
 	// A host FORWARD chain with policy DROP (Docker, ufw) would drop wrn0 → wrn0 traffic
 	// before `inet warrener` can accept it.
 	if err := d.compat.Ensure(ctx, fwcompat.GatewayRules(iface)); err != nil {
@@ -273,7 +302,13 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	}
 
 	if d.deps.DNS != nil {
-		if err := d.deps.DNS.Update(m.DNS); err != nil {
+		dnsCfg := m.DNS
+		if res.IPv4Only && dnsCfg != nil {
+			c := *dnsCfg
+			c.Listen = only4Addrs(c.Listen)
+			dnsCfg = &c
+		}
+		if err := d.deps.DNS.Update(dnsCfg); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -289,7 +324,7 @@ func (d *Daemon) teardown(ctx context.Context) {
 	d.mu.Lock()
 	pm, gm := d.rt.peerMap, d.rt.gwMap
 	mode := d.st.Mode
-	d.rt = rtState{dnsWarned: d.rt.dnsWarned}
+	d.rt = rtState{dnsWarned: d.rt.dnsWarned, v4OnlyWarned: d.rt.v4OnlyWarned}
 	d.mu.Unlock()
 
 	iface := netmap.DefaultInterface

@@ -4,6 +4,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -76,6 +77,9 @@ func (f *Forwarding) Enable(v4, v6 bool) error {
 	for _, k := range keys {
 		cur, err := f.Sys.Get(k)
 		if err != nil {
+			if k == IPv6Forward && errors.Is(err, os.ErrNotExist) {
+				continue // kernel without IPv6 (ipv6.disable=1): nothing to forward
+			}
 			return fmt.Errorf("read %s: %w", k, err)
 		}
 		if cur == "1" {

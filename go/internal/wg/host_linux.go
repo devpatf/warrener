@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/vishvananda/netlink"
@@ -220,6 +221,19 @@ func (h *LinuxHost) AddAddress(name string, p netip.Prefix) error {
 		a.Flags = unix.IFA_F_NODAD
 	}
 	return netlink.AddrReplace(link, a)
+}
+
+// IPv6Disabled implements IPv6Prober: no IPv6 in the kernel (/proc/net/if_inet6 missing)
+// or disable_ipv6=1 on the interface (inherited from net.ipv6.conf.default when created).
+func (h *LinuxHost) IPv6Disabled(name string) bool {
+	if _, err := os.Stat("/proc/net/if_inet6"); err != nil {
+		return true
+	}
+	b, err := os.ReadFile("/proc/sys/net/ipv6/conf/" + name + "/disable_ipv6")
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	return strings.TrimSpace(string(b)) == "1"
 }
 
 // DelAddress implements Host.

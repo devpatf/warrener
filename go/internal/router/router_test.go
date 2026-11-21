@@ -3,6 +3,8 @@ package router
 import (
 	"context"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,5 +66,23 @@ func TestRouterApply(t *testing.T) {
 	_ = rt.Apply(ctx, "wrn0", nil)
 	if len(r.scripts) != 2 || r.scripts[1] != nft.RenderDelete(nft.RouterTable) || s[IPv4Forward] != "0" {
 		t.Errorf("remove: %v %v", r.scripts, s)
+	}
+}
+
+func TestForwardingWithoutIPv6Kernel(t *testing.T) {
+	dir := t.TempDir() // /proc/sys without net/ipv6 (kernel booted with ipv6.disable=1)
+	p := ProcSysctl{Root: dir}
+	if err := os.MkdirAll(filepath.Join(dir, "net/ipv4"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "net/ipv4/ip_forward"), []byte("0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &Forwarding{Sys: p}
+	if err := f.Enable(true, true); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if v, _ := p.Get(IPv4Forward); v != "1" {
+		t.Errorf("ip_forward = %q", v)
 	}
 }

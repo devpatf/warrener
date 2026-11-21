@@ -145,7 +145,7 @@ func gatewayMap(t *testing.T, now time.Time) (*netmap.GatewayMap, []wgtypes.Key)
 		},
 		Firewall: netmap.Firewall{Rules: []netmap.Rule{{PolicyID: "p1", Name: "ssh", Src4: []string{"100.64.1.0/24"},
 			Dst4: []string{"100.64.1.7/32"}, Services: []netmap.Service{{Protocol: "tcp", Ports: "22"}}}}},
-		DNS: &netmap.GatewayDNS{Listen: []string{"100.64.0.1"}},
+		DNS: &netmap.GatewayDNS{Listen: []string{"100.64.0.1", "fd3a:12:34:100::1"}},
 	}, []wgtypes.Key{k1, k2}
 }
 
@@ -568,4 +568,59 @@ func waitSock(t *testing.T, c *ipc.Client) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("daemon socket not ready")
+}
+
+func TestApplyPeerIPv6DisabledRunsIPv4Only(t *testing.T) {
+	r := newRig(t, Options{})
+	r.host.RefuseIPv6 = true // the kernel answers EACCES like with disable_ipv6=1
+	var logs strings.Builder
+	r.d.log = slog.New(slog.NewTextHandler(&logs, nil))
+	m := peerMap(t)
+	for i := 0; i < 3; i++ {
+		if err := r.d.applyPeer(context.Background(), m); err != nil {
+			t.Fatalf("apply %d: %v", i, err)
+		}
+	}
+	link := r.host.Links["wrn0"]
+	for _, p := range append(link.Addrs, link.Routes...) {
+		if p.Addr().Is6() {
+			t.Errorf("IPv6 configured: %v", p)
+		}
+	}
+	if len(link.Addrs) != 1 || len(link.Routes) == 0 {
+		t.Errorf("addrs=%v routes=%v", link.Addrs, link.Routes)
+	}
+	if n := strings.Count(logs.String(), "IPv6 disabled on this host; running IPv4-only"); n != 1 {
+		t.Errorf("warning logged %d times:\n%s", n, logs.String())
+	}
+	for k := range r.sys.m {
+		if strings.Contains(k, "disable_ipv6") {
+			t.Errorf("host sysctl %s touched", k)
+		}
+	}
+	if got := only4Addrs([]string{"100.64.0.1", "fd3a:12:34:100::1"}); len(got) != 1 || got[0] != "100.64.0.1" {
+		t.Errorf("only4Addrs = %v", got)
+	}
+}
+
+func TestApplyGatewayIPv6Disabled(t *testing.T) {
+	r := newRig(t, Options{Gateway: true})
+	r.host.IPv6Off = true
+	m, _ := gatewayMap(t, r.now)
+	if err := r.d.applyGateway(context.Background(), m); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	for _, p := range r.host.Links["wrn0"].Addrs {
+		if p.Addr().Is6() {
+			t.Errorf("IPv6 address configured: %v", p)
+		}
+	}
+	if r.dns.cfg == nil || len(r.dns.cfg.Listen) == 0 {
+		t.Fatalf("DNS not configured: %+v", r.dns.cfg)
+	}
+	for _, a := range r.dns.cfg.Listen {
+		if strings.Contains(a, ":") {
+			t.Errorf("DNS listens on IPv6 %s", a)
+		}
+	}
 }

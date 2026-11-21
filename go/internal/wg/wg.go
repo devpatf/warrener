@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"syscall"
 	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -32,6 +33,30 @@ type Host interface {
 	LocalSubnets(exclude string) ([]netip.Prefix, error)
 	Device(name string) (*wgtypes.Device, error)
 	ConfigureDevice(name string, cfg wgtypes.Config) error
+}
+
+// IPv6Prober is optionally implemented by a Host: IPv6Disabled reports that IPv6 is
+// unavailable on the interface (e.g. net.ipv6.conf.*.disable_ipv6=1, or the kernel booted
+// with ipv6.disable=1). Apply then configures only IPv4 addresses and routes.
+type IPv6Prober interface {
+	IPv6Disabled(name string) bool
+}
+
+// ipv6Unavailable reports whether err from adding an IPv6 address means IPv6 is off on
+// the interface (the kernel answers EACCES when disable_ipv6=1, EADDRNOTAVAIL/EAFNOSUPPORT
+// without IPv6 support).
+func ipv6Unavailable(err error) bool {
+	return errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT)
+}
+
+func only4(ps []netip.Prefix) []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range ps {
+		if p.Addr().Unmap().Is4() {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // PeerSpec is the desired configuration of one WireGuard peer.
@@ -62,6 +87,9 @@ type Result struct {
 	RemovedRoutes []netip.Prefix
 	PeerChanges   int
 	DeviceChanged bool
+	// IPv4Only: IPv6 is disabled on this host/interface, so IPv6 addresses and routes of
+	// the spec were skipped (WireGuard allowedIPs are kept; they are harmless).
+	IPv4Only bool
 }
 
 // Changed reports whether anything was modified.
@@ -92,11 +120,18 @@ func Apply(h Host, spec Spec) (Result, error) {
 		res.PeerChanges = len(cfg.Peers)
 	}
 
+	if p, ok := h.(IPv6Prober); ok && p.IPv6Disabled(spec.Name) {
+		res.IPv4Only = true
+	}
+	want := spec.Addresses
+	if res.IPv4Only {
+		want = only4(want)
+	}
 	cur, err := h.Addresses(spec.Name)
 	if err != nil {
 		return res, err
 	}
-	add, del := Diff(cur, spec.Addresses)
+	add, del := Diff(cur, want)
 	for _, p := range del {
 		if err := h.DelAddress(spec.Name, p); err != nil {
 			return res, fmt.Errorf("remove address %s: %w", p, err)
@@ -104,17 +139,28 @@ func Apply(h Host, spec Spec) (Result, error) {
 		res.RemovedAddrs = append(res.RemovedAddrs, p)
 	}
 	for _, p := range add {
+		if res.IPv4Only && p.Addr().Is6() {
+			continue
+		}
 		if err := h.AddAddress(spec.Name, p); err != nil {
+			if p.Addr().Is6() && ipv6Unavailable(err) {
+				res.IPv4Only = true // the probe missed it; the kernel refused IPv6 here
+				continue
+			}
 			return res, fmt.Errorf("add address %s: %w", p, err)
 		}
 		res.AddedAddrs = append(res.AddedAddrs, p)
 	}
 
+	wantR := spec.Routes
+	if res.IPv4Only {
+		wantR = only4(wantR)
+	}
 	curR, err := h.Routes(spec.Name)
 	if err != nil {
 		return res, err
 	}
-	addR, delR := Diff(curR, spec.Routes)
+	addR, delR := Diff(curR, wantR)
 	for _, p := range delR {
 		if err := h.DelRoute(spec.Name, p); err != nil {
 			return res, fmt.Errorf("remove route %s: %w", p, err)
