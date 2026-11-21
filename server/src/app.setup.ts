@@ -30,7 +30,9 @@ export function configureApp(app: INestApplication, cfg: AppConfig): void {
                 'font-src': ["'self'", 'data:'],
                 'connect-src': ["'self'"],
                 'frame-ancestors': ["'none'"],
-                'form-action': ["'self'", 'http://127.0.0.1:*', 'http://[::1]:*'],
+                // CSP host-source grammar has no IPv6 literals ('http://[::1]:*' is ignored with a console
+                // error); the OAuth consent page navigates to the loopback redirect via JS, not a form.
+                'form-action': ["'self'", 'http://127.0.0.1:*'],
                 'upgrade-insecure-requests': null,
               },
             },
