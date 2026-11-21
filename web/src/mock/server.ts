@@ -1,6 +1,6 @@
 // In-browser mock of the Warrener API (VITE_MOCK=1): intercepts fetch() for /api and fakes the SSE stream.
 import * as db from './db';
-import type { AuditEvent, Overview, Peer, Policy, Resource, Selector, Service, User } from '../api/types';
+import type { AuditEvent, FlowEnd, Overview, Peer, Policy, Resource, Selector, Service, TopologyFlow, User } from '../api/types';
 
 type Json = unknown;
 interface Ctx {
@@ -156,7 +156,7 @@ function rateFor(peer: Peer, which: 'rx' | 'tx'): number {
   if (!peer.online) return 0;
   let r = rates.get(peer.id + which);
   if (!r) {
-    const heavy = /web|db|nas|router|build/.test(peer.name) ? 400_000 : 40_000;
+    const heavy = /web|db|labedge|hydra|edgebox|router|build|raven/.test(peer.name) ? 400_000 : 40_000;
     r = { base: heavy * (0.3 + Math.random()), phase: Math.random() * 6 };
     rates.set(peer.id + which, r);
   }
@@ -180,9 +180,20 @@ on('GET', '/overview', (ctx): Overview => {
     gateway: db.gateway,
     topology: {
       networks: db.networks.map(({ id, name, color }) => ({ id, name, color })),
+      segments: db.segments.map(({ id, networkId, name, purpose, ipv4Cidr, ipv6Cidr }) => ({ id, networkId, name, purpose, ipv4Cidr, ipv6Cidr })),
       peers: db.peers
         .filter((x) => x.status !== 'disabled')
-        .map((x) => ({ id: x.id, name: x.name, kind: x.kind, networkId: x.networkId, online: x.online, rxRate: rateFor(x, 'rx'), txRate: rateFor(x, 'tx') })),
+        .map((x) => ({
+          id: x.id,
+          name: x.name,
+          kind: x.kind,
+          networkId: x.networkId,
+          segmentId: x.segmentId,
+          online: x.online,
+          rxRate: rateFor(x, 'rx'),
+          txRate: rateFor(x, 'tx'),
+        })),
+      flows: topologyFlows(),
     },
     recentEvents: db.audit.slice(0, 10),
   };
@@ -613,6 +624,34 @@ on('GET', '/oauth/device/:code', (ctx) => {
   return { clientId: 'wrn-cli', clientName: 'wrn CLI', userCode: ctx.params.code, scope: 'openid profile offline_access warrener', requestedAt: new Date(Date.now() - 42_000).toISOString() };
 });
 on('POST', '/oauth/device/:code', (ctx) => (requireUser(ctx), undefined));
+
+// ---------- topology flows (mirrors server/src/overview/flows.ts at segment granularity) ----------
+function topologyFlows(): TopologyFlow[] {
+  const active = db.peers.filter((x) => x.status === 'active');
+  const liveRoutes = db.routes.filter((r) => r.status === 'approved' && active.some((x) => x.id === r.peerId));
+  const segEnds = (pred: (x: Peer) => boolean): FlowEnd[] => [...new Set(active.filter(pred).map((x) => x.segmentId))].map((id) => ({ kind: 'segment', id }));
+  const ends = (sel: Selector): FlowEnd[] => {
+    if (sel.type === 'any') return [...segEnds(() => true), ...liveRoutes.map((r) => ({ kind: 'route' as const, id: r.id }))];
+    if (sel.type === 'route') return liveRoutes.some((r) => r.id === sel.id) ? [{ kind: 'route', id: sel.id }] : [];
+    if (sel.type === 'cidr') return liveRoutes.filter((r) => ipInCidr(sel.value.split('/')[0], r.cidr)).map((r) => ({ kind: 'route', id: r.id }));
+    return segEnds((x) => matchPeer(sel, x));
+  };
+  const key = (e: FlowEnd) => `${e.kind}:${e.id}`;
+  const flows = new Map<string, TopologyFlow>();
+  for (const pol of db.policies) {
+    if (!pol.enabled) continue;
+    const from = pol.sources.flatMap(ends);
+    const to = pol.destinations.flatMap(ends);
+    for (const a of from)
+      for (const b of to) {
+        const k = `${key(a)}>${key(b)}`;
+        let f = flows.get(k);
+        if (!f) flows.set(k, (f = { from: a, to: b, policies: [] }));
+        if (!f.policies.some((x) => x.id === pol.id)) f.policies.push({ id: pol.id, name: pol.name });
+      }
+  }
+  return [...flows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, f]) => ({ ...f, policies: f.policies.sort((a, b) => a.name.localeCompare(b.name)) }));
+}
 
 // ---------- policy tester ----------
 function matchPeer(sel: Selector, peer: Peer): boolean {

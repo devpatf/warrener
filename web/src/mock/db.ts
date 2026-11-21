@@ -103,7 +103,7 @@ const u = (displayName: string, email: string, role: User['role'], extra: Partia
   return user;
 };
 export const alice = u('Alice Becker', 'alice@example.com', 'admin', { totpEnabled: true, groupIds: [gAdmins.id, gFamily.id], lastLoginAt: ago(240) });
-export const ben = u('Ben Okafor', 'ben@example.com', 'admin', { groupIds: [gAdmins.id, gEng.id], lastLoginAt: ago(2 * 3600) });
+export const ben = u('Ben Okafor', 'ben@example.com', 'admin', { groupIds: [gEng.id], lastLoginAt: ago(2 * 3600) });
 export const chloe = u('Chloé Martin', 'chloe@example.com', 'member', {
   source: 'oidc',
   oidcProviderId: providers[0].id,
@@ -128,7 +128,22 @@ recountGroups();
 // ---------- networks ----------
 export const networks: Network[] = [];
 export const segments: Segment[] = [];
-const n = (name: string, slug: string, color: Network['color'], v4: string, v6: string, description: string, deviceGroupIds: string[]) => {
+const firstHost = (cidr: string) => {
+  const [ip] = cidr.split('/');
+  const o = ip.split('.').map(Number);
+  o[3] += 1;
+  return o.join('.');
+};
+const n = (
+  name: string,
+  slug: string,
+  color: Network['color'],
+  v4: string,
+  v6: string,
+  description: string,
+  deviceGroupIds: string[],
+  cidrs?: { devices: string; machines: string },
+) => {
   const base4 = v4.split('.').slice(0, 2).join('.');
   const base6 = v6.replace('::/56', '');
   const net: Network = {
@@ -143,30 +158,41 @@ const n = (name: string, slug: string, color: Network['color'], v4: string, v6: 
     deviceSessionTtlSeconds: 12 * 3600,
     color,
     deviceGroupIds,
-    gatewayIpv4: `${base4}.0.1`,
+    gatewayIpv4: firstHost(v4),
     gatewayIpv6: `${base6}::1`,
     peerCount: 0,
     onlineCount: 0,
     createdAt: ago(110 * DAY),
   };
   networks.push(net);
-  const seg = (sname: string, purpose: Segment['purpose'], third: number, six: string): Segment => {
+  const seg = (sname: string, purpose: Segment['purpose'], third: number, six: string, cidr?: string): Segment => {
     const s: Segment = {
       id: uid(),
       networkId: net.id,
       name: sname,
-      ipv4Cidr: `${base4}.${third}.0/24`,
+      ipv4Cidr: cidr ?? `${base4}.${third}.0/24`,
       ipv6Cidr: `${base6.replace(/00$/, six)}::/64`,
       purpose,
       usedAddresses: 0,
-      capacity: 253,
+      capacity: cidr ? 2 ** (32 - Number(cidr.split('/')[1])) - 2 : 253,
     };
     segments.push(s);
     return s;
   };
-  return { net, devices: seg('devices', 'devices', 1, '01'), machines: seg('machines', 'machines', 2, '02'), seg };
+  return {
+    net,
+    devices: seg('devices', 'devices', 1, '01', cidrs?.devices),
+    machines: seg('machines', 'machines', 2, '02', cidrs?.machines),
+    seg,
+  };
 };
-const home = n('Home', 'home', 'teal', '100.64.0.0/16', 'fd3a:12:34:100::/56', 'House LAN, NAS and smart home', [gFamily.id, gAdmins.id]);
+// Example setup: a homelab with a mesh of machines and one host (raven) in its own
+// segment that the homelab may reach, but not the other way round.
+const home = n('Homelab', 'homelab', 'teal', '10.42.42.0/24', 'fd3a:12:34:100::/56', 'Servers at home, plus raven in its own segment', [gFamily.id, gAdmins.id], {
+  devices: '10.42.42.64/26',
+  machines: '10.42.42.128/26',
+});
+const ravenSeg = home.seg('raven', 'custom', 0, '03', '10.42.42.192/26');
 const office = n('Office', 'office', 'blue', '100.65.0.0/16', 'fd3a:12:34:200::/56', 'Production services and CI', [gEng.id, gAdmins.id]);
 const lab = n('Lab', 'lab', 'violet', '100.66.0.0/16', 'fd3a:12:34:300::/56', 'Kubernetes playground', [gEng.id, gContract.id]);
 const k8s = lab.seg('k8s', 'custom', 10, '0a');
@@ -199,8 +225,7 @@ const p = (
   const seg = opts.seg ?? (kind === 'device' ? netSet.devices : netSet.machines);
   const next = (hostCounter.get(seg.id) ?? 9) + 1;
   hostCounter.set(seg.id, next);
-  const third = seg.ipv4Cidr.split('.')[2];
-  const base4 = netSet.net.ipv4Cidr.split('.').slice(0, 2).join('.');
+  const segBase = seg.ipv4Cidr.split('/')[0].split('.').map(Number);
   const v6base = seg.ipv6Cidr.replace('::/64', '');
   const online = opts.online ?? true;
   const peer: Peer = {
@@ -212,7 +237,7 @@ const p = (
     name,
     hostname: opts.hostname ?? name,
     publicKey: fakeKey(name),
-    ipv4: `${base4}.${third}.${next}`,
+    ipv4: [segBase[0], segBase[1], segBase[2], segBase[3] + next].join('.'),
     ipv6: `${v6base}::${next.toString(16)}`,
     tags: [],
     userId: opts.owner?.id ?? null,
@@ -237,32 +262,39 @@ const p = (
   peers.push(peer);
   return peer;
 };
-const nas = p('machine', home, 'nas', { tags: ['server', 'storage'], os: 'Debian 13' });
-p('machine', home, 'pihole', { tags: ['dns'], os: 'Raspberry Pi OS 13' });
-const homeRouter = p('machine', home, 'home-router', { tags: ['router'], os: 'Debian 13' });
-p('machine', home, 'homeassistant', { tags: ['iot'], os: 'Home Assistant OS 16', online: false });
+const HOMELAB = ['labedge', 'hydra', 'puma', 'rowan01', 'kestrel', 'cobalt', 'labhub', 'helix', 'sierra'];
+const homelabPeers = HOMELAB.map((name, i) =>
+  p('machine', home, name, { tags: name === 'labedge' ? ['homelab', 'dns'] : ['homelab'], os: i % 3 ? 'Debian 13' : 'Ubuntu 24.04', online: name !== 'labhub' }),
+);
+const nas = homelabPeers[1];
+const homeRouter = p('machine', home, 'edgebox', { tags: ['homelab', 'router'], os: 'Debian 13' });
+p('machine', home, 'raven', { tags: ['external'], os: 'Debian 13', seg: ravenSeg });
 p('machine', office, 'web-01', { tags: ['server', 'web'], os: 'Ubuntu 24.04' });
 p('machine', office, 'web-02', { tags: ['server', 'web'], os: 'Ubuntu 24.04' });
 p('machine', office, 'db-01', { tags: ['server', 'db'], os: 'Ubuntu 24.04' });
 p('machine', office, 'build-01', { tags: ['ci'], os: 'Fedora 43' });
 p('machine', office, 'monitoring', { tags: ['monitoring'], os: 'Debian 13' });
 const officeRouter = p('machine', office, 'office-router', { tags: ['router'], os: 'Debian 13' });
-p('machine', lab, 'k3s-1', { tags: ['k8s', 'server'], os: 'NixOS 25.11', seg: k8s });
-p('machine', lab, 'k3s-2', { tags: ['k8s', 'server'], os: 'NixOS 25.11', seg: k8s });
-p('machine', lab, 'k3s-3', { tags: ['k8s', 'server'], os: 'NixOS 25.11', seg: k8s, online: false });
+p('machine', lab, 'k3s-1', { tags: ['k8s'], os: 'NixOS 25.11', seg: k8s });
+p('machine', lab, 'k3s-2', { tags: ['k8s'], os: 'NixOS 25.11', seg: k8s });
+p('machine', lab, 'k3s-3', { tags: ['k8s'], os: 'NixOS 25.11', seg: k8s, online: false });
 const labRouter = p('machine', lab, 'lab-router', { tags: ['router'], os: 'Debian 13' });
 p('device', home, 'alice-thinkpad', { owner: alice, os: 'Fedora 43', hostname: 'thinkpad-x1' });
-p('device', home, 'mia-laptop', { owner: mia, os: 'Ubuntu 24.04', hostname: 'mia-laptop' });
-p('device', office, 'alice-thinkpad', { owner: alice, os: 'Fedora 43', hostname: 'thinkpad-x1', online: false, status: 'expired', expiresAt: ago(2 * 3600) });
+p('device', home, 'mia-laptop', { owner: mia, os: 'Ubuntu 24.04', hostname: 'mia-laptop', online: false });
+p('device', office, 'alice-workstation', { owner: alice, os: 'Fedora 43', hostname: 'ws-alice', online: false, status: 'expired', expiresAt: ago(2 * 3600) });
 p('device', office, 'ben-xps', { owner: ben, os: 'Arch Linux', hostname: 'xps13' });
 p('device', office, 'chloe-framework', { owner: chloe, os: 'Fedora 43', hostname: 'framework' });
-p('device', lab, 'chloe-framework', { owner: chloe, os: 'Fedora 43', hostname: 'framework', online: false });
 p('device', lab, 'dmitri-laptop', { owner: dmitri, os: 'Ubuntu 24.04', hostname: 'dv-laptop', online: false, status: 'disabled', expiresAt: null });
 // VITE_MOCK_CROWD=n adds n more machines, to check the topology on a crowded ring.
 const crowd = Number(import.meta.env.VITE_MOCK_CROWD ?? 0);
 for (let i = 1; i <= crowd; i++) {
   const set = [home, office, lab][i % 3];
   p('machine', set, `worker-${String(i).padStart(2, '0')}${i % 4 === 0 ? '-long-hostname' : ''}`, { tags: ['worker'], online: i % 5 !== 0 });
+}
+
+// VITE_MOCK_SCENARIO=homelab keeps only the homelab (a small homelab) for focused screenshots.
+if (import.meta.env.VITE_MOCK_SCENARIO === 'homelab') {
+  for (let i = peers.length - 1; i >= 0; i--) if (peers[i].networkId !== home.net.id) peers.splice(i, 1);
 }
 
 export function recountNetworks() {
@@ -299,7 +331,7 @@ const r = (peer: Peer, cidr: string, status: Route['status'], mode: Route['mode'
   peer.routeIds.push(route.id);
   return route;
 };
-const homeLan = r(homeRouter, '192.168.1.0/24', 'approved', 'masquerade', 'Home LAN', 80 * DAY);
+const homeLan = r(homeRouter, '192.168.88.0/24', 'approved', 'masquerade', 'Home LAN', 80 * DAY);
 r(homeRouter, 'fd00:1::/64', 'approved', 'masquerade', 'Home LAN (IPv6)', 80 * DAY);
 r(officeRouter, '10.20.0.0/16', 'pending', 'masquerade', 'Office LAN', 1800);
 r(labRouter, '172.16.50.0/24', 'pending', 'routed', 'Lab management VLAN', 600);
@@ -312,17 +344,20 @@ const pol = (name: string, description: string, sources: Policy['sources'], dest
   policies.push(x);
   return x;
 };
+pol('homelab-mesh', 'Homelab machines reach each other', [{ type: 'tag', value: 'homelab' }], [{ type: 'tag', value: 'homelab' }], [{ protocol: 'any' }], 412930);
+pol('homelab-to-raven', 'The homelab may reach raven, not the other way round', [{ type: 'tag', value: 'homelab' }], [{ type: 'segment', id: ravenSeg.id }], [{ protocol: 'any' }], 30412);
+pol('admins-homelab', 'Admins reach every homelab host and raven', [{ type: 'group', id: gAdmins.id }], [{ type: 'tag', value: 'homelab' }, { type: 'segment', id: ravenSeg.id }], [{ protocol: 'any' }], 8211);
 pol('admins-ssh', 'Admins may SSH into every server', [{ type: 'group', id: gAdmins.id }], [{ type: 'tag', value: 'server' }], [{ protocol: 'tcp', ports: '22' }], 1824);
 pol('monitoring-scrape', 'Prometheus scrapes node exporters', [{ type: 'tag', value: 'monitoring' }], [{ type: 'tag', value: 'server' }], [{ protocol: 'tcp', ports: '9100' }, { protocol: 'icmp' }], 48211);
-pol('family-nas', 'SMB shares on the NAS for the household', [{ type: 'group', id: gFamily.id }], [{ type: 'peer', id: nas.id }, { type: 'cidr', value: '192.168.1.20/32' }], [{ protocol: 'tcp', ports: '445' }], 3310);
-pol('web-ingress', 'HTTP(S) to the web tier from every peer', [{ type: 'any' }], [{ type: 'tag', value: 'web' }], [{ protocol: 'tcp', ports: '80,443' }], 129004);
+pol('family-files', 'SMB shares in the home LAN for the household', [{ type: 'group', id: gFamily.id }], [{ type: 'cidr', value: '192.168.88.20/32' }], [{ protocol: 'tcp', ports: '445' }], 3310);
+pol('office-web', 'HTTP(S) to the web tier from the office', [{ type: 'network', id: office.net.id }], [{ type: 'tag', value: 'web' }], [{ protocol: 'tcp', ports: '80,443' }], 129004);
 pol('eng-k8s-api', 'Engineers reach the Kubernetes API', [{ type: 'group', id: gEng.id }], [{ type: 'segment', id: k8s.id }], [{ protocol: 'tcp', ports: '6443' }], 512);
-pol('home-lan-dns', 'Home LAN devices may use the Pi-hole', [{ type: 'route', id: homeLan.id }], [{ type: 'tag', value: 'dns' }], [{ protocol: 'udp', ports: '53' }, { protocol: 'tcp', ports: '53' }], 90211);
+pol('home-lan-dns', 'Home LAN devices may use the DNS on labedge', [{ type: 'route', id: homeLan.id }], [{ type: 'tag', value: 'dns' }], [{ protocol: 'udp', ports: '53' }, { protocol: 'tcp', ports: '53' }], 90211);
 pol('office-to-lab', 'Temporary: office network reaches the lab', [{ type: 'network', id: office.net.id }], [{ type: 'network', id: lab.net.id }], [{ protocol: 'any' }], 0, false);
 
 // ---------- keys ----------
 export const enrollmentKeys: EnrollmentKey[] = [
-  { id: uid(), kind: 'machine', name: 'home-servers', prefix: 'wek_7Hq2', networkId: home.net.id, segmentId: home.machines.id, reusable: true, maxUses: null, uses: 3, tags: ['server'], ephemeral: false, expiresAt: ahead(21 * DAY), revokedAt: null, createdAt: ago(30 * DAY) },
+  { id: uid(), kind: 'machine', name: 'homelab-servers', prefix: 'wek_7Hq2', networkId: home.net.id, segmentId: home.machines.id, reusable: true, maxUses: null, uses: 3, tags: ['homelab'], ephemeral: false, expiresAt: ahead(21 * DAY), revokedAt: null, createdAt: ago(30 * DAY) },
   { id: uid(), kind: 'machine', name: 'office-ci-runner', prefix: 'wek_pX9a', networkId: office.net.id, segmentId: office.machines.id, reusable: true, maxUses: 10, uses: 4, tags: ['ci'], ephemeral: true, expiresAt: ahead(5 * DAY), revokedAt: null, createdAt: ago(9 * DAY) },
   { id: uid(), kind: 'machine', name: 'lab-k3s', prefix: 'wek_Lk3s', networkId: lab.net.id, segmentId: k8s.id, reusable: false, maxUses: 1, uses: 1, tags: ['k8s', 'server'], ephemeral: false, expiresAt: ago(2 * DAY), revokedAt: null, createdAt: ago(16 * DAY) },
   { id: uid(), kind: 'gateway', name: 'gw1-bootstrap', prefix: 'wgk_Gw1b', networkId: null, segmentId: null, reusable: false, maxUses: 1, uses: 1, tags: [], ephemeral: false, expiresAt: null, revokedAt: null, createdAt: ago(110 * DAY) },
@@ -335,8 +370,8 @@ export const apiKeys: (ApiKey & { userId: string })[] = [
 ];
 
 export const dnsRecords: DnsRecord[] = [
-  { id: uid(), networkId: home.net.id, name: 'files', type: 'CNAME', value: 'nas.home.warrener.internal' },
-  { id: uid(), networkId: home.net.id, name: 'printer', type: 'A', value: '192.168.1.30' },
+  { id: uid(), networkId: home.net.id, name: 'files', type: 'CNAME', value: 'hydra.homelab.warrener.internal' },
+  { id: uid(), networkId: home.net.id, name: 'printer', type: 'A', value: '192.168.88.30' },
   { id: uid(), networkId: office.net.id, name: 'grafana', type: 'CNAME', value: 'monitoring.office.warrener.internal' },
   { id: uid(), networkId: office.net.id, name: 'db', type: 'AAAA', value: 'fd3a:12:34:202::c' },
 ];
@@ -348,7 +383,7 @@ const ACTIONS: [string, AuditEvent['actorType'], string, () => string][] = [
   ['device.connect', 'peer', 'peer', () => 'ben-xps'],
   ['peer.enroll', 'peer', 'peer', () => 'k3s-2'],
   ['policy.update', 'user', 'policy', () => 'admins-ssh'],
-  ['route.approve', 'user', 'route', () => '192.168.1.0/24'],
+  ['route.approve', 'user', 'route', () => '192.168.88.0/24'],
   ['route.advertise', 'peer', 'route', () => '10.20.0.0/16'],
   ['device.disconnect', 'peer', 'peer', () => 'chloe-framework'],
   ['enrollment_key.create', 'user', 'enrollment_key', () => 'office-ci-runner'],
@@ -391,4 +426,4 @@ export const session = {
   revision: 142,
 };
 
-export { home, office, lab, k8s, homeLan, nas };
+export { home, office, lab, k8s, homeLan, nas, ravenSeg };
