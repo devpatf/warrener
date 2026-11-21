@@ -100,6 +100,7 @@ export interface OauthRequestsTable {
   code_challenge: string;
   scope: string;
   state: string | null;
+  hostname: string | null;
   expires_at: Ts;
   consumed_at: Ts | null;
   created_at: TsDefault;

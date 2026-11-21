@@ -1,11 +1,12 @@
 import { Kysely, Migration, MigrationProvider, Migrator, PostgresDialect } from 'kysely';
 import { createPool, waitForDatabase } from './pool';
 import * as m001 from './migrations/001_initial';
+import * as m002 from './migrations/002_oauth_request_hostname';
 
 /** Static provider: migrations are bundled (works from ts-node, dist and jest alike). */
 class StaticProvider implements MigrationProvider {
   async getMigrations(): Promise<Record<string, Migration>> {
-    return { '001_initial': m001 };
+    return { '001_initial': m001, '002_oauth_request_hostname': m002 };
   }
 }
 
