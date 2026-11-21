@@ -316,6 +316,9 @@ func (d *Daemon) handleAuth(ctx context.Context, code string) (resume bool) {
 		_ = d.withState(func(st *state.State) { st.Expired = true; st.LastMap = nil })
 		return false
 	case api.CodePeerDisabled:
+		// Forget the cursor: the interface is gone, so after re-enabling the next poll must
+		// fetch the full map even though it is unchanged on the server (it would 304 otherwise).
+		_ = d.withState(func(st *state.State) { st.LastMap = nil })
 		d.setFatal("peer disabled by an administrator")
 		return true
 	default: // TOKEN_REVOKED

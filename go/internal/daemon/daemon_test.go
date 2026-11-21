@@ -7,8 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -385,9 +385,15 @@ func TestHandleAuthDevice(t *testing.T) {
 	}
 	r3 := newRig(t, Options{})
 	r3.d.st.Mode, r3.d.st.AgentToken, r3.d.st.ServerURL = ipc.ModeMachine, "wpt_y", "http://x"
+	r3.d.st.LastMap = &netmap.Envelope{Revision: 7, Hash: "abc"}
 	r3.d.handleAuth(context.Background(), api.CodePeerDisabled)
 	if s := r3.d.Status(); s.State != ipc.StateError || !strings.Contains(s.Error, "disabled") {
 		t.Errorf("machine state = %+v", s)
+	}
+	// After re-enabling, the poll must not resume from the old cursor (the server would answer
+	// 304 for the unchanged map while the interface is already torn down).
+	if rev, hash := r3.d.cursor(); rev != 0 || hash != "" {
+		t.Errorf("cursor after PEER_DISABLED = %d/%q, want reset", rev, hash)
 	}
 }
 
