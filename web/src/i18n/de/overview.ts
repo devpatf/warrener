@@ -1,0 +1,43 @@
+import type { OverviewMessages } from '../en/overview';
+
+export const overview: OverviewMessages = {
+  title: 'Übersicht',
+  greeting: (name: string) => `Willkommen zurück, ${name.split(' ')[0]}`,
+  tiles: {
+    peersOnline: 'Peers online',
+    ofTotal: (n: number) => `von ${n} insgesamt`,
+    devices: 'Aktive Devices',
+    machines: (n: number) => `${n} ${n === 1 ? 'Machine' : 'Machines'} registriert`,
+    routes: 'Routes',
+    pending: (n: number) => `${n} warten auf Freigabe`,
+    noPending: 'keine ausstehend',
+    gateway: 'Gateway',
+    gwOnline: 'Online',
+    gwOffline: 'Offline',
+    gwNone: 'Nicht registriert',
+    inSync: (rev: number) => `Revision ${rev} angewendet`,
+    applying: (applied: number, current: number) => `wendet ${current} an (aktuell ${applied})`,
+    policies: 'Policies',
+    users: 'Benutzer',
+  },
+  topology: {
+    title: 'Live-Topologie',
+    sub: (on: number, total: number) => `${on} von ${total} online`,
+    legendOffline: 'offline',
+    legendMachine: 'Machine',
+    legendDevice: 'Device',
+    legendRoute: 'Route',
+    emptyTitle: 'Noch nichts verbunden',
+    emptyText: 'Registrieren Sie eine Machine mit einem Enrollment-Key. Sie erscheint hier, verbunden mit dem Gateway.',
+    rx: 'ein',
+    tx: 'aus',
+    gateway: 'Gateway',
+  },
+  events: {
+    title: 'Letzte Ereignisse',
+    all: 'Audit-Log',
+    empty: 'Noch keine Ereignisse.',
+  },
+  pendingCallout: (n: number) => `${n} ${n === 1 ? 'Route wartet' : 'Routes warten'} auf Ihre Freigabe.`,
+  review: 'Prüfen',
+};

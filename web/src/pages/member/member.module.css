@@ -1,0 +1,134 @@
+.devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--sp-4);
+}
+@media (max-width: 420px) {
+  .devices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  position: relative;
+  overflow: hidden;
+}
+.device::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--c);
+}
+.devHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.devName {
+  font-weight: 620;
+  font-size: var(--fs-lg);
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.session {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.ringTrack {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 4;
+}
+.ringFill {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 600ms var(--ease);
+}
+.sessionText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.sessionText b {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 560;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  counter-reset: step;
+}
+.step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  counter-increment: step;
+}
+.step::before {
+  content: counter(step);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--signal-text);
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 1px var(--signal-line);
+}
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 3px;
+}
+.stepTitle {
+  font-weight: 580;
+}
+.nets {
+  display: flex;
+  flex-direction: column;
+}
+.netRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px var(--sp-5);
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.netRow:first-child {
+  border-top: 0;
+}
+.formats {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
