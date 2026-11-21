@@ -242,9 +242,32 @@ export interface TopologyPeer {
   name: string;
   kind: PeerKind;
   networkId: string;
+  /** absent on servers before the segment-aware topology */
+  segmentId?: string | null;
   online: boolean;
   rxRate: number;
   txRate: number;
+}
+
+export interface TopologySegment {
+  id: string;
+  networkId: string;
+  name: string;
+  purpose: SegmentPurpose;
+  ipv4Cidr: string;
+  ipv6Cidr: string;
+}
+
+export interface FlowEnd {
+  kind: 'segment' | 'route';
+  id: string;
+}
+
+/** Who may OPEN connections to whom (one-way policy = one edge, mesh = from equals to). */
+export interface TopologyFlow {
+  from: FlowEnd;
+  to: FlowEnd;
+  policies: { id: string; name: string }[];
 }
 
 export interface Overview {
@@ -259,7 +282,12 @@ export interface Overview {
     users: number;
   };
   gateway?: Gateway | null;
-  topology: { networks: { id: string; name: string; color: NetworkColor }[]; peers: TopologyPeer[] };
+  topology: {
+    networks: { id: string; name: string; color: NetworkColor }[];
+    segments?: TopologySegment[];
+    peers: TopologyPeer[];
+    flows?: TopologyFlow[];
+  };
   recentEvents: AuditEvent[];
 }
 

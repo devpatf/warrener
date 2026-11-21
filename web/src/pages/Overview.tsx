@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApi, useList } from '../api/queries';
-import type { Overview, Route } from '../api/types';
-import { Topology } from '../canvas/Topology';
+import type { FlowEnd, Overview, Route } from '../api/types';
+import { endKey, flowKey, Topology } from '../canvas/Topology';
 import { useAuth } from '../core/auth';
 import { Ago, auditText, auditTone } from '../features/common';
 import { useT } from '../i18n';
@@ -28,6 +29,88 @@ function Tile({ to, label, icon, children, sub, subTone }: { to: string; label: 
   );
 }
 
+/** Accessible companion of the topology: every allowed direction as a list (hover/focus highlights the edge). */
+function FlowList({ overview, routes, active, onActive }: { overview: Overview; routes: Route[]; active: string | null; onActive: (k: string | null) => void }) {
+  const t = useT();
+  const o = t.overview.topology;
+  const { segments = [], flows = [], networks, peers } = overview.topology;
+  const multiNet = new Set(peers.map((p) => p.networkId)).size > 1;
+  const End = ({ e }: { e: FlowEnd }) => {
+    if (e.kind === 'route') {
+      const r = routes.find((x) => x.id === e.id);
+      return (
+        <span className={s.flowEnd}>
+          <span className={s.lgRoute} />
+          <span className="mono">{r?.cidr ?? o.route}</span>
+        </span>
+      );
+    }
+    const seg = segments.find((x) => x.id === e.id);
+    const net = networks.find((n) => n.id === seg?.networkId);
+    return (
+      <span className={s.flowEnd} title={seg?.ipv4Cidr}>
+        <span className={s.flowSwatch} style={{ background: netColor(net?.color) }} />
+        {multiNet && net && <span className={s.flowNet}>{net.name} /</span>}
+        <span>{seg?.name ?? '?'}</span>
+      </span>
+    );
+  };
+  return (
+    <section className={s.flows} aria-labelledby="flows-title">
+      <div className={s.flowsHead}>
+        <h3 id="flows-title">{o.flowsTitle}</h3>
+        <p>{o.flowsHint}</p>
+      </div>
+      {flows.length === 0 ? (
+        <p className={s.flowsEmpty}>{o.noFlows}</p>
+      ) : (
+        <ul className={s.flowList}>
+          {flows.map((f) => {
+            const k = flowKey(f);
+            const mesh = endKey(f.from) === endKey(f.to);
+            return (
+              <li
+                key={k}
+                className={s.flowRow}
+                data-active={active === k}
+                tabIndex={0}
+                onMouseEnter={() => !mesh && onActive(k)}
+                onMouseLeave={() => onActive(null)}
+                onFocus={() => !mesh && onActive(k)}
+                onBlur={() => onActive(null)}
+              >
+                <span className={s.flowPair}>
+                  <End e={f.from} />
+                  {mesh ? (
+                    <span className={s.flowMesh} title={o.meshHint(segments.find((x) => x.id === f.from.id)?.name ?? '')}>
+                      ↻ {o.mesh}
+                    </span>
+                  ) : (
+                    <>
+                      <span className={s.flowArrow} aria-label="→">
+                        →
+                      </span>
+                      <End e={f.to} />
+                    </>
+                  )}
+                </span>
+                <span className={s.flowPolicies}>
+                  <span className="sr-only">{o.allowedBy}</span>
+                  {f.policies.map((p) => (
+                    <Link key={p.id} to={`/access/${p.id}`} className="mono" onFocus={() => !mesh && onActive(k)}>
+                      {p.name}
+                    </Link>
+                  ))}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function OverviewPage() {
   const t = useT();
   const o = t.overview;
@@ -38,6 +121,7 @@ export function OverviewPage() {
   const d = q.data;
   const c = d?.counts;
   const gw = d?.gateway;
+  const [activeFlow, setActiveFlow] = useState<string | null>(null);
 
   return (
     <Page wide>
@@ -119,12 +203,28 @@ export function OverviewPage() {
             ) : (
               <Topology
                 networks={d.topology.networks}
+                segments={d.topology.segments}
                 peers={d.topology.peers}
+                flows={d.topology.flows}
                 routes={routes.data?.items}
                 gatewayName={gw?.name}
                 gatewayOnline={gw?.online ?? false}
                 onSelect={(id) => navigate(`/peers/${id}`)}
-                labels={{ gateway: o.topology.gateway, offline: t.common.offline, rx: o.topology.rx, tx: o.topology.tx, route: o.topology.legendRoute }}
+                activeFlow={activeFlow}
+                onFlowHover={setActiveFlow}
+                labels={{
+                  gateway: o.topology.gateway,
+                  offline: t.common.offline,
+                  rx: o.topology.rx,
+                  tx: o.topology.tx,
+                  route: o.topology.route,
+                  mesh: o.topology.mesh,
+                  meshHint: o.topology.meshHint,
+                  allowedBy: o.topology.allowedBy,
+                  peers: o.topology.peers,
+                  mayReach: o.topology.mayReach,
+                  reachableFrom: o.topology.reachableFrom,
+                }}
               />
             )}
           </div>
@@ -160,7 +260,24 @@ export function OverviewPage() {
                 <span className={s.lgOffline} />
                 {o.topology.legendOffline}
               </span>
+              {d.topology.flows && (
+                <span className={s.legendItem}>
+                  <svg width="18" height="9" viewBox="0 0 18 9" aria-hidden className={s.lgFlow}>
+                    <path d="M1 4.5h11" strokeDasharray="2.5 3" />
+                    <path d="M11 1.5 16 4.5 11 7.5z" className={s.lgFlowHead} />
+                  </svg>
+                  {o.topology.legendFlow}
+                </span>
+              )}
             </div>
+          )}
+          {d && d.topology.flows && d.topology.peers.length > 0 && (
+            <FlowList
+              overview={d}
+              routes={routes.data?.items ?? []}
+              active={activeFlow}
+              onActive={setActiveFlow}
+            />
           )}
         </Card>
 

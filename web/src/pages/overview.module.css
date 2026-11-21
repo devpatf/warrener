@@ -212,3 +212,112 @@ a.tile:hover {
   color: var(--text-3);
   white-space: nowrap;
 }
+
+.lgFlow {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1.5;
+}
+.lgFlowHead {
+  fill: var(--signal);
+  stroke: none;
+}
+.flows {
+  border-top: 1px solid var(--line);
+  padding: 14px var(--sp-5) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flowsHead {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.flowsHead h3 {
+  font-size: var(--fs-md);
+  font-weight: 620;
+}
+.flowsHead p,
+.flowsEmpty {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.flowList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 6px 16px;
+}
+.flowRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: var(--fs-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.flowRow:hover,
+.flowRow[data-active='true'] {
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 1px var(--signal-line);
+}
+.flowRow:focus-visible {
+  outline-offset: 1px;
+}
+.flowPair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.flowEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 560;
+  color: var(--text);
+  white-space: nowrap;
+}
+.flowEnd .lgRoute {
+  flex: none;
+}
+.flowSwatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.flowNet {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.flowArrow {
+  color: var(--signal-text);
+  font-weight: 600;
+}
+.flowMesh {
+  color: var(--signal-text);
+  font-weight: 560;
+}
+.flowPolicies {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.flowPolicies a {
+  color: var(--text-2);
+}
+.flowPolicies a:hover {
+  color: var(--signal-text);
+}
