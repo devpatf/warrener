@@ -157,6 +157,16 @@ if [ "${SKIP_EXPIRY:-0}" != 1 ]; then
   blocked "laptop → m2 tcp/8080 no longer reachable" x labedge laptop curl -fsS -m 3 "http://$M2_4:8080/"
 fi
 
+section "a machine removed on the server enrolls again with wrn up --key"
+OLD_ID=$(peer m2 id)
+once  "wrn peer rm m2" adm peer rm m2
+check "m2 agent: 401 TOKEN_REVOKED → error, old identity forgotten" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m2 wrn status --json' | jq -e '.state==\"error\" and (.peer.id // \"\") != \"$OLD_ID\"'"
+once  "m2: wrn up --key enrolls afresh (exit 0, connected)" x labedge m2 wrn up --server "$SRV" --key "$(cat "$STATE/machine-key")" --name m2 --tags server --wait 40s
+once  "m2 has a new peer id" bash -c "[ \"\$(WARRENER_API_KEY=\$(cat $STATE/api-key) $WRN --server $SRV peer show m2 --json | jq -r .id)\" != $OLD_ID ]"
+M2_4=$(peer m2 ipv4)
+check "m1 → m2 tcp/8080 works with the new identity" body m1 "http://$M2_4:8080/" m2-ok
+once  "wrn up on a healthy machine exits 0 and says so" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m2 wrn up --server $SRV --key $(cat "$STATE/machine-key") --wait 10s' 2>&1 | grep -q 'Already enrolled'"
+
 printf '\n\033[1mpassed: %d  failed: %d\033[0m\n' "$pass" "$fail"
 for f in "${failed[@]}"; do echo "  failed: $f"; done
 [ "$fail" -eq 0 ]

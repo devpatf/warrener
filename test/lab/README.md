@@ -76,6 +76,7 @@ State for the scripts (admin password, cookie jar, API key, machine key) lives i
 | Docker firewall compat | FORWARD policy DROP present, wrn's `DOCKER-USER` accept rules on gateway and router, `inet warrener` still drops |
 | Dashboard API | `/overview` peers online + gateway online, per-policy hits from nft counters, policy tester |
 | Disable | `wrn peer disable m2` → gateway drops the peer, m1 → m2 fails, m2 tears down (`PEER_DISABLED`); `enable` → m2 reconnects by itself |
+| Re-enroll | `wrn peer rm m2` → m2 gets `TOKEN_REVOKED`, forgets its identity; `wrn up --key` enrolls afresh (new peer id, reachable again); on a healthy machine `wrn up --key` says "Already enrolled" |
 | Device expiry | after the 5 min TTL: laptop `expired`, `wrn0` gone, gateway pruned the peer, server shows `expired` |
 | Desktop IPC | if `desktop/build/ipccheck` exists: Warrener Desktop's IPC client against the laptop's real daemon (status, networks, resources, watch, down → `disconnected` → up) |
 
