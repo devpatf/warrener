@@ -97,6 +97,8 @@ export class OAuthService {
     const scope = normalizeScope(q.scope);
     if (!scope) return fail('invalid_scope', 'unsupported scope');
     if (!hasSession) return { redirect: `/#/login?returnTo=${encodeURIComponent(originalUrl)}` };
+    // Non-standard extension: wrn / Warrener Desktop send their hostname so the consent page can name the device.
+    const hostname = typeof q.hostname === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/.test(q.hostname) ? q.hostname : null;
     const row = await this.db
       .insertInto('oauth_requests')
       .values({
@@ -105,6 +107,7 @@ export class OAuthService {
         code_challenge: q.code_challenge,
         scope,
         state: state ?? null,
+        hostname,
         expires_at: new Date(Date.now() + REQUEST_TTL_SECONDS * 1000),
       })
       .returning('id')
@@ -126,7 +129,14 @@ export class OAuthService {
 
   async consentInfo(id: string) {
     const r = await this.pendingRequest(id);
-    return { clientId: r.client_id, clientName: r.client_name, scope: r.scope, redirectUri: r.redirect_uri, requestedAt: iso(r.created_at)! };
+    return {
+      clientId: r.client_id,
+      clientName: r.client_name,
+      scope: r.scope,
+      redirectUri: r.redirect_uri,
+      hostname: r.hostname ?? undefined,
+      requestedAt: iso(r.created_at)!,
+    };
   }
 
   async consent(id: string, user: UserRow, approve: boolean, hostname: string | undefined, actor: Actor) {
@@ -150,7 +160,7 @@ export class OAuthService {
           redirect_uri: r.redirect_uri,
           code_challenge: r.code_challenge,
           scope: r.scope,
-          hostname: hostname ?? null,
+          hostname: r.hostname ?? hostname ?? null,
           expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000),
         })
         .execute();
@@ -159,7 +169,7 @@ export class OAuthService {
       u.searchParams.set('error', 'access_denied');
     }
     if (r.state) u.searchParams.set('state', r.state);
-    await this.audit.record(null, actor, approve ? 'oauth.consent' : 'oauth.consent_denied', { type: 'oauth_client', id: r.client_id, name: r.client_name }, { hostname });
+    await this.audit.record(null, actor, approve ? 'oauth.consent' : 'oauth.consent_denied', { type: 'oauth_client', id: r.client_id, name: r.client_name }, { hostname: r.hostname ?? hostname });
     return { redirectTo: u.href };
   }
 

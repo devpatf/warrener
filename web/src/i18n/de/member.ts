@@ -1,0 +1,43 @@
+import type { MemberMessages } from '../en/member';
+
+export const member: MemberMessages = {
+  devices: {
+    title: 'Meine Devices',
+    subtitle: 'Ihre Computer, die mit Warrener-Networks verbunden sind.',
+    emptyTitle: 'Noch kein Device verbunden',
+    emptyText: 'Installieren Sie Warrener auf Ihrem Computer und melden Sie sich an. Das Device erscheint hier, sobald es verbunden ist.',
+    howTo: 'So verbinden Sie sich',
+    session: 'Sitzung',
+    sessionLeft: (rel: string) => `endet ${rel}`,
+    expired: 'Sitzung abgelaufen: Melden Sie sich auf dem Device erneut an.',
+    disconnect: 'Trennen',
+    confirm: (n: string) => `${n} trennen?`,
+    confirmText: 'Das Device verlässt jetzt das Network. Melden Sie sich darauf erneut an, um es wieder zu verbinden.',
+    disconnected: 'Device getrennt',
+  },
+  resources: {
+    title: 'Meine Ressourcen',
+    subtitle: 'Was Sie laut den aktuellen Policies von Ihren Devices aus erreichen dürfen.',
+    cols: { name: 'Name', address: 'Adresse', services: 'Dienste', via: 'Über' },
+    via: { peer: 'Machine', route: 'Subnetz' } as Record<string, string>,
+    empty: 'Noch ist nichts für Sie freigegeben. Bitten Sie einen Administrator um Zugriff.',
+    device: 'Für Device',
+    allDevices: 'Beliebiges meiner Devices',
+  },
+  connect: {
+    title: 'Device verbinden',
+    subtitle: 'Zwei Wege, einen Computer in ein Network zu bringen. Beide verwenden Ihre Warrener-Anmeldung.',
+    desktop: 'Warrener Desktop',
+    desktopText: 'Die App für Linux-Desktops. Mit einem Schalter verbinden, sehen, was erreichbar ist, und die Sitzung rechtzeitig erneuern.',
+    desktopFormats: '.deb · .rpm · AppImage',
+    cli: 'Kommandozeile',
+    step1: 'Agent installieren',
+    step2: 'Anmelden (öffnet Ihren Browser)',
+    step3: 'Verbinden',
+    step3Network: (n: string) => `Mit ${n} verbinden`,
+    headless: 'Kein Browser auf diesem Rechner? Verwenden Sie',
+    networks: 'Networks, denen Sie beitreten dürfen',
+    noNetworks: 'Sie dürfen noch keine Devices mit einem Network verbinden.',
+    session: (d: string) => `Sitzungen dauern ${d}`,
+  },
+};

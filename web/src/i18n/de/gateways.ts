@@ -1,0 +1,27 @@
+import type { GatewaysMessages } from '../en/gateways';
+
+export const gateways: GatewaysMessages = {
+  title: 'Gateways',
+  subtitle: 'Der Hub: Er terminiert jeden Tunnel, routet zwischen Peers, setzt Policies durch und beantwortet DNS-Anfragen.',
+  endpoint: 'Öffentlicher Endpoint',
+  listenPort: 'Listen-Port',
+  publicKey: 'Öffentlicher Schlüssel',
+  version: 'Version',
+  revision: 'Konfiguration',
+  inSync: (rev: number) => `synchron · Revision ${rev}`,
+  behind: (applied: number | null | undefined, current: number) => `wendet Revision ${current} an (aktuell ${applied ?? '–'})`,
+  lastSeen: 'Letzter Statusbericht',
+  lastError: 'Letzter Fehler',
+  online: 'Online',
+  offline: 'Offline',
+  edit: 'Bearbeiten',
+  editTitle: 'Gateway bearbeiten',
+  editEndpointHint: 'Host und Port, die Peers ansteuern, z. B. gw.example.org:51820.',
+  delete: 'Gateway entfernen',
+  confirmDelete: (n: string) => `Gateway „${n}“ entfernen?`,
+  confirmDeleteText: 'Alle Tunnel über dieses Gateway funktionieren nicht mehr. Registrieren Sie ein neues Gateway, um die Konnektivität wiederherzustellen.',
+  emptyTitle: 'Noch kein Gateway',
+  emptyText: 'Erstellen Sie einen Gateway-Enrollment-Key und starten Sie das Gateway auf einem Host mit öffentlichem UDP-Port:',
+  createKey: 'Gateway-Key erstellen',
+  saved: 'Gateway gespeichert',
+};

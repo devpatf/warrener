@@ -177,9 +177,10 @@ Public clients (seeded): `wrn-cli`, `warrener-desktop`. Redirect URIs: any `http
 or `http://[::1]:<port>/callback` (RFC 8252 §7.3, port ignored when matching). Scopes: `openid profile offline_access warrener`.
 
 ```
-GET  /oauth/authorize?response_type=code&client_id=&redirect_uri=&code_challenge=&code_challenge_method=S256&state=&scope=
+GET  /oauth/authorize?response_type=code&client_id=&redirect_uri=&code_challenge=&code_challenge_method=S256&state=&scope=&hostname=
+     (hostname: non-standard, optional — wrn/Desktop send the machine's hostname; shown on the consent page)
      → no session: 302 /#/login?returnTo=<this url>; session: 302 /#/oauth/consent?request=<id>
-GET  /api/v1/oauth/consent/:request (cookie) → { clientId, clientName, scope, redirectUri, requestedAt }   (404 code REQUEST_EXPIRED)
+GET  /api/v1/oauth/consent/:request (cookie) → { clientId, clientName, scope, redirectUri, hostname?, requestedAt }   (404 code REQUEST_EXPIRED)
 POST /api/v1/oauth/consent/:request { approve: boolean, hostname? } (cookie)  → { redirectTo }
 POST /oauth/token   (application/x-www-form-urlencoded)
      grant_type=authorization_code&code=&redirect_uri=&client_id=&code_verifier=

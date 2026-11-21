@@ -9,7 +9,7 @@ import { findOverlap } from '../ipam/ipam';
 import { isCanonicalCidr } from '../ipam/ip';
 import { Actor } from '../common/principal';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
-import { iso } from '../common/pagination';
+import { PageQuery, iso, page } from '../common/pagination';
 
 export function toRoute(r: RouteRow, peerName: string) {
   return {
@@ -38,13 +38,13 @@ export class RoutesService {
     private readonly ipam: IpamService,
   ) {}
 
-  async list(q: { status?: string; networkId?: string; peerId?: string }) {
+  async list(q: { status?: string; networkId?: string; peerId?: string } & PageQuery) {
     let base = this.db.selectFrom('routes').innerJoin('peers', 'peers.id', 'routes.peer_id').selectAll('routes').select('peers.name as peer_name');
     if (q.status) base = base.where('routes.status', '=', q.status as RouteRow['status']);
     if (q.networkId) base = base.where('routes.network_id', '=', q.networkId);
     if (q.peerId) base = base.where('routes.peer_id', '=', q.peerId);
     const rows = await base.orderBy('routes.created_at').execute();
-    return { items: rows.map((r) => toRoute(r, r.peer_name)), total: rows.length };
+    return page(rows.map((r) => toRoute(r, r.peer_name)), q);
   }
 
   async get(id: string) {

@@ -3,9 +3,10 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { CurrentActor, CurrentPrincipal } from '../common/decorators';
 import { Actor, UserPrincipal } from '../common/principal';
+import { PageQuery } from '../common/pagination';
 import { RoutesService } from './routes.service';
 
-class RouteQuery {
+class RouteQuery extends PageQuery {
   @IsOptional() @IsIn(['pending', 'approved', 'rejected', 'disabled']) status?: string;
   @IsOptional() @IsUUID() networkId?: string;
   @IsOptional() @IsUUID() peerId?: string;
