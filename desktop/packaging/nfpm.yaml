@@ -1,0 +1,58 @@
+# nfpm config for Warrener Desktop (.deb/.rpm). Paths are relative to desktop/packaging/.
+# VERSION and ARCH come from the environment (see desktop/scripts/build-linux.sh).
+name: warrener-desktop
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: none
+release: "1"
+section: net
+priority: optional
+maintainer: Warrener <warrener@farnkopf.dev>
+vendor: Warrener
+homepage: https://github.com/devpatf/warrener
+license: Apache-2.0
+description: |-
+  Desktop client for Warrener networks.
+  Signs you in through the browser and connects this computer to your WireGuard overlay
+  networks via the Warrener service (wrn daemon), which holds the tunnel.
+
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+recommends:
+  - wrn
+overrides:
+  rpm:
+    depends:
+      - gtk4
+      - webkitgtk6.0
+    recommends:
+      - wrn
+
+contents:
+  - src: ../build/bin/warrener-desktop
+    dst: /usr/bin/warrener-desktop
+    file_info: { mode: 0755 }
+  - src: ./dev.farnkopf.Warrener.desktop
+    dst: /usr/share/applications/dev.farnkopf.Warrener.desktop
+  - src: ./dev.farnkopf.Warrener.metainfo.xml
+    dst: /usr/share/metainfo/dev.farnkopf.Warrener.metainfo.xml
+  - src: ../assets/warrener.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/dev.farnkopf.Warrener.svg
+  - src: ../assets/warrener-32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/dev.farnkopf.Warrener.png
+  - src: ../assets/warrener-48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/dev.farnkopf.Warrener.png
+  - src: ../assets/warrener-64.png
+    dst: /usr/share/icons/hicolor/64x64/apps/dev.farnkopf.Warrener.png
+  - src: ../assets/warrener-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/dev.farnkopf.Warrener.png
+  - src: ../assets/warrener-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/dev.farnkopf.Warrener.png
+  - src: ../assets/warrener-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/dev.farnkopf.Warrener.png
+
+scripts:
+  postinstall: ./postinstall.sh
+  postremove: ./postremove.sh

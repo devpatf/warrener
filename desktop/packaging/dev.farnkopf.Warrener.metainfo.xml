@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.farnkopf.Warrener</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Warrener</name>
+  <summary>Connect this computer to your Warrener networks</summary>
+  <description>
+    <p>
+      Warrener Desktop signs you in through your browser and connects this computer to the WireGuard
+      overlay networks managed by your Warrener server. It shows your overlay addresses, how long your
+      session lasts and which resources you may reach.
+    </p>
+    <p>The tunnel itself is managed by the Warrener service (wrn daemon), which must be installed as well.</p>
+  </description>
+  <launchable type="desktop-id">dev.farnkopf.Warrener.desktop</launchable>
+  <url type="homepage">https://github.com/devpatf/warrener</url>
+  <developer id="dev.farnkopf">
+    <name>Warrener</name>
+  </developer>
+  <categories>
+    <category>Network</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-21"/>
+  </releases>
+</component>
