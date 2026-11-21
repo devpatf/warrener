@@ -62,11 +62,6 @@ export function MyResourcesPage() {
                     <td>
                       <div className={L.chips}>
                         <AddressChip value={x.address} />
-                        {x.dnsName && (
-                          <span className={L.hideMd} style={{ display: 'contents' }}>
-                            <AddressChip value={x.dnsName} dim />
-                          </span>
-                        )}
                       </div>
                     </td>
                     <td className={L.hideSm}>

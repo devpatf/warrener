@@ -27,7 +27,10 @@ export function useApi<T>(path: string | null | undefined, params?: Params, opts
 }
 
 export function useList<T>(path: string | null | undefined, params?: Params, opts?: Opts<ListResponse<T>>) {
-  return useApi<ListResponse<T>>(path, { limit: 500, ...params }, opts);
+  // The server's GET /routes does not accept limit/offset yet (contract §0 says it should; reported) —
+  // route lists are small, so we simply don't send it there.
+  const paged = path !== '/routes';
+  return useApi<ListResponse<T>>(path, paged ? { limit: 500, ...params } : params, opts);
 }
 
 /** Mutation helper: runs `fn`, then invalidates the given paths. */

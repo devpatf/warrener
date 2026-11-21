@@ -275,7 +275,18 @@ function OidcTab({ createSignal }: { createSignal: number }) {
   }, [createSignal]);
 
   const open = (p: OidcProvider) => {
-    setForm({ ...p, groupsClaim: p.groupsClaim ?? '', scopes: p.scopes.join(' '), clientSecret: '' });
+    setForm({
+      name: p.name,
+      slug: p.slug,
+      issuer: p.issuer,
+      clientId: p.clientId,
+      clientSecret: '',
+      scopes: p.scopes.join(' '),
+      groupsClaim: p.groupsClaim ?? '',
+      autoCreate: p.autoCreate,
+      requireApproval: p.requireApproval,
+      enabled: p.enabled,
+    });
     setEdit(p);
   };
   const callback = (slug: string) => `${location.origin}/api/v1/auth/oidc/${slug || '<slug>'}/callback`;
@@ -344,9 +355,21 @@ function OidcTab({ createSignal }: { createSignal: number }) {
         title={edit ? o.editTitle : o.createTitle}
         width={620}
         onSubmit={() => {
-          const { clientSecret, scopes, ...rest } = form;
+          // explicit field list: the server rejects unknown properties (id, createdAt, hasClientSecret …)
+          const body: Record<string, unknown> = {
+            name: form.name,
+            issuer: form.issuer,
+            clientId: form.clientId,
+            scopes: form.scopes.split(/\s+/).filter(Boolean),
+            groupsClaim: form.groupsClaim || undefined,
+            autoCreate: form.autoCreate,
+            requireApproval: form.requireApproval,
+            enabled: form.enabled,
+            ...(edit ? {} : { slug: form.slug }),
+            ...(form.clientSecret ? { clientSecret: form.clientSecret } : {}),
+          };
           save.mutate(
-            { ...rest, groupsClaim: rest.groupsClaim || undefined, scopes: scopes.split(/\s+/).filter(Boolean), ...(clientSecret ? { clientSecret } : {}) },
+            body,
             {
               onSuccess: () => {
                 toast.ok(o.saved);
