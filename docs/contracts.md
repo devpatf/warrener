@@ -270,8 +270,8 @@ approved advertised routes enable forwarding (+ masquerade for mode `masquerade`
   },
   "dns": { "listen": ["100.64.0.1", "fd3a:12:34:100::1"],
            "zones": [ { "zone": "home.warrener.internal",
-                        "records": [ { "name": "cobalt", "type": "A", "value": "100.64.1.7" },
-                                     { "name": "cobalt", "type": "AAAA", "value": "fd3a:12:34:100::7" } ] } ],
+                        "records": [ { "name": "cobalt", "type": "A", "value": "100.64.1.7" } ] } ],
+           /* automatic peer names: A (overlay IPv4) only; AAAA only from custom dns-records */
            "upstream": [] /* empty = use host resolv.conf */ }
 }
 ```

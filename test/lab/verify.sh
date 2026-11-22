@@ -93,7 +93,8 @@ once    "router: nft table inet warrener_router" x labedge router nft list table
 
 section "DNS (gateway resolver)"
 check "A    m2.lab.warrener.internal @$GW4" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 m2.lab.warrener.internal A')\" = $M2_4 ]"
-check "AAAA m2.lab.warrener.internal @$GW6" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW6 m2.lab.warrener.internal AAAA')\" = $M2_6 ]"
+check "A    m2.lab.warrener.internal @$GW6 (v6 resolver)" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW6 m2.lab.warrener.internal A')\" = $M2_4 ]"
+check "no automatic AAAA for m2.lab.warrener.internal" bash -c "[ -z \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 m2.lab.warrener.internal AAAA')\" ]"
 check "A    laptop.office.warrener.internal (cross-network) from m1" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 laptop.office.warrener.internal A')\" = $L_4 ]"
 check "A    m1.lab.warrener.internal from laptop @$OGW4" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T laptop dig +short @$OGW4 m1.lab.warrener.internal A')\" = $M1_4 ]"
 check "NXDOMAIN for an unknown name in the zone" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig @$GW4 nope.lab.warrener.internal A' | grep -q NXDOMAIN"

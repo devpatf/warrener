@@ -256,7 +256,7 @@ Die Policy-Chain hängt nur an `wrn0`. Andere Firewall-Regeln auf dem Gateway-Ho
 ## 8. DNS
 
 - Am Gateway läuft ein eingebetteter Resolver im `wrn daemon` (`miekg/dns`). Er lauscht auf den Gateway-Adressen jedes Networks, Port 53.
-- **Automatische Namen:** `<peer-name>.<network-zone>`, z. B. `cobalt.home.warrener.internal`, mit A- und AAAA-Eintrag. Dazu kommen die Einträge aus `dns_records`.
+- **Automatische Namen:** `<peer-name>.<network-zone>`, z. B. `cobalt.home.warrener.internal`, nur mit A-Eintrag auf die Overlay-IPv4 (kein automatischer AAAA, sonst bevorzugen Clients die ULA-IPv6). Dazu kommen die Einträge aus `dns_records`, die auch AAAA sein dürfen.
 - Alles andere geht an den Resolver des Gateway-Hosts oder an konfigurierte Upstreams.
 - **Clients** richten Split-DNS über systemd-resolved ein (`resolvectl dns wrn0 …`, `resolvectl domain wrn0 ~home.warrener.internal`). Fehlt resolved, gibt es nur eine Warnung, und `/etc/resolv.conf` wird nicht angefasst.
 

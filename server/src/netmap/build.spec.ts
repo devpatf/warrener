@@ -67,7 +67,7 @@ describe('GatewayMap', () => {
   it('has DNS zones with automatic and custom records', () => {
     const home = m.dns.zones.find((z) => z.zone === 'home.warrener.internal')!;
     expect(home.records).toContainEqual({ name: 'cobalt', type: 'A', value: '100.64.2.1' });
-    expect(home.records).toContainEqual({ name: 'cobalt', type: 'AAAA', value: 'fd3a:12:34:102::1' });
+    expect(home.records.filter((r) => r.name === 'cobalt')).toEqual([{ name: 'cobalt', type: 'A', value: '100.64.2.1' }]);
     expect(home.records).toContainEqual({ name: 'nas', type: 'A', value: '192.168.1.20' });
     expect(home.records.find((r) => r.name === 'bob-laptop')).toBeUndefined();
     expect(m.dns.upstream).toEqual([]);

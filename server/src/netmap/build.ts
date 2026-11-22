@@ -89,12 +89,9 @@ export function buildGatewayMap(snap: Snapshot, compiled: CompiledRuleset, gatew
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
   const zones = networks.map((n) => {
-    const auto = active
-      .filter((p) => p.networkId === n.id)
-      .flatMap((p) => [
-        { name: p.name, type: 'A' as const, value: p.ipv4 },
-        { name: p.name, type: 'AAAA' as const, value: p.ipv6 },
-      ]);
+    // Automatic peer names resolve to the overlay IPv4 only: resolvers prefer the ULA IPv6 over IPv4, and
+    // the v4 address is the one users know and that works on IPv4-only hosts. Custom AAAA records stay possible.
+    const auto = active.filter((p) => p.networkId === n.id).map((p) => ({ name: p.name, type: 'A' as const, value: p.ipv4 }));
     const custom = snap.dnsRecords.filter((r) => r.networkId === n.id).map((r) => ({ name: r.name, type: r.type, value: r.value }));
     const records = [...auto, ...custom].sort((a, b) =>
       a.name !== b.name ? (a.name < b.name ? -1 : 1) : a.type !== b.type ? (a.type < b.type ? -1 : 1) : a.value < b.value ? -1 : a.value > b.value ? 1 : 0,

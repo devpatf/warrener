@@ -72,7 +72,7 @@ State for the scripts (admin password, cookie jar, API key, machine key) lives i
 | Policies | `tag:client → tag:server : tcp 8080, icmp` allowed; tcp 9090 **dropped** (curl times out); reverse direction dropped |
 | Network → network | `network:office → network:lab : tcp 8080` from the laptop; lab → office blocked |
 | Subnet router | m1 → LAN host via masquerade (HTTP + ping); LAN host has no route back; m2 and the laptop blocked |
-| DNS | A/AAAA via both gateway addresses, cross-network name, NXDOMAIN, upstream forwarding |
+| DNS | A via both gateway addresses, no automatic AAAA, cross-network name, NXDOMAIN, upstream forwarding |
 | Docker firewall compat | FORWARD policy DROP present, wrn's `DOCKER-USER` accept rules on gateway and router, `inet warrener` still drops |
 | Dashboard API | `/overview` peers online + gateway online, per-policy hits from nft counters, policy tester |
 | Disable | `wrn peer disable m2` → gateway drops the peer, m1 → m2 fails, m2 tears down (`PEER_DISABLED`); `enable` → m2 reconnects by itself |
