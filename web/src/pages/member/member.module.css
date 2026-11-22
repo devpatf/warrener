@@ -132,3 +132,30 @@
   font-size: var(--fs-sm);
   color: var(--text-3);
 }
+
+.downloads {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.dlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlArch {
+  min-width: 52px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.dlSize {
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,8 +1,10 @@
+import { downloadUrl, useDownloads, type DownloadFile } from '../../api/downloads';
 import { useList } from '../../api/queries';
 import type { Network } from '../../api/types';
-import { formatDuration } from '../../core/format';
+import { formatBytes, formatDuration } from '../../core/format';
 import { useT } from '../../i18n';
 import { Command, NetworkTag, Skeleton } from '../../ui/bits';
+import { ButtonLink } from '../../ui/Button';
 import { Card, CardHeader, L, Page, PageHeader } from '../../ui/layout';
 import { installCmd } from '../Keys';
 import s from './member.module.css';
@@ -13,6 +15,11 @@ export function ConnectPage() {
   const nets = useList<Network>('/networks', { joinable: true });
   const list = nets.data?.items ?? [];
   const first = list[0];
+  const dl = useDownloads();
+  const files = dl.data?.files ?? [];
+  const desktop = files.filter((f) => f.kind === 'desktop');
+  const cli = files.filter((f) => f.kind === 'cli');
+  const archs = [...new Set(cli.map((f) => f.arch))];
   return (
     <Page>
       <PageHeader title={c.title} subtitle={c.subtitle} />
@@ -43,14 +50,59 @@ export function ConnectPage() {
                 </div>
               </li>
             </ol>
+            {cli.length > 0 && (
+              <div className={s.downloads}>
+                <span className={s.stepTitle}>{c.packages}</span>
+                <span className={L.muted} style={{ fontSize: 'var(--fs-sm)' }}>{c.packagesText}</span>
+                {archs.map((arch) => (
+                  <div key={arch} className={s.dlRow}>
+                    <code className={s.dlArch}>{arch}</code>
+                    {cli
+                      .filter((f) => f.arch === arch)
+                      .map((f) => (
+                        <DownloadLink key={f.name} file={f} label={f.format === 'binary' ? c.binary : `.${f.format}`} />
+                      ))}
+                  </div>
+                ))}
+                <span className={s.formats}>
+                  {dl.data && c.version(dl.data.version)} ·{' '}
+                  <a href={downloadUrl('SHA256SUMS')} download>
+                    {c.checksums}
+                  </a>
+                </span>
+              </div>
+            )}
           </div>
         </Card>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
           <Card>
             <CardHeader title={c.desktop} icon="monitor" />
-            <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <p className={L.secondary}>{c.desktopText}</p>
-              <span className={s.formats}>{c.desktopFormats}</span>
+              {dl.isPending && <Skeleton w="70%" h={36} />}
+              {desktop.length > 0 ? (
+                <>
+                  <div className={s.dlRow}>
+                    {desktop.map((f, i) => (
+                      <DownloadLink
+                        key={f.name}
+                        file={f}
+                        variant={i === 0 ? 'primary' : 'secondary'}
+                        label={`${f.format === 'deb' ? c.deb : f.format === 'rpm' ? c.rpm : f.name} · ${f.arch}`}
+                      />
+                    ))}
+                  </div>
+                  <span className={L.muted} style={{ fontSize: 'var(--fs-sm)' }}>{c.desktopInstall}</span>
+                  <Command value={`sudo apt install ./${desktop.find((f) => f.format === 'deb')?.name ?? desktop[0].name}`} />
+                  <span className={s.formats}>{c.desktopNeedsAgent}</span>
+                </>
+              ) : (
+                !dl.isPending && (
+                  <span className={s.formats}>
+                    {c.desktopFormats} · {c.noDownloads}
+                  </span>
+                )
+              )}
             </div>
           </Card>
           <Card>
@@ -75,5 +127,20 @@ export function ConnectPage() {
         </div>
       </div>
     </Page>
+  );
+}
+
+function DownloadLink({ file, label, variant = 'secondary' }: { file: DownloadFile; label: string; variant?: 'primary' | 'secondary' }) {
+  return (
+    <ButtonLink
+      href={downloadUrl(file)}
+      download
+      size="sm"
+      variant={variant}
+      icon="download"
+      title={`${file.name} · ${formatBytes(file.size)} · sha256 ${file.sha256}`}
+    >
+      {label} <span className={s.dlSize}>{formatBytes(file.size)}</span>
+    </ButtonLink>
   );
 }

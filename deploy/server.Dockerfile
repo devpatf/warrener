@@ -1,11 +1,16 @@
 # syntax=docker/dockerfile:1
-# Warrener server image: NestJS API + the built React dashboard (served via WEB_DIST_DIR) +
-# the wrn binaries and install.sh (served via DOWNLOADS_DIR at /install.sh and /downloads/*).
+# check=skip=FromPlatformFlagConstDisallowed
+# Warrener server image: NestJS API + the built React dashboard (served via WEB_DIST_DIR) + the
+# downloads (served via DOWNLOADS_DIR at /install.sh and /downloads/*, contracts §7): wrn binaries and
+# .deb/.rpm, Warrener Desktop .deb/.rpm, install.sh, manifest.json.
 # Build from the repo root (compiles Go → hold the lock); pass the version (otherwise wrn reports "dev"):
 #   scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile \
 #     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/server .
+# --build-arg DESKTOP=none skips Warrener Desktop (the GTK4/WebKitGTK toolchain is large).
+# --target desktop-toolchain is the toolchain image desktop/scripts/build-in-docker.sh uses.
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
+ARG DESKTOP=build
 # Build stages run on the build platform (dashboard/TypeScript output is platform-independent, wrn is
 # cross-compiled); only prod-deps (native modules) and the runtime use the target platform.
 
@@ -54,6 +59,64 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
       done && cd /out && sha256sum wrn-linux-* > SHA256SUMS; \
     else echo "go/ not present: image ships without wrn binaries"; fi
 
+# ── Warrener Desktop toolchain (Wails v3, GTK4 + WebKitGTK 6.0, nfpm) ─────────
+FROM --platform=linux/amd64 ${NODE_IMAGE} AS desktop-node
+FROM --platform=linux/amd64 golang:1.27-trixie AS desktop-toolchain
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libx11-dev \
+      file desktop-file-utils appstream \
+ && rm -rf /var/lib/apt/lists/*
+# Node from the official image (same major as the rest of the repo).
+COPY --from=desktop-node /usr/local/bin/node /usr/local/bin/node
+COPY --from=desktop-node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version
+ARG NFPM_VERSION=v2.49.0
+RUN GOFLAGS=-p=4 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION} \
+ && mv /go/bin/nfpm /usr/local/bin/nfpm && rm -rf /root/.cache /go/pkg
+# Shared, world-writable cache dir: mount a named volume here and run as the host user.
+RUN mkdir -p /cache && chmod 1777 /cache
+ENV GOTOOLCHAIN=local \
+    GOCACHE=/cache/go-build \
+    GOMODCACHE=/cache/gomod \
+    npm_config_cache=/cache/npm \
+    HOME=/tmp
+WORKDIR /src
+
+# ── Warrener Desktop packages (amd64; tests run in CI, not here) ─────────────
+FROM desktop-toolchain AS desktop-build
+ARG VERSION=""
+ARG COMMIT=""
+COPY go /src/go
+COPY desktop /src/desktop
+COPY package.json /src/package.json
+RUN --mount=type=cache,target=/cache \
+    . /src/desktop/scripts/pkg-version.sh && export VERSION="$PKG_VERSION" \
+ && SKIP_TESTS=1 GOFLAGS=-p=4 /src/desktop/scripts/build-linux.sh \
+ && mkdir -p /out && for f in /src/desktop/build/packages/*; do \
+      case $f in *.deb) cp "$f" /out/warrener-desktop-amd64.deb ;; *.rpm) cp "$f" /out/warrener-desktop-amd64.rpm ;; esac; \
+    done && ls -la /out
+
+FROM ${GO_IMAGE} AS desktop-none
+RUN mkdir -p /out
+
+FROM desktop-${DESKTOP} AS desktop
+
+# ── downloads: wrn .deb/.rpm, install.sh, SHA256SUMS, manifest.json ──────────
+FROM --platform=$BUILDPLATFORM goreleaser/nfpm:v2.49.0 AS nfpm
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS downloads
+ARG VERSION=""
+ARG COMMIT=""
+COPY --from=nfpm /usr/bin/nfpm /usr/local/bin/nfpm
+COPY package.json /src/package.json
+COPY deploy /src/deploy
+COPY desktop/scripts/pkg-version.sh /src/desktop/scripts/pkg-version.sh
+COPY --from=wrn /out/ /out/
+COPY --from=desktop /out/ /out/
+RUN rm -f /out/SHA256SUMS && . /src/desktop/scripts/pkg-version.sh && OUT=/out PKG_VERSION="$PKG_VERSION" sh /src/deploy/build-downloads.sh
+
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE}
 # empty → the server reports its package.json version
@@ -69,9 +132,7 @@ COPY --from=prod-deps --chown=root:root /app/server/node_modules server/node_mod
 COPY --chown=root:root server/package.json server/
 COPY --from=build --chown=root:root /app/server/dist server/dist
 COPY --from=build --chown=root:root /app/web/dist web/dist
-COPY --from=wrn --chown=root:root /out/ downloads/
-COPY --chown=root:root deploy/install.sh downloads/install.sh
-COPY --chown=root:root deploy/systemd/wrn.service downloads/wrn.service
+COPY --from=downloads --chown=root:root /out/ downloads/
 USER node
 EXPOSE 3300
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

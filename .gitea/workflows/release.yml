@@ -1,5 +1,5 @@
-# Release: on a version tag (v1.2.3) build and push multi-arch images (:1.2.3, :1.2, :latest), build
-# wrn + desktop packages and attach them to the Gitea release. Repo secrets REGISTRY_USER / REGISTRY_TOKEN
+# Release: on a version tag (v1.2.3) build and push multi-arch images (:1.2.3, :1.2, :latest) and attach
+# the wrn + Warrener Desktop packages (built into the server image) to the Gitea release. Repo secrets REGISTRY_USER / REGISTRY_TOKEN
 # (write:package) are set; the shared ubuntu-latest runner (raven) has the CPUs for the arm64 emulation.
 name: release
 
@@ -60,42 +60,23 @@ jobs:
             ${{ env.IMAGE_PREFIX }}-wrn:${{ steps.v.outputs.minor }}
             ${{ env.IMAGE_PREFIX }}-wrn:latest
 
+  # The server image already carries every download (contracts §7): take them from there.
   packages:
+    needs: [images]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - id: v
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go/go.mod
-      - name: wrn binaries + .deb/.rpm
-        env:
-          VERSION: ${{ steps.v.outputs.version }}
+      - name: registry login
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "$REGISTRY" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
+      - name: wrn + Warrener Desktop packages from the server image
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
-          mkdir -p dist
-          for arch in amd64 arm64; do
-            (cd go && CGO_ENABLED=0 GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X github.com/devpatf/warrener/go/internal/version.Version=$VERSION" \
-              -o ../dist/wrn-linux-$arch ./cmd/wrn)
-            for fmt in deb rpm; do
-              mkdir -p go/bin && cp dist/wrn-linux-$arch go/bin/wrn
-              (cd deploy/packaging && ARCH=$arch nfpm package -f wrn.nfpm.yaml -p $fmt -t ../../dist/)
-            done
-          done
-      - name: Warrener Desktop .deb/.rpm (GTK4/WebKitGTK toolchain container)
-        env:
-          VERSION: ${{ steps.v.outputs.version }}
-        run: |
-          # the job container talks to the host daemon: copy the sources in instead of bind-mounting $PWD
-          docker build -t warrener/desktop-build -f deploy/desktop-build.Dockerfile deploy
-          cid=$(docker create -e VERSION warrener/desktop-build /src/desktop/scripts/build-linux.sh)
+          img="$IMAGE_PREFIX-server:${{ steps.v.outputs.version }}"
+          docker pull -q --platform linux/amd64 "$img"
+          cid=$(docker create --platform linux/amd64 "$img")
           trap 'docker rm -f "$cid" >/dev/null' EXIT
-          docker cp . "$cid:/src"
-          docker start -a "$cid"
-          docker cp "$cid:/src/desktop/build/packages/." dist/
-      - run: cd dist && sha256sum * > SHA256SUMS && ls -la
+          mkdir -p dist && docker cp "$cid:/app/downloads/." dist/
+          cd dist && rm -f install.sh wrn.service manifest.json && sha256sum -c SHA256SUMS --ignore-missing && ls -la
       - name: attach to release
         uses: akkuman/gitea-release-action@v1
         with:

@@ -117,7 +117,7 @@ jobs:
         with:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
-      # The Wails main package needs GTK4/WebKitGTK headers (built in deploy/desktop-build.Dockerfile);
+      # The Wails main package needs GTK4/WebKitGTK headers (stage desktop-toolchain in deploy/server.Dockerfile);
       # the backend packages are toolkit-free and tested here.
       - working-directory: desktop
         run: go vet ./internal/... ./tools/... && go test -race -count=1 ./internal/...

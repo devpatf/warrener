@@ -5,7 +5,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const target = env.VITE_API_TARGET || 'http://127.0.0.1:3300';
   const proxy = Object.fromEntries(
-    ['/api', '/oauth', '/.well-known'].map((p) => [p, { target, changeOrigin: false }]),
+    ['/api', '/oauth', '/.well-known', '/downloads', '/install.sh'].map((p) => [p, { target, changeOrigin: false }]),
   );
   return {
     plugins: [react()],

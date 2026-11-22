@@ -346,7 +346,32 @@ Decisions the server made where the sections above were open; clients can rely o
 
 ## 7. Downloads (`DOWNLOADS_DIR`)
 
-The server serves `GET /install.sh` and `GET /downloads/*` from `DOWNLOADS_DIR` (the server image fills it
-from `deploy/`: `install.sh`, `wrn.service`, `wrn-linux-amd64`, `wrn-linux-arm64`, `SHA256SUMS`).
+The server serves `GET /install.sh` and `GET /downloads/*` from `DOWNLOADS_DIR`, without authentication.
+The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
+
+| File | What |
+|---|---|
+| `wrn-linux-amd64`, `wrn-linux-arm64` | static `wrn` binaries |
+| `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
+| `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm` | Warrener Desktop (absent when built with `DESKTOP=none`) |
+| `install.sh`, `wrn.service` | installer and unit |
+| `SHA256SUMS` | `sha256sum` of every file above |
+| `manifest.json` | what the dashboard offers (*Connect a device*) |
+
+`manifest.json` (a missing file means "no downloads in this build"; the dashboard then only shows the
+install command):
+
+```json
+{
+  "version": "0.1.0~git1dcc838",
+  "files": [
+    { "name": "warrener-desktop-amd64.deb", "kind": "desktop", "os": "linux", "arch": "amd64",
+      "format": "deb", "size": 9876543, "sha256": "…" }
+  ]
+}
+```
+
+`version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`
+or `cli`; `format` is `deb`, `rpm` or `binary`; `name` is relative to `/downloads/`.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
 so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).

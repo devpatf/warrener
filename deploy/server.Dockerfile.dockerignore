@@ -6,7 +6,8 @@
 **/.env.*
 !**/.env.example
 .git
-desktop
+desktop/build
+go/bin
 test
 docs
 **/*.log

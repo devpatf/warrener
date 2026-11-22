@@ -329,3 +329,8 @@ textarea.input {
   color: var(--text-3);
   font-weight: 500;
 }
+
+a.btn,
+a.btn:hover {
+  text-decoration: none;
+}

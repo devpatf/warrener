@@ -17,7 +17,7 @@ if [[ -z "${VERSION:-}" ]]; then
 fi
 export VERSION
 
-"$LOCK" sudo docker build -q -t "$IMAGE" -f "$ROOT/deploy/desktop-build.Dockerfile" "$ROOT/deploy" >/dev/null
+"$LOCK" sudo docker build -q -t "$IMAGE" --target desktop-toolchain -f "$ROOT/deploy/server.Dockerfile" "$ROOT" >/dev/null
 "$LOCK" sudo docker run --rm --cpus "${CPUS:-6}" \
   -u "$(id -u):$(id -g)" \
   -e VERSION="$VERSION" -e ARCH="${ARCH:-amd64}" -e GOFLAGS="-p=4" \

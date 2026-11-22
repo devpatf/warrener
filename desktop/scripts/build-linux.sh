@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs INSIDE deploy/desktop-build.Dockerfile with the repo at /src.
+# Runs INSIDE the desktop toolchain (deploy/server.Dockerfile, target desktop-toolchain) with the repo at /src.
 # Frontend → frontend/dist (embedded), Go binary → build/bin, packages → build/packages.
 set -euo pipefail
 cd /src/desktop
@@ -14,8 +14,10 @@ tar -C frontend --exclude=node_modules --exclude=dist --exclude=dist-mock -cf - 
 (cd "$FE" && npm ci --no-audit --no-fund --loglevel=error && npm run build)
 rm -rf frontend/dist && cp -r "$FE/dist" frontend/dist
 
-echo "==> go test (backend)"
-go test -count=1 ./internal/...
+if [ "${SKIP_TESTS:-0}" != 1 ]; then
+  echo "==> go test (backend)"
+  go test -count=1 ./internal/...
+fi
 
 echo "==> warrener-desktop $VERSION ($ARCH)"
 mkdir -p build/bin build/packages

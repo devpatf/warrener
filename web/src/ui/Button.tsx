@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import s from './controls.module.css';
 
@@ -41,3 +41,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </button>
   );
 });
+
+export interface ButtonLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  variant?: ButtonVariant;
+  size?: 'sm' | 'md';
+  icon?: IconName;
+  children?: ReactNode;
+}
+
+/** A link styled like a Button (downloads, external pages). */
+export function ButtonLink({ variant = 'secondary', size = 'md', icon, className, children, ...rest }: ButtonLinkProps) {
+  const cls = [s.btn, variant !== 'secondary' && s[variant], size === 'sm' && s.sm, className].filter(Boolean).join(' ');
+  return (
+    <a className={cls} {...rest}>
+      {icon && <Icon name={icon} size={size === 'sm' ? 14 : 16} />}
+      {children != null && <span>{children}</span>}
+    </a>
+  );
+}

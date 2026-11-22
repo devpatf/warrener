@@ -18,12 +18,12 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 | `.env.example` | every setting, copy to `.env` |
 | `setup.sh` | writes `.env` from `.env.example` with fresh secrets |
 | `ci-runner/` | the Gitea Actions runner on labhub (CD: images + staging) |
-| `server.Dockerfile` | server image: NestJS + dashboard + `wrn` downloads + `install.sh` |
+| `server.Dockerfile` | server image: NestJS + dashboard + downloads (`wrn` binaries/packages, Warrener Desktop packages, `install.sh`); target `desktop-toolchain` = GTK4/WebKitGTK build image |
 | `wrn.Dockerfile` | agent image (used for the gateway) |
 | `systemd/wrn.service` | unit for `wrn daemon` on hosts (installed by `install.sh` and the packages) |
 | `packaging/wrn.nfpm.yaml` | `.deb`/`.rpm` for `wrn` |
 | `install.sh` | one-line agent installer, served by the server at `/install.sh` |
-| `desktop-build.Dockerfile` | toolchain for Warrener Desktop (`desktop/scripts/build-in-docker.sh`) |
+| `build-downloads.sh` | assembles the server's `/downloads` (packages, `SHA256SUMS`, `manifest.json`) in the image build |
 
 ## 1. Server
 
@@ -127,7 +127,9 @@ Nothing is reachable until a **policy** allows it (default deny): Dashboard → 
 1. Create the user (Dashboard → *Users*) or let them sign in via OIDC. Allow them in the network
    (*Networks → device groups*).
 2. On their Linux computer install the agent (step 4 without `--key`, or the `wrn` package) and
-   **Warrener Desktop** (`warrener-desktop_*.deb` / `.rpm`). Their user must be in the `warrener` group
+   **Warrener Desktop**. Both are downloadable from the dashboard (*Connect a device*, `/#/connect`) or directly:
+   `<PUBLIC_URL>/downloads/warrener-desktop-amd64.deb` / `.rpm`, `wrn-<amd64|arm64>.deb` / `.rpm`,
+   `wrn-linux-<arch>`, `SHA256SUMS` (contracts §7). Their user must be in the `warrener` group
    (the installer adds the user who ran `sudo`; log out and in once).
 3. Open Warrener Desktop, enter the server address, click the connect button and sign in in the
    browser. The session ring shows how long the device session lasts; ten minutes before it ends a
