@@ -1,7 +1,10 @@
 # Warrener production stack: server (API + dashboard) + PostgreSQL 17, optional gateway.
-#   cp .env.example .env                       # fill in the secrets
+# Pulls the images from the registry (ghcr.io, built by CI) — this file and .env are all a host needs:
+#   docker login ghcr.io             # token with read:package
+#   cp .env.example .env                       # fill in, or: ./setup.sh https://warrener.example.org
 #   docker compose up -d                       # server + database
 #   docker compose --profile gateway up -d     # … plus the gateway on this host
+# Build from source instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 # Put a TLS-terminating reverse proxy in front of port 3300 (PUBLIC_URL must be that https URL).
 name: warrener
 
@@ -22,13 +25,7 @@ services:
       retries: 10
 
   server:
-    image: ${WARRENER_SERVER_IMAGE:-warrener/server:latest}
-    build:
-      context: ..
-      dockerfile: deploy/server.Dockerfile
-      args: &version
-        VERSION: ${WARRENER_VERSION:-}
-        COMMIT: ${WARRENER_COMMIT:-}
+    image: ${WARRENER_SERVER_IMAGE:-ghcr.io/devpatf/warrener-server}:${WARRENER_TAG:-main}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -57,11 +54,7 @@ services:
   # WARRENER_GATEWAY_KEY (wgk_…); afterwards the token in the state volume is used.
   gateway:
     profiles: ["gateway"]
-    image: ${WARRENER_WRN_IMAGE:-warrener/wrn:latest}
-    build:
-      context: ..
-      dockerfile: deploy/wrn.Dockerfile
-      args: *version
+    image: ${WARRENER_WRN_IMAGE:-ghcr.io/devpatf/warrener-wrn}:${WARRENER_TAG:-main}
     restart: unless-stopped
     command: ["--gateway"]
     depends_on:

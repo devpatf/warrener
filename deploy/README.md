@@ -13,8 +13,11 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | server + postgres, optional `gateway` profile |
+| `docker-compose.yml` | server + postgres, optional `gateway` profile — pulls the images from `ghcr.io` |
+| `docker-compose.build.yml` | overlay that builds the images from the checkout instead |
 | `.env.example` | every setting, copy to `.env` |
+| `setup.sh` | writes `.env` from `.env.example` with fresh secrets |
+| `ci-runner/` | the Gitea Actions runner on labhub (CD: images + staging) |
 | `server.Dockerfile` | server image: NestJS + dashboard + `wrn` downloads + `install.sh` |
 | `wrn.Dockerfile` | agent image (used for the gateway) |
 | `systemd/wrn.service` | unit for `wrn daemon` on hosts (installed by `install.sh` and the packages) |
@@ -24,18 +27,23 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 
 ## 1. Server
 
-Requirements: Docker with Compose v2, a DNS name (e.g. `warrener.example.org`) and a TLS reverse proxy
-(Caddy, Traefik, nginx …) forwarding to `127.0.0.1:3300`.
+Requirements: Docker with Compose v2, a DNS name (e.g. `warrener.example.org`), a TLS reverse proxy
+(Caddy, Traefik, nginx …) forwarding to `127.0.0.1:3300`, and a Gitea token with `read:package` for the
+registry (`ghcr.io` is private). The host only needs four files from `deploy/`:
+`docker-compose.yml`, `.env.example`, `setup.sh` (and this README).
 
 ```bash
-git clone https://github.com/devpatf/warrener.git && cd warrener/deploy
-cp .env.example .env
-# fill in: POSTGRES_PASSWORD, PUBLIC_URL (the https URL), and the two secrets:
-sed -i "s|^MASTER_ENCRYPTION_KEY=.*|MASTER_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
-sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')|" .env
-docker compose up -d --build        # or pull prebuilt images, see WARRENER_*_IMAGE
-docker compose ps                   # server becomes "healthy" (GET /api/v1/health)
+mkdir -p /opt/warrener && cd /opt/warrener          # copy the files here (or clone the repo, cd deploy)
+./setup.sh https://warrener.example.org gw.example.org:51820   # → .env with fresh secrets
+docker login ghcr.io                        # user + read:package token
+docker compose up -d                                  # pulls warrener-server:$WARRENER_TAG + postgres
+docker compose ps                                     # server becomes "healthy" (GET /api/v1/health)
 ```
+
+Images (built by CI, see *CI/CD* below): `ghcr.io/devpatf/warrener-server` and
+`ghcr.io/devpatf/warrener-wrn`, tags `main` (last green main), `sha-<commit>`, and for releases
+`<x.y.z>`, `<x.y>`, `latest`. Pick one with `WARRENER_TAG` in `.env`; pin a version for production.
+Update: `docker compose pull && docker compose up -d`.
 
 Back up `MASTER_ENCRYPTION_KEY` (it encrypts secrets in the database) and the `pgdata` volume.
 Database migrations run automatically on start.
@@ -62,10 +70,10 @@ kernel module on the host (`modprobe wireguard`; otherwise it falls back to user
 1. Dashboard → **Gateway** → *Create gateway key* (`wgk_…`, shown once).
 2. In `.env` set `WARRENER_GATEWAY_KEY=wgk_…` and `WARRENER_GATEWAY_ENDPOINT=gw.example.org:51820`
    (the public address peers dial).
-3. Start it on the same host as the server:
+3. Start it on the same host as the server (set `COMPOSE_PROFILES=gateway` in `.env` to make it the default):
 
    ```bash
-   docker compose --profile gateway up -d --build
+   docker compose --profile gateway up -d
    docker compose logs -f gateway      # "enrolled as gateway …", then "applied revision …"
    ```
 
@@ -83,7 +91,7 @@ docker run -d --name warrener-gateway --restart unless-stopped \
   -p 51820:51820/udp -v warrener-gateway:/var/lib/warrener \
   -e WARRENER_SERVER=https://warrener.example.org \
   -e WARRENER_ENROLL_KEY=wgk_… -e WARRENER_ENDPOINT=gw.example.org:51820 \
-  warrener/wrn:latest --gateway
+  ghcr.io/devpatf/warrener-wrn:main --gateway
 ```
 
 The dashboard shows the gateway as online once its first status report arrives.
@@ -138,8 +146,38 @@ scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile $V -t warrener/w
 desktop/scripts/build-in-docker.sh      # → desktop/build/packages/*.deb, *.rpm
 ```
 
-Without `VERSION` the binaries report `dev`. `docker compose build` passes `WARRENER_VERSION` /
-`WARRENER_COMMIT` from `.env`.
+Without `VERSION` the binaries report `dev`. To run the stack from a checkout:
+`scripts/with-go-lock docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+(passes `WARRENER_VERSION` / `WARRENER_COMMIT` from `.env`, tags `warrener/server:$WARRENER_TAG`).
 
 `wrn` packages: build the binary to `go/bin/wrn` (`cd go && CGO_ENABLED=0 go build -o bin/wrn ./cmd/wrn`),
 then `cd deploy/packaging && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.yaml -p deb -t /tmp`.
+
+## CI/CD
+
+Gitea Actions (`.gitea/workflows/`):
+
+| Workflow | Trigger | Runner | What |
+|---|---|---|---|
+| `ci.yml` jobs server, web, go, desktop, deploy-lint, e2e-typecheck | every push to `main`/`feat/**`, PRs | `ubuntu-latest` (shared runner on raven) | lint, tests, builds |
+| `ci.yml` → `images` | green push to `main` | `labhub` | builds `warrener-server` + `warrener-wrn` (amd64), pushes `:main` and `:sha-<commit>` |
+| `ci.yml` → `deploy-staging` | after `images` | `labhub` | `docker compose pull && up -d --wait` of `/opt/warrener-staging` |
+| `release.yml` | tag `v*` | `ubuntu-latest` | multi-arch images `:<x.y.z>`, `:<x.y>`, `:latest`; `wrn` + desktop `.deb`/`.rpm` on the release |
+
+Repo secrets `REGISTRY_USER` / `REGISTRY_TOKEN` (Gitea token `warrener-ci`, scope `write:package`) are used
+for the registry login.
+
+**Runner on labhub** (`/opt/warrener-runner`, files in `ci-runner/`): `act_runner`, repo-scoped to
+`devpatf/warrener`, label `labhub`, capacity 1. Job containers use labhub's Docker daemon (socket mounted), each
+in its own bridge network — no host networking. To re-register: generate a token on cobalt
+(`docker exec -u git gitea gitea actions generate-runner-token --scope devpatf/warrener`), delete
+`data/.runner`, then `GITEA_RUNNER_REGISTRATION_TOKEN=… docker compose up -d`.
+
+**Staging on labhub** (`/opt/warrener-staging`, compose project `warrener-staging`):
+<http://192.0.2.103:3300>, gateway endpoint `192.0.2.103:51820`. The `.env` there holds the staging
+secrets (generated once with `setup.sh`, never in git); the deploy job copies `docker-compose.yml` from the
+commit, sets `WARRENER_TAG=sha-<commit>` in `.env` and brings the stack up. First admin: setup link in
+`docker compose -p warrener-staging logs server`. Gateway: create a `wgk_` key in the dashboard, then set
+`WARRENER_GATEWAY_KEY=…` and `COMPOSE_PROFILES=gateway` in `.env` (the next deploy starts it, or
+`docker compose up -d` there). The test lab uses the same ports: `test/lab/up.sh` stops staging,
+`test/lab/down.sh` starts it again, and the deploy job skips while the lab is running.

@@ -6,7 +6,8 @@
 #     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/wrn .
 ARG GO_IMAGE=golang:1.27-alpine
 
-FROM ${GO_IMAGE} AS build
+# Cross-compiles on the build platform for TARGETARCH (multi-arch builds need no emulated Go compile).
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 ARG VERSION=dev
 ARG COMMIT=""
 ARG TARGETARCH

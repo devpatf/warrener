@@ -1,0 +1,22 @@
+# Gitea Actions runner for Warrener on labhub (192.0.2.103), files in /opt/warrener-runner.
+# Repo-scoped to devpatf/warrener, label `labhub`: builds the images on main and deploys the staging stack.
+# Job containers use the host's Docker daemon (socket mounted), each in its own bridge network.
+#   cd /opt/warrener-runner && GITEA_RUNNER_REGISTRATION_TOKEN=… docker compose up -d   # first start only
+name: warrener-runner
+
+services:
+  runner:
+    image: docker.gitea.com/act_runner:0.6.1
+    restart: unless-stopped
+    environment:
+      CONFIG_FILE: /config.yaml
+      GITEA_INSTANCE_URL: https://ghcr.io
+      # Only read on the first start; afterwards the registration lives in ./data/.runner.
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_REGISTRATION_TOKEN:-}
+      GITEA_RUNNER_NAME: labhub
+      GITEA_RUNNER_LABELS: labhub:docker://docker.gitea.com/runner-images:ubuntu-24.04
+    volumes:
+      - ./config.yaml:/config.yaml:ro
+      - ./data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 256m

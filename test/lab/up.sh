@@ -27,7 +27,8 @@ if [ "${RESUME:-0}" != 1 ]; then
   scp -q "$LAB_DIR/labhub/compose.yml" "$LABHUB:$REMOTE_DIR/labhub/compose.yml"
   scp -q "$LAB_DIR/labedge/compose.yml" "$LABEDGE:$REMOTE_DIR/labedge/compose.yml"
 
-  log "fresh start (down -v on both hosts)"
+  log "fresh start (down -v on both hosts; the CD staging stack on labhub is stopped — same ports)"
+  on_labhub "cd $STAGING_DIR 2>/dev/null && docker compose -p warrener-staging stop -t 5 >/dev/null 2>&1 || true"
   on_labedge "cd $REMOTE_DIR/labedge && $DC down -v -t 3 >/dev/null 2>&1 || true"
   on_labhub "cd $REMOTE_DIR/labhub && $DC --profile gateway down -v -t 3 >/dev/null 2>&1 || true"
   rm -f "$STATE/cookies" "$STATE/api-key" "$STATE/admin-password" "$STATE/machine-key"

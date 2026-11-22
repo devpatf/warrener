@@ -1,0 +1,21 @@
+# Overlay: build the images from this checkout instead of pulling them from the registry.
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# On the development workstation the build compiles Go → run it under scripts/with-go-lock.
+services:
+  server:
+    image: ${WARRENER_SERVER_IMAGE:-warrener/server}:${WARRENER_TAG:-local}
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+      args: &version
+        VERSION: ${WARRENER_VERSION:-}
+        COMMIT: ${WARRENER_COMMIT:-}
+
+  gateway:
+    image: ${WARRENER_WRN_IMAGE:-warrener/wrn}:${WARRENER_TAG:-local}
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: deploy/wrn.Dockerfile
+      args: *version

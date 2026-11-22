@@ -1,6 +1,6 @@
-# Release sketch: on a version tag build and push the images, build wrn + desktop packages and
-# attach them to the Gitea release. Needs secrets REGISTRY_USER / REGISTRY_TOKEN (package write)
-# and a runner with Docker (act_runner with the host's docker socket).
+# Release: on a version tag (v1.2.3) build and push multi-arch images (:1.2.3, :1.2, :latest), build
+# wrn + desktop packages and attach them to the Gitea release. Repo secrets REGISTRY_USER / REGISTRY_TOKEN
+# (write:package) are set; the shared ubuntu-latest runner (raven) has the CPUs for the arm64 emulation.
 name: release
 
 on:
@@ -18,7 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: v
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "minor=$(echo "$v" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -32,22 +35,30 @@ jobs:
           context: .
           file: deploy/server.Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ steps.v.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.v.outputs.version }}
+            COMMIT=${{ github.sha }}
+          provenance: false
           push: true
           tags: |
-            ${{ env.IMAGE_PREFIX }}/server:${{ steps.v.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/server:latest
+            ${{ env.IMAGE_PREFIX }}-server:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}-server:${{ steps.v.outputs.minor }}
+            ${{ env.IMAGE_PREFIX }}-server:latest
       - name: wrn image (gateway)
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/wrn.Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ steps.v.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.v.outputs.version }}
+            COMMIT=${{ github.sha }}
+          provenance: false
           push: true
           tags: |
-            ${{ env.IMAGE_PREFIX }}/wrn:${{ steps.v.outputs.version }}
-            ${{ env.IMAGE_PREFIX }}/wrn:latest
+            ${{ env.IMAGE_PREFIX }}-wrn:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}-wrn:${{ steps.v.outputs.minor }}
+            ${{ env.IMAGE_PREFIX }}-wrn:latest
 
   packages:
     runs-on: ubuntu-latest
@@ -77,10 +88,13 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
+          # the job container talks to the host daemon: copy the sources in instead of bind-mounting $PWD
           docker build -t warrener/desktop-build -f deploy/desktop-build.Dockerfile deploy
-          docker run --rm -u "$(id -u):$(id -g)" -e VERSION -v "$PWD:/src" warrener/desktop-build \
-            /src/desktop/scripts/build-linux.sh
-          cp desktop/build/packages/* dist/
+          cid=$(docker create -e VERSION warrener/desktop-build /src/desktop/scripts/build-linux.sh)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          docker cp . "$cid:/src"
+          docker start -a "$cid"
+          docker cp "$cid:/src/desktop/build/packages/." dist/
       - run: cd dist && sha256sum * > SHA256SUMS && ls -la
       - name: attach to release
         uses: akkuman/gitea-release-action@v1

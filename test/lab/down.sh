@@ -8,4 +8,6 @@ for h in "$LABHUB" "$LABEDGE"; do
   ssh -o BatchMode=yes "$h" "docker ps -a --filter label=com.docker.compose.project=warrener-lab -q | wc -l; docker network ls --filter name=warrener-lab -q | wc -l" \
     | paste -sd' ' | awk -v h="$h" '{print h ": containers=" $1 " networks=" $2}'
 done
+# give ports 3300/51820 back to the CD staging stack (deploy/README.md), if it exists
+on_labhub "cd $STAGING_DIR 2>/dev/null && docker compose -p warrener-staging start >/dev/null 2>&1 && echo 'staging restarted' || true"
 rm -f "$STATE/cookies" "$STATE/api-key" "$STATE/machine-key" "$STATE/out"

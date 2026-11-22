@@ -6,9 +6,11 @@
 #     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/server .
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
+# Build stages run on the build platform (dashboard/TypeScript output is platform-independent, wrn is
+# cross-compiled); only prod-deps (native modules) and the runtime use the target platform.
 
 # ── package manifests only (keeps the npm layer cached; tolerates a missing web/) ─
-FROM ${NODE_IMAGE} AS manifests
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS manifests
 WORKDIR /src
 COPY . .
 RUN mkdir -p /out && cp package.json package-lock.json /out/ \
@@ -16,7 +18,7 @@ RUN mkdir -p /out && cp package.json package-lock.json /out/ \
 
 # ── npm dependencies (root workspaces: server + web) ─────────────────────────
 # Install scripts follow the root package.json "allowScripts" policy (argon2 prebuilds yes, @scarf/scarf no).
-FROM ${NODE_IMAGE} AS deps
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY --from=manifests /out/ ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
@@ -37,7 +39,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace server --
  && mkdir -p node_modules server/node_modules
 
 # ── wrn binaries for /downloads (static, cross-compiled; skipped while go/ is absent) ─
-FROM ${GO_IMAGE} AS wrn
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS wrn
 ARG VERSION=""
 ARG COMMIT=""
 ENV CGO_ENABLED=0 GOFLAGS=-p=4
