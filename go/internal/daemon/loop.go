@@ -244,6 +244,17 @@ func (d *Daemon) runSession(ctx context.Context) {
 			d.applyEnvelope(ctx, env)
 		case err := <-srcErr:
 			var ae authError
+			if errors.As(err, &ae) && d.authStale() {
+				// The token was just rotated by a session renewal: poll again with the new one.
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Second):
+				}
+				p := &Poller{Agent: d.agent(), Log: d.log, Cursor: d.cursor}
+				go func() { srcErr <- p.Run(ctx, envs) }()
+				continue
+			}
 			if errors.As(err, &ae) {
 				if d.handleAuth(ctx, ae.code) {
 					// PEER_DISABLED: wait and poll again (an admin may re-enable).
@@ -295,6 +306,28 @@ func (d *Daemon) periodic(ctx context.Context) {
 	if gw != nil && applied != nil && activeKey(gw, now) != prevActive {
 		d.log.Info("pruning expired peers")
 		d.applyEnvelope(ctx, applied)
+		return
+	}
+	d.retryFailedApply(ctx, now)
+}
+
+// retryFailedApply re-applies the current map with backoff after an apply error, so a
+// transient host problem heals without waiting for the next map from the server.
+func (d *Daemon) retryFailedApply(ctx context.Context, now time.Time) {
+	d.mu.Lock()
+	env := d.rt.applied
+	failed := env != nil && d.rt.applyErr != "" && d.rt.applyErr != errNoGateway.Error()
+	due := !now.Before(d.rt.applyRetryAt)
+	if failed && due {
+		if d.rt.applyBackoff.Min == 0 {
+			d.rt.applyBackoff = Backoff{Min: 10 * time.Second, Max: 5 * time.Minute}
+		}
+		d.rt.applyRetryAt = now.Add(d.rt.applyBackoff.Next())
+	}
+	d.mu.Unlock()
+	if failed && due {
+		d.log.Info("retrying failed netmap apply", "revision", env.Revision)
+		d.applyEnvelope(ctx, env)
 	}
 }
 
@@ -313,7 +346,22 @@ func (d *Daemon) handleAuth(ctx context.Context, code string) (resume bool) {
 	d.teardown(ctx)
 	switch code {
 	case api.CodeSessionExpired:
-		_ = d.withState(func(st *state.State) { st.Expired = true; st.LastMap = nil })
+		// Well before the known expiry this is an ended session (an administrator or the user
+		// in the dashboard disconnected the device): don't renew it behind their back.
+		d.mu.Lock()
+		exp := d.st.ExpiresAt
+		d.mu.Unlock()
+		ended := exp != nil && exp.Sub(d.deps.Now()) > staleAuthWindow
+		if ended {
+			d.log.Info("device session was ended on the server; a new sign-in is required")
+		}
+		_ = d.withState(func(st *state.State) {
+			st.Expired = true
+			st.LastMap = nil
+			if ended && st.Mode == ipc.ModeDevice {
+				st.OAuth = nil
+			}
+		})
 		return false
 	case api.CodePeerDisabled:
 		// Forget the cursor: the interface is gone, so after re-enabling the next poll must

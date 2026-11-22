@@ -21,7 +21,7 @@ export const networks = {
     dnsZone: 'DNS zone',
     mtu: 'MTU',
     ttl: 'Device session',
-    ttlHint: 'How long a person’s device may stay connected before signing in again.',
+    ttlHint: 'How long a person’s device stays connected without contact to the server. Devices renew it automatically while their sign-in is valid.',
     hours: 'hours',
     deviceGroups: 'Who may connect devices',
     deviceGroupsHint: 'Members of these groups can join with their own computers.',

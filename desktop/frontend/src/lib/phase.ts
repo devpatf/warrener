@@ -26,7 +26,7 @@ export function phaseOf(v: View | null, now: number): Phase {
     case 'connected': {
       const left = st.expiresAt ? Date.parse(st.expiresAt) - now : Infinity;
       if (left <= 0) return 'expired';
-      return left < EXPIRY_WARNING_MS ? 'expiring' : 'connected';
+      return left < EXPIRY_WARNING_MS && !st.autoRenew ? 'expiring' : 'connected';
     }
     case 'connecting':
       return 'connecting';

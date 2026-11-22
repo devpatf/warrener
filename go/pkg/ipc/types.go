@@ -47,8 +47,11 @@ type Status struct {
 	Network   *NetworkRef  `json:"network,omitempty"`
 	Gateway   *GatewayInfo `json:"gateway,omitempty"`
 	ExpiresAt *time.Time   `json:"expiresAt,omitempty"`
-	Error     string       `json:"error,omitempty"`
-	Version   string       `json:"version"`
+	// AutoRenew: device mode with a stored user login; the daemon renews the device session
+	// before expiresAt by itself, so no interactive sign-in is needed while the login lasts.
+	AutoRenew bool   `json:"autoRenew,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Version   string `json:"version"`
 }
 
 // PeerInfo describes the local peer.

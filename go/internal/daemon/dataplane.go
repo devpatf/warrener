@@ -63,6 +63,10 @@ func (d *Daemon) applyEnvelope(ctx context.Context, env *netmap.Envelope) {
 	d.rt.appliedKind = kind
 	d.rt.peerMap, d.rt.gwMap = pm, gm
 	d.rt.applyErr = fmtErr(err)
+	if err == nil {
+		d.rt.applyBackoff.Reset()
+		d.rt.applyRetryAt = time.Time{}
+	}
 	d.mu.Unlock()
 	_ = d.withState(func(st *state.State) {
 		st.LastMap = env

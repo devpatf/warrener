@@ -132,8 +132,9 @@ Nothing is reachable until a **policy** allows it (default deny): Dashboard → 
    `wrn-linux-<arch>`, `SHA256SUMS` (contracts §7). Their user must be in the `warrener` group
    (the installer adds the user who ran `sudo`; log out and in once).
 3. Open Warrener Desktop, enter the server address, click the connect button and sign in in the
-   browser. The session ring shows how long the device session lasts; ten minutes before it ends a
-   notification asks to sign in again.
+   browser. The daemon renews the device session by itself with the stored login, so the device
+   stays connected; a new sign-in is only needed after signing out, after 30 days without use, or
+   when the session was ended in the dashboard.
 
 CLI alternative: `wrn login --server https://warrener.example.org && wrn up`.
 

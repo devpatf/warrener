@@ -35,6 +35,9 @@ type State struct {
 	IPv4        string     `json:"ipv4,omitempty"`
 	IPv6        string     `json:"ipv6,omitempty"`
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
+	// SessionStartedAt is when the current device session was created or last renewed; with
+	// ExpiresAt it gives the session lifetime the daemon uses to schedule the renewal.
+	SessionStartedAt *time.Time `json:"sessionStartedAt,omitempty"`
 
 	// Device mode: the user's OAuth tokens handed over by the CLI/desktop.
 	OAuthClientID string             `json:"oauthClientId,omitempty"`

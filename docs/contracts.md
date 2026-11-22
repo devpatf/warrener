@@ -298,7 +298,7 @@ HTTP/1.1 over the unix socket `/run/warrener/wrn.sock` (mode 0660, group `warren
 GET  /v1/status → { state: "unconfigured"|"logged_out"|"disconnected"|"connecting"|"connected"|"expired"|"error",
                     mode: "device"|"machine"|"gateway", serverUrl?, peer?: { id, name, ipv4, ipv6, dnsName },
                     network?: { id, name }, gateway?: { endpoint, lastHandshake?, rxBytes, txBytes },
-                    expiresAt?, error?, version }
+                    expiresAt?, autoRenew?: boolean, error?, version }
 POST /v1/device/session { serverUrl, accessToken, refreshToken, networkId? }   // after login in CLI/desktop
 POST /v1/up   { networkId? }       POST /v1/down       POST /v1/logout
 POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes?, routeMode?: "masquerade"|"routed",
@@ -308,6 +308,16 @@ GET  /v1/networks   → { items: { id, name, color }[] }        (joinable, proxi
 GET  /v1/resources  → same as GET /api/v1/me/resources
 GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on every change
 ```
+**Device-session renewal:** in device mode the daemon keeps the user's OAuth tokens and renews the session on
+its own with `POST /api/agent/v1/devices` (same public key and `networkId` → same peer, new `expiresAt` and token)
+once two thirds of it have passed (start unknown: 1 h before `expiresAt`), retrying with backoff (15 s – 5 min)
+while the server is unreachable, and reconnects by itself after a session that expired meanwhile. `autoRenew: true`
+says this is possible (device mode, stored refresh token, not disabled). No renewal while `down`. A
+`SESSION_EXPIRED` that arrives more than a minute before the known `expiresAt` means the session was ended in the
+dashboard: the daemon then drops the stored login and a new sign-in is needed. `POST /v1/up` on an expired
+session renews it first and only answers `SESSION_EXPIRED` without a usable login. OAuth refreshes are
+serialised (rotating refresh tokens must never be presented twice).
+
 `state`: `disconnected` = session/enrollment present but the tunnel is down (`wrn down`, `POST /v1/down`);
 `connecting` = up, waiting for the first map or a handshake (< 180 s); `logged_out` = device mode without a session.
 Mutations return the new status object; errors use the §0 error body with `code` (`NEEDS_LOGIN`, `SESSION_EXPIRED`,

@@ -22,6 +22,8 @@ type Host struct {
 	// RefuseIPv6 makes IPv6 address/route adds fail with EACCES like a kernel with
 	// disable_ipv6=1 does (without the probe noticing).
 	RefuseIPv6 bool
+	// AddrErr, when set, fails every address add (a transient host problem).
+	AddrErr error
 }
 
 // IPv6Disabled implements wg.IPv6Prober.
@@ -99,6 +101,9 @@ func (h *Host) AddAddress(name string, p netip.Prefix) error {
 	}
 	if (h.RefuseIPv6 || h.IPv6Off) && p.Addr().Is6() {
 		return syscall.EACCES
+	}
+	if h.AddrErr != nil {
+		return h.AddrErr
 	}
 	h.rec("addr add %s dev %s", p, name)
 	l.Addrs = append(l.Addrs, p)

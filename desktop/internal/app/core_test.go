@@ -49,6 +49,7 @@ type daemon struct {
 	session *ipc.DeviceSessionRequest
 	state   ipc.State
 	exp     *time.Time
+	auto    bool // report autoRenew
 	ups     []string
 }
 
@@ -57,7 +58,7 @@ func (d *daemon) handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		json.NewEncoder(w).Encode(ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp})
+		json.NewEncoder(w).Encode(ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp, AutoRenew: d.auto})
 	})
 	mux.HandleFunc("POST /v1/device/session", func(w http.ResponseWriter, r *http.Request) {
 		var s ipc.DeviceSessionRequest
@@ -145,6 +146,36 @@ func TestConnectSignsInWhenNeeded(t *testing.T) {
 	}
 	if p.emitted == 0 {
 		t.Fatal("no state events emitted")
+	}
+}
+
+func TestConnectRenewsExpiredSessionWithoutBrowser(t *testing.T) {
+	// The daemon holds the login and renews on /v1/up: no browser sign-in.
+	past := time.Now().Add(-time.Minute)
+	d := &daemon{state: ipc.StateExpired, exp: &past, auto: true, session: &ipc.DeviceSessionRequest{AccessToken: "old"}}
+	cfgPath := filepath.Join(t.TempDir(), "desktop.json")
+	config.Save(cfgPath, config.Config{ServerURL: "http://127.0.0.1:1", NetworkID: "n1"})
+	c := New(Options{Client: startDaemon(t, d), Platform: &fakePlatform{}, ConfigPath: cfgPath})
+	c.Refresh(context.Background())
+	if err := c.Connect(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.session.AccessToken != "old" || len(d.ups) != 1 {
+		t.Fatalf("session %+v ups %v: expected a plain up without a new login", d.session, d.ups)
+	}
+}
+
+func TestNoExpiryWarningWithAutoRenew(t *testing.T) {
+	p := &fakePlatform{}
+	c := New(Options{Client: ipc.New(filepath.Join(t.TempDir(), "none.sock")), Platform: p,
+		ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	soon := time.Now().Add(5 * time.Minute)
+	c.setStatus(&ipc.Status{State: ipc.StateConnected, ExpiresAt: &soon, AutoRenew: true})
+	time.Sleep(50 * time.Millisecond)
+	if n := p.notes(); len(n) != 0 || c.expiryTimer != nil {
+		t.Fatalf("auto-renewing session must not warn: notes %v timer %v", n, c.expiryTimer != nil)
 	}
 }
 

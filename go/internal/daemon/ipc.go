@@ -297,6 +297,7 @@ func (d *Daemon) createDeviceLocked(ctx context.Context, networkID string) error
 		}
 	}
 	exp := resp.ExpiresAt
+	now := d.deps.Now()
 	if err := d.withState(func(st *state.State) {
 		if st.NetworkID != resp.NetworkID || st.PeerID != resp.PeerID {
 			st.LastMap = nil
@@ -305,7 +306,7 @@ func (d *Daemon) createDeviceLocked(ctx context.Context, networkID string) error
 		st.NetworkName = netName
 		st.Name, st.IPv4, st.IPv6 = resp.Name, resp.IPv4, resp.IPv6
 		if !exp.IsZero() {
-			st.ExpiresAt = &exp
+			st.ExpiresAt, st.SessionStartedAt = &exp, &now
 		}
 		st.Expired, st.Down = false, false
 	}); err != nil {
@@ -337,7 +338,22 @@ func (d *Daemon) up(ctx context.Context, body []byte) error {
 		case st.Mode == "":
 			return &ipcError{status: 409, code: ipc.CodeNotConfigured, msg: "not configured: log in (device) or enroll with --key (machine)"}
 		case st.Mode == ipc.ModeDevice && (st.Expired || (st.ExpiresAt != nil && !st.ExpiresAt.After(time.Now()))):
-			return &ipcError{status: 401, code: ipc.CodeSessionExpired, msg: "device session expired; log in again"}
+			// Renew with the stored login first; only without one is a new sign-in needed.
+			d.mu.Lock()
+			ok := d.renewable(d.st, &d.rt)
+			d.mu.Unlock()
+			if !ok {
+				return &ipcError{status: 401, code: ipc.CodeSessionExpired, msg: "device session expired; log in again"}
+			}
+			if err := d.renewDeviceLocked(ctx, false); err != nil {
+				if needsLogin(err) {
+					return &ipcError{status: 401, code: ipc.CodeSessionExpired, msg: "device session expired; log in again"}
+				}
+				return fmt.Errorf("device session expired and renewing it failed: %w", err)
+			}
+			if req.NetworkID != "" && req.NetworkID != st.NetworkID {
+				return d.createDeviceLocked(ctx, req.NetworkID)
+			}
 		case st.Mode == ipc.ModeDevice && st.AgentToken == "":
 			return &ipcError{status: 401, code: ipc.CodeNeedsLogin, msg: "not logged in"}
 		case st.Mode == ipc.ModeDevice && req.NetworkID != "" && req.NetworkID != st.NetworkID:

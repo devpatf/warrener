@@ -10,6 +10,8 @@ export interface Status {
   network?: { id: string; name: string } | null;
   gateway?: { endpoint: string; lastHandshake?: string | null; rxBytes: number; txBytes: number } | null;
   expiresAt?: string | null;
+  /** The daemon renews the session by itself; expiresAt is no sign-in deadline. */
+  autoRenew?: boolean | null;
   error?: string | null;
   version?: string | null;
 }

@@ -136,7 +136,7 @@ Desktop/CLI                      Browser                         Server
 **Tokens:**
 - Access-Tokens sind JWTs (HS256 über `JWT_SECRET`) und gelten 15 Minuten.
 - Refresh-Tokens sind opak, rotieren bei jeder Nutzung und gehören zu einer Token-Familie. Wird ein alter Refresh-Token erneut benutzt, wird die ganze Familie gesperrt.
-- Die **Device-Session** (wie lange ein Gerät im Netz bleiben darf) ist getrennt davon: `peers.expires_at = jetzt + network.device_session_ttl`. Danach ist eine neue interaktive Anmeldung nötig. Ein Refresh-Token allein verlängert die Device-Session nicht.
+- Die **Device-Session** ist getrennt davon: `peers.expires_at = jetzt + network.device_session_ttl`. Der `wrn daemon` verlängert sie selbstständig mit dem gespeicherten Refresh-Token (`POST /devices`, gleicher Public Key), nachdem zwei Drittel der Laufzeit vergangen sind. Eine neue interaktive Anmeldung ist erst nötig, wenn der Login selbst endet (Logout, Refresh-Token widerrufen oder 30 Tage ungenutzt, Person gesperrt) oder ein Admin bzw. die Person die Session im Dashboard beendet hat. Die TTL begrenzt damit, wie lange ein Gerät ohne Kontakt zum Server im Netz bleibt.
 
 **API-Keys** (`wrn_…`) sind für Automatisierung gedacht. Sie haben Scopes (`read`, `write`, `admin`) und werden als Bearer-Token übergeben.
 
@@ -309,7 +309,7 @@ wrn user ls|invite   ·   wrn group ls|add-member
 - **Hauptfenster** (ca. 380 × 560, zusätzlich ein Tray-Icon):
   - großer Verbinden-Schalter mit Zustandsanimation: getrennt → Handshake → verbunden
   - Network-Auswahl, eigene Adressen (IPv4 und IPv6, zum Kopieren)
-  - **Session-Ring:** ein Ring, der sich bis `expiresAt` leert. Kurz vor Ablauf gibt es eine Benachrichtigung „In 10 min erneut anmelden“.
+  - **Session-Ring:** ein Ring, der sich bis `expiresAt` leert. Verlängert der Daemon die Session automatisch (`autoRenew`), steht dort „verlängert sich automatisch“. Nur ohne gespeicherten Login gibt es kurz vor Ablauf eine Benachrichtigung „In 10 min erneut anmelden“.
   - erreichbare Ressourcen laut Policy (Name, Adresse, Ports), Klick kopiert
 - Das Tray-Menü zeigt Status, Verbinden/Trennen, Network wechseln und Dashboard öffnen.
 - Pakete: `.deb`, `.rpm`, AppImage. Der Daemon kommt mit systemd-Unit und Socket-Rechten über die Gruppe `warrener`.

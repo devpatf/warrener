@@ -78,6 +78,9 @@ type Daemon struct {
 	compat *fwcompat.Manager
 
 	ctl sync.Mutex // serialises control operations (IPC mutations, session start/stop)
+	// tokMu serialises OAuth refreshes: refresh tokens rotate, and presenting the same one
+	// twice (two concurrent callers) counts as reuse on the server and revokes the login.
+	tokMu sync.Mutex
 
 	mu       sync.Mutex
 	st       *state.State
@@ -103,6 +106,16 @@ type rtState struct {
 	userspace    bool
 	dnsWarned    bool
 	v4OnlyWarned bool
+
+	// Device-session renewal (renew.go).
+	renewing     bool      // POST /devices in flight: the agent token is about to rotate
+	renewedAt    time.Time // last successful renewal
+	renewRetryAt time.Time // earliest next attempt after a failure
+	renewErr     string    // last renewal failure, cleared on success
+
+	// Retrying a failed netmap apply (e.g. the host changed underneath us).
+	applyRetryAt time.Time
+	applyBackoff Backoff
 }
 
 type session struct {
@@ -193,7 +206,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	d.ctl.Unlock()
 
+	renewDone := make(chan struct{})
+	go func() {
+		defer close(renewDone)
+		d.renewLoop(ctx)
+	}()
+
 	<-ctx.Done()
+	<-renewDone
 	d.ctl.Lock()
 	d.stopSessionLocked(false)
 	d.ctl.Unlock()
@@ -307,16 +327,27 @@ func (d *Daemon) restartSessionLocked() {
 	d.startSessionLocked()
 }
 
-// agent returns an agent API client using the peer/gateway token.
+// agent returns an agent API client using the peer/gateway token. The token is read per
+// request, so a running poller picks up a token rotated by a session renewal.
 func (d *Daemon) agent() *api.Agent {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return api.NewAgent(d.st.ServerURL, api.StaticToken(d.st.AgentToken))
+	return api.NewAgent(d.st.ServerURL, agentTokenSource{d})
+}
+
+type agentTokenSource struct{ d *Daemon }
+
+func (a agentTokenSource) Token(context.Context) (string, error) {
+	a.d.mu.Lock()
+	defer a.d.mu.Unlock()
+	return a.d.st.AgentToken, nil
 }
 
 // userToken returns a valid OAuth access token of the device user,
 // refreshing (and persisting the rotated refresh token) when needed.
 func (d *Daemon) userToken(ctx context.Context) (string, error) {
+	d.tokMu.Lock()
+	defer d.tokMu.Unlock()
 	d.mu.Lock()
 	tok := d.st.OAuth
 	server, cid := d.st.ServerURL, d.st.OAuthClientID
@@ -416,6 +447,7 @@ func (d *Daemon) Status() ipc.Status {
 		t := *st.ExpiresAt
 		s.ExpiresAt = &t
 	}
+	s.AutoRenew = d.renewable(&st, &rt)
 	if st.PeerID != "" || rt.peerMap != nil {
 		p := &ipc.PeerInfo{ID: st.PeerID, Name: st.Name, IPv4: st.IPv4, IPv6: st.IPv6}
 		if pm := rt.peerMap; pm != nil {
@@ -493,6 +525,9 @@ func (d *Daemon) Status() ipc.Status {
 	}
 	if s.Error == "" && rt.lastErr != "" && s.State != ipc.StateConnected {
 		s.Error = rt.lastErr
+	}
+	if s.Error == "" && rt.renewErr != "" && s.State == ipc.StateExpired && s.AutoRenew {
+		s.Error = "renewing the session failed, retrying: " + rt.renewErr
 	}
 	return s
 }

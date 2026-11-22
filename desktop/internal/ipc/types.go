@@ -33,8 +33,11 @@ type Status struct {
 	Network   *NetworkRef `json:"network,omitempty"`
 	Gateway   *Gateway    `json:"gateway,omitempty"`
 	ExpiresAt *time.Time  `json:"expiresAt,omitempty"`
-	Error     string      `json:"error,omitempty"`
-	Version   string      `json:"version,omitempty"`
+	// AutoRenew: the daemon renews the device session by itself (it holds the user's login),
+	// so expiresAt is not a sign-in deadline.
+	AutoRenew bool   `json:"autoRenew,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Version   string `json:"version,omitempty"`
 }
 
 // Peer is this host's own peer as seen by the daemon.

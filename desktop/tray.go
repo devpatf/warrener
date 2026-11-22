@@ -88,6 +88,9 @@ func statusLabel(v app.View) (label string, icon []byte) {
 	case ipc.StateConnecting:
 		return "Connecting…" + net, trayIdle
 	case ipc.StateExpired:
+		if v.Status.AutoRenew {
+			return "Session expired, renewing…", trayAlert
+		}
 		return "Session expired, sign in again", trayAlert
 	case ipc.StateError:
 		return "Error: " + v.Status.Error, trayAlert
@@ -135,7 +138,8 @@ func (t *tray) render(v app.View) {
 		m.Add("Cancel sign-in").OnClick(func(*application.Context) { t.core.CancelLogin() })
 	} else {
 		text := "Connect"
-		if state == ipc.StateExpired || state == ipc.StateUnconfigured || state == ipc.StateLoggedOut {
+		renewable := v.Status != nil && v.Status.AutoRenew
+		if (state == ipc.StateExpired && !renewable) || state == ipc.StateUnconfigured || state == ipc.StateLoggedOut {
 			text = "Sign in and connect"
 		}
 		m.Add(text).SetEnabled(!busy && v.Daemon.Reachable && v.Config.ServerURL != "").OnClick(func(*application.Context) {

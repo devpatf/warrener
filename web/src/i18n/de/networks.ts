@@ -23,7 +23,7 @@ export const networks: NetworksMessages = {
     dnsZone: 'DNS-Zone',
     mtu: 'MTU',
     ttl: 'Device-Sitzung',
-    ttlHint: 'Wie lange das Device einer Person verbunden bleiben darf, bevor eine erneute Anmeldung nötig ist.',
+    ttlHint: 'Wie lange das Device einer Person ohne Kontakt zum Server verbunden bleibt. Devices verlängern sie automatisch, solange ihre Anmeldung gültig ist.',
     hours: 'Stunden',
     deviceGroups: 'Wer Devices verbinden darf',
     deviceGroupsHint: 'Mitglieder dieser Gruppen können mit ihren eigenen Computern beitreten.',

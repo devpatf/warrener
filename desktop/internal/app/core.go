@@ -265,9 +265,16 @@ func (c *Core) announceEnded(st *ipc.Status) {
 	}
 	c.endedFor = key
 	c.mu.Unlock()
-	if c.platform != nil {
-		c.platform.Notify("warrener-session-ended", "Warrener session ended", "Sign in again to reconnect.")
+	if c.platform == nil {
+		return
 	}
+	if st.AutoRenew {
+		// The daemon keeps trying to renew (typically the server was unreachable for a while).
+		c.platform.Notify("warrener-session-ended", "Warrener session ended",
+			"Warrener reconnects automatically as soon as the server is reachable.")
+		return
+	}
+	c.platform.Notify("warrener-session-ended", "Warrener session ended", "Sign in again to reconnect.")
 }
 
 // scheduleExpiryLocked (re)arms the timer for the "expires soon" notification.
@@ -277,7 +284,8 @@ func (c *Core) scheduleExpiryLocked() {
 		c.expiryTimer = nil
 	}
 	st := c.status
-	if st == nil || st.ExpiresAt == nil || st.State != ipc.StateConnected {
+	// With auto-renewal the daemon extends the session long before it ends; no reminder needed.
+	if st == nil || st.ExpiresAt == nil || st.State != ipc.StateConnected || st.AutoRenew {
 		return
 	}
 	exp := *st.ExpiresAt
@@ -358,7 +366,10 @@ func (c *Core) connect(ctx context.Context, networkID string) error {
 		c.saveLocked()
 	}
 	networkID = c.cfg.NetworkID
-	needLogin := c.status != nil && (c.status.State == ipc.StateExpired || c.status.State == ipc.StateUnconfigured)
+	// An expired session is tried with Up first: the daemon renews it with the stored login and
+	// only answers SESSION_EXPIRED when a new sign-in is really needed.
+	needLogin := c.status != nil && (c.status.State == ipc.StateUnconfigured ||
+		(c.status.State == ipc.StateExpired && !c.status.AutoRenew))
 	c.mu.Unlock()
 
 	if !needLogin {

@@ -86,6 +86,7 @@ export function App() {
   const left = Number.isFinite(exp) ? duration(exp - now) : '';
   const net = netName ?? t('network.default');
   const needsSignin = st?.state !== 'disconnected';
+  const autoRenew = !!st?.autoRenew;
 
   const toggle = () => {
     switch (phase) {
@@ -93,7 +94,8 @@ export function App() {
       case 'error':
         return run(() => bridge.connect(view.config.networkId ?? ''));
       case 'expired':
-        return run(() => bridge.login());
+        // With a stored login the daemon renews on connect; it falls back to the browser sign-in.
+        return run(() => (autoRenew ? bridge.connect(view.config.networkId ?? '') : bridge.login()));
       case 'signin':
         return run(() => bridge.cancelLogin());
       case 'connected':
@@ -108,9 +110,11 @@ export function App() {
     signin: { title: t('state.signin'), sub: t('state.signin.sub'), label: t('toggle.cancel') },
     connecting: { title: t('state.connecting'), sub: st?.gateway?.endpoint ? t('state.connecting.sub', { gateway: st.gateway.endpoint }) : net, label: t('toggle.disconnect') },
     disconnecting: { title: t('state.disconnecting'), sub: net, label: t('toggle.disconnect') },
-    connected: { title: t('state.connected'), sub: t('state.connected.sub', { network: net, left }), label: t('toggle.disconnect') },
+    connected: { title: t('state.connected'), sub: t(autoRenew ? 'state.connected.sub.auto' : 'state.connected.sub', { network: net, left }), label: t('toggle.disconnect') },
     expiring: { title: t('state.expiring'), sub: t('state.expiring.sub', { network: net, left }), label: t('toggle.disconnect') },
-    expired: { title: t('state.expired'), sub: t('state.expired.sub'), label: t('action.signin') },
+    expired: autoRenew
+      ? { title: t('state.expired'), sub: st?.error || t('state.expired.sub.auto'), label: t('action.reconnect') }
+      : { title: t('state.expired'), sub: t('state.expired.sub'), label: t('action.signin') },
     error: { title: t('state.error'), sub: st?.error || '', label: t('action.retry') },
   }[phase as Exclude<Phase, 'setup' | 'daemon'>];
 
@@ -184,7 +188,12 @@ export function App() {
                 {t('action.renew')}
               </button>
             )}
-            {phase === 'expired' && (
+            {phase === 'expired' && autoRenew && (
+              <button type="button" className="btn btn-primary" onClick={() => run(() => bridge.connect(view.config.networkId ?? ''))}>
+                {t('action.reconnect')}
+              </button>
+            )}
+            {phase === 'expired' && !autoRenew && (
               <button type="button" className="btn btn-primary" onClick={() => run(() => bridge.login())}>
                 {t('action.signin')}
               </button>
