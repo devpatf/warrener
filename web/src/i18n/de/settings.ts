@@ -81,5 +81,11 @@ export const settings: SettingsMessages = {
     confirmRevokeText: 'Skripte, die diesen Key verwenden, funktionieren sofort nicht mehr.',
     revoked: 'API-Key widerrufen',
     empty: 'Noch keine API-Keys.',
+    mcp: {
+      title: 'Claude Code (MCP)',
+      text: 'Verwalten Sie Warrener aus Claude Code oder einem anderen MCP-Client: Networks, Peers, Routen, Policies, Enrollment-Keys und mit dem Scope admin auch Benutzer und Gruppen. Erstellen Sie einen API-Key und setzen Sie ihn in diesen Befehl ein:',
+      hint: 'Die Scopes des Keys bestimmen, welche Tools angeboten werden (lesen: nur ansehen, schreiben: ändern, admin: Benutzer und Gruppen). Mit --scope user steht der Server in jedem Projekt zur Verfügung. Jede Änderung erscheint im Audit-Log.',
+      createdHint: 'Richtet Warrener mit diesem Key als MCP-Server ein.',
+    },
   },
 };

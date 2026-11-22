@@ -6,6 +6,7 @@ export const IS_MEMBER = 'wrn:member';
 export const IS_AGENT = 'wrn:agent';
 export const OPTIONAL_AUTH = 'wrn:optional-auth';
 export const REQUIRE_SCOPE = 'wrn:scope';
+export const SCOPES_IN_HANDLER = 'wrn:scopes-in-handler';
 
 /** No authentication. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -17,6 +18,8 @@ export const MemberAllowed = () => SetMetadata(IS_MEMBER, true);
 export const AgentRoute = () => SetMetadata(IS_AGENT, true);
 /** API keys need this scope (identity management requires 'admin'). */
 export const RequireScope = (scope: 'admin') => SetMetadata(REQUIRE_SCOPE, scope);
+/** The handler checks API key scopes itself (MCP: every call is a POST, scope depends on the tool). */
+export const ScopesInHandler = () => SetMetadata(SCOPES_IN_HANDLER, true);
 
 export const CurrentPrincipal = createParamDecorator(
   (_d: unknown, ctx: ExecutionContext): UserPrincipal => ctx.switchToHttp().getRequest<AppRequest>().principal!,

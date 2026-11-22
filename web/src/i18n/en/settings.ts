@@ -79,6 +79,12 @@ export const settings = {
     confirmRevokeText: 'Scripts using this key stop working immediately.',
     revoked: 'API key revoked',
     empty: 'No API keys yet.',
+    mcp: {
+      title: 'Claude Code (MCP)',
+      text: 'Manage Warrener from Claude Code or another MCP client: networks, peers, routes, policies, enrollment keys and, with the admin scope, users and groups. Create an API key and put it into this command:',
+      hint: 'The key’s scopes decide which tools are offered (read: look only, write: change, admin: users and groups). Add --scope user to use it in every project. Every change appears in the audit log.',
+      createdHint: 'Adds Warrener as an MCP server with this key.',
+    },
   },
 };
 export type SettingsMessages = typeof settings;

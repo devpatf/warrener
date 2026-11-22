@@ -375,3 +375,33 @@ install command):
 or `cli`; `format` is `deb`, `rpm` or `binary`; `name` is relative to `/downloads/`.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
 so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).
+
+## 8. MCP endpoint (`/api/v1/mcp`)
+
+[Model Context Protocol](https://modelcontextprotocol.io) server for admin actions (Claude Code, other MCP clients).
+Transport: **Streamable HTTP, stateless**: every message is a `POST /api/v1/mcp` with one JSON-RPC 2.0 message (or a
+batch); the answer is `application/json` (`200`), or `202` without body when only notifications/responses were sent.
+No `Mcp-Session-Id`, no SSE: `GET`/`DELETE` → `405`. Protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26`,
+`2024-11-05` (unknown → the newest is offered); an unsupported `MCP-Protocol-Version` header → `400`. A request with
+an `Origin` header other than `PUBLIC_URL`'s origin → `403` (DNS rebinding).
+Methods: `initialize`, `ping`, `tools/list`, `tools/call`; anything else → `-32601`.
+
+```bash
+claude mcp add --transport http warrener <PUBLIC_URL>/api/v1/mcp --header "Authorization: Bearer wrn_…"
+```
+
+- **Auth:** like the rest of `/api/v1`, **admin role** required (members → `403`). API keys: the scope check happens
+  per tool, not per HTTP method: `read` tools for any key, `write` tools need `write` or `admin`, identity tools
+  (users, groups) need `admin`. `tools/list` lists only the tools the caller may use; calling another one returns a
+  tool error. Admin sessions/OAuth tokens may use every tool.
+- **Tools** (`server/src/mcp/tools.ts`) call the same services as REST: same validation (the REST DTOs, unknown
+  arguments rejected), same audit events (actor = the API key/user). Read: `get_overview`, `list_networks`,
+  `get_network` (with segments and DNS records), `list_peers`, `get_peer`, `list_routes`, `list_policies`, `get_policy`,
+  `test_policy`, `list_gateways`, `list_enrollment_keys`, `list_audit_events`; `admin`: `list_users`, `list_groups`.
+  Write: `create/update/delete_network`, `create/update/delete_segment`, `create/delete_dns_record`, `update_peer`,
+  `set_peer_disabled`, `delete_peer`, `set_route_status`, `update_route`, `create/update/delete_policy`,
+  `update_gateway`, `create/revoke_enrollment_key`. Admin: `create/update/delete_user`, `create/update/delete_group`,
+  `set_group_members`. Not exposed: API keys, OIDC providers, gateway deletion.
+- **Results:** `{ content: [{ type: "text", text: <pretty JSON of the REST response> }] }`; deletions → `{"ok":true}`.
+  Domain errors (validation, 404, 409, missing scope) → `isError: true` with `message (CODE)` as text; protocol errors
+  (unknown tool, `arguments` not an object) → JSON-RPC error `-32602`.

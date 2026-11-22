@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Db, KYSELY } from '../database/database.module';
 import { sha256Hex } from '../crypto/crypto.service';
 import { forbidden, unauthorized } from '../common/errors';
-import { IS_AGENT, IS_MEMBER, IS_PUBLIC, OPTIONAL_AUTH, REQUIRE_SCOPE } from '../common/decorators';
+import { IS_AGENT, IS_MEMBER, IS_PUBLIC, OPTIONAL_AUTH, REQUIRE_SCOPE, SCOPES_IN_HANDLER } from '../common/decorators';
 import { AppRequest, UserPrincipal } from '../common/principal';
 import { AccessTokenService } from './access-token.service';
 import { SESSION_COOKIE, SessionsService } from './sessions.service';
@@ -56,7 +56,7 @@ export class AuthGuard implements CanActivate {
       const h = req.headers[CSRF_HEADER.toLowerCase()];
       if (h !== 'web') throw forbidden(`Missing ${CSRF_HEADER}: web header`, 'CSRF');
     }
-    if (principal.via === 'api_key') {
+    if (principal.via === 'api_key' && !this.meta<boolean>(SCOPES_IN_HANDLER, ctx)) {
       const scopes = principal.scopes ?? [];
       if (!SAFE.has(req.method) && !scopes.includes('write') && !scopes.includes('admin')) {
         throw forbidden('API key is read-only', 'INSUFFICIENT_SCOPE');

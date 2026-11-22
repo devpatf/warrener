@@ -5,7 +5,7 @@ import { CurrentActor } from '../common/decorators';
 import { Actor } from '../common/principal';
 import { GatewaysService } from './gateways.service';
 
-class UpdateGatewayDto {
+export class UpdateGatewayDto {
   @IsOptional() @IsString() @Length(1, 63) name?: string;
   @IsOptional() @Matches(/^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):\d{1,5}$/, { message: 'endpoint must be host:port' }) endpoint?: string;
 }

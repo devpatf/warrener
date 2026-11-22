@@ -15,6 +15,7 @@ import { PeersModule } from './peers/peers.module';
 import { PoliciesModule } from './policies/policies.module';
 import { EventsModule } from './events/events.module';
 import { OverviewModule } from './overview/overview.module';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { OverviewModule } from './overview/overview.module';
     PoliciesModule,
     EventsModule,
     OverviewModule,
+    McpModule,
   ],
   controllers: [HealthController],
 })

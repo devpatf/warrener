@@ -422,6 +422,9 @@ function OidcTab({ createSignal }: { createSignal: number }) {
 
 const KEY_EXPIRY: Record<string, number | null> = { '30d': 30, '90d': 90, never: null };
 
+/** `claude mcp add` for the admin MCP endpoint (contracts §8). */
+const mcpCommand = (token: string) => `claude mcp add --transport http warrener ${location.origin}/api/v1/mcp --header "Authorization: Bearer ${token}"`;
+
 function ApiKeysTab({ createSignal }: { createSignal: number }) {
   const { t } = useI18n();
   const k = t.settings.apiKeys;
@@ -506,6 +509,14 @@ function ApiKeysTab({ createSignal }: { createSignal: number }) {
           </div>
         )}
       </Card>
+      <Card>
+        <CardHeader title={k.mcp.title} icon="terminal" />
+        <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p className={L.secondary}>{k.mcp.text}</p>
+          <Command value={mcpCommand('wrn_…')} />
+          <p className={L.secondary}>{k.mcp.hint}</p>
+        </div>
+      </Card>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
@@ -534,6 +545,9 @@ function ApiKeysTab({ createSignal }: { createSignal: number }) {
             </Callout>
             <Command value={created.token} prompt="" />
             <Field label={k.example}>{() => <Command value={`curl -H "Authorization: Bearer ${created.token}" ${location.origin}/api/v1/peers`} />}</Field>
+            <Field label={k.mcp.title} hint={k.mcp.createdHint}>
+              {() => <Command value={mcpCommand(created.token!)} />}
+            </Field>
           </>
         ) : (
           <>

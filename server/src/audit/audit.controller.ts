@@ -4,7 +4,7 @@ import { IsISO8601, IsOptional, IsString } from 'class-validator';
 import { PageQuery } from '../common/pagination';
 import { AuditService } from './audit.service';
 
-class AuditQuery extends PageQuery {
+export class AuditQuery extends PageQuery {
   @IsOptional() @IsString() action?: string;
   @IsOptional() @IsString() actorId?: string;
   @IsOptional() @IsString() targetId?: string;

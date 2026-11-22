@@ -11,7 +11,7 @@ import { NetmapService } from '../netmap/netmap.service';
 import { PeersService } from './peers.service';
 import { resourcesFor } from './resources';
 
-class PeerQuery extends PageQuery {
+export class PeerQuery extends PageQuery {
   @IsOptional() @IsIn(['machine', 'device']) kind?: 'machine' | 'device';
   @IsOptional() @IsUUID() networkId?: string;
   @IsOptional() @IsString() @MaxLength(63) tag?: string;
@@ -21,7 +21,7 @@ class PeerQuery extends PageQuery {
   @IsOptional() @IsUUID() userId?: string;
 }
 
-class PatchPeerDto {
+export class PatchPeerDto {
   @IsOptional() @IsName() name?: string;
   @IsOptional() @IsTagList() tags?: string[];
 }

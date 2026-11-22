@@ -6,12 +6,12 @@ import { Actor, UserPrincipal } from '../common/principal';
 import { PageQuery } from '../common/pagination';
 import { RoutesService } from './routes.service';
 
-class RouteQuery extends PageQuery {
+export class RouteQuery extends PageQuery {
   @IsOptional() @IsIn(['pending', 'approved', 'rejected', 'disabled']) status?: string;
   @IsOptional() @IsUUID() networkId?: string;
   @IsOptional() @IsUUID() peerId?: string;
 }
-class PatchRouteDto {
+export class PatchRouteDto {
   @IsOptional() @IsIn(['masquerade', 'routed']) mode?: 'masquerade' | 'routed';
   @IsOptional() @IsString() @MaxLength(500) description?: string;
 }
