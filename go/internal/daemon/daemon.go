@@ -84,7 +84,7 @@ type Daemon struct {
 	rt       rtState
 	notifyCh chan struct{}
 
-	session *session
+	session *session // written with ctl and mu held; read under either
 	started time.Time
 }
 
@@ -272,7 +272,9 @@ func (d *Daemon) startSessionLocked() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &session{cancel: cancel, done: make(chan struct{})}
+	d.mu.Lock()
 	d.session = s
+	d.mu.Unlock()
 	go func() {
 		defer close(s.done)
 		d.runSession(ctx)
@@ -286,7 +288,9 @@ func (d *Daemon) stopSessionLocked(teardown bool) {
 	if s := d.session; s != nil {
 		s.cancel()
 		<-s.done
+		d.mu.Lock()
 		d.session = nil
+		d.mu.Unlock()
 	}
 	if teardown {
 		d.teardown(context.Background())
