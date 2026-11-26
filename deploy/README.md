@@ -13,11 +13,10 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | server + postgres, optional `gateway` profile — pulls the images from `ghcr.io` |
+| `docker-compose.yml` | server + postgres, optional `gateway` profile — pulls the images from `ghcr.io/devpatf` |
 | `docker-compose.build.yml` | overlay that builds the images from the checkout instead |
 | `.env.example` | every setting, copy to `.env` |
 | `setup.sh` | writes `.env` from `.env.example` with fresh secrets |
-| `ci-runner/` | the Gitea Actions runner on labhub (CD: images + staging) |
 | `server.Dockerfile` | server image: NestJS + dashboard + downloads (`wrn` binaries/packages, Warrener Desktop packages, `install.sh`); target `desktop-toolchain` = GTK4/WebKitGTK build image |
 | `wrn.Dockerfile` | agent image (used for the gateway) |
 | `systemd/wrn.service` | unit for `wrn daemon` on hosts (installed by `install.sh` and the packages) |
@@ -28,20 +27,19 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 ## 1. Server
 
 Requirements: Docker with Compose v2, a DNS name (e.g. `warrener.example.org`), a TLS reverse proxy
-(Caddy, Traefik, nginx …) forwarding to `127.0.0.1:3300`, and a Gitea token with `read:package` for the
-registry (`ghcr.io` is private). The host only needs four files from `deploy/`:
+(Caddy, Traefik, nginx …) forwarding to `127.0.0.1:3300`. The images are public on GitHub Container Registry,
+no login needed. The host only needs four files from `deploy/`:
 `docker-compose.yml`, `.env.example`, `setup.sh` (and this README).
 
 ```bash
 mkdir -p /opt/warrener && cd /opt/warrener          # copy the files here (or clone the repo, cd deploy)
 ./setup.sh https://warrener.example.org gw.example.org:51820   # → .env with fresh secrets
-docker login ghcr.io                        # user + read:package token
 docker compose up -d                                  # pulls warrener-server:$WARRENER_TAG + postgres
 docker compose ps                                     # server becomes "healthy" (GET /api/v1/health)
 ```
 
 Images (built by CI, see *CI/CD* below): `ghcr.io/devpatf/warrener-server` and
-`ghcr.io/devpatf/warrener-wrn`, tags `main` (last green main), `sha-<commit>`, and for releases
+`ghcr.io/devpatf/warrener-wrn` (linux/amd64 + linux/arm64), tags `main` (last green main), `sha-<commit>`, and for releases
 `<x.y.z>`, `<x.y>`, `latest`. Pick one with `WARRENER_TAG` in `.env`; pin a version for production.
 Update: `docker compose pull && docker compose up -d`.
 
@@ -158,29 +156,42 @@ then `cd deploy/packaging && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.y
 
 ## CI/CD
 
-Gitea Actions (`.gitea/workflows/`):
+GitHub Actions (`.github/workflows/`), images on GitHub Container Registry (`ghcr.io/devpatf/warrener-*`):
 
-| Workflow | Trigger | Runner | What |
-|---|---|---|---|
-| `ci.yml` jobs server, web, go, desktop, deploy-lint, e2e-typecheck | every push to `main`/`feat/**`, PRs | `ubuntu-latest` (shared runner on raven) | lint, tests, builds |
-| `ci.yml` → `images` | green push to `main` | `labhub` | builds `warrener-server` + `warrener-wrn` (amd64), pushes `:main` and `:sha-<commit>` |
-| `ci.yml` → `deploy-staging` | after `images` | `labhub` | `docker compose pull && up -d --wait` of `/opt/warrener-staging` |
-| `release.yml` | tag `v*` | `ubuntu-latest` | multi-arch images `:<x.y.z>`, `:<x.y>`, `:latest`; `wrn` + desktop `.deb`/`.rpm` on the release |
+| Workflow | Trigger | What |
+|---|---|---|
+| `ci.yml` jobs server, web, go, desktop, deploy-lint, e2e-typecheck | every push to `main`/`feat/**`, pull requests | lint, tests (server e2e against a Postgres service), builds |
+| `ci.yml` → `images` | green push to `main` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64, tags `:main` and `:sha-<commit>` |
+| `release.yml` | tag `v*` | images `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`), GitHub release with the `wrn` binaries, `wrn` + Warrener Desktop `.deb`/`.rpm` and `SHA256SUMS` |
 
-Repo secrets `REGISTRY_USER` / `REGISTRY_TOKEN` (Gitea token `warrener-ci`, scope `write:package`) are used
-for the registry login.
+No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). After the very
+first push of an image, check its visibility under *Packages* on GitHub and set it to **public** if it is not,
+so hosts can pull without logging in. Builds use the GitHub Actions cache (BuildKit `type=gha`); Go is
+cross-compiled on the build platform, only the Node production dependencies of the arm64 server image run
+under QEMU.
 
-**Runner on labhub** (`/opt/warrener-runner`, files in `ci-runner/`): `act_runner`, repo-scoped to
-`devpatf/warrener`, label `labhub`, capacity 1. Job containers use labhub's Docker daemon (socket mounted), each
-in its own bridge network — no host networking. To re-register: generate a token on cobalt
-(`docker exec -u git gitea gitea actions generate-runner-token --scope devpatf/warrener`), delete
-`data/.runner`, then `GITEA_RUNNER_REGISTRATION_TOKEN=… docker compose up -d`.
+### Releases
 
-**Staging on labhub** (`/opt/warrener-staging`, compose project `warrener-staging`):
-<http://192.0.2.103:3300>, gateway endpoint `192.0.2.103:51820`. The `.env` there holds the staging
-secrets (generated once with `setup.sh`, never in git); the deploy job copies `docker-compose.yml` from the
-commit, sets `WARRENER_TAG=sha-<commit>` in `.env` and brings the stack up. First admin: setup link in
-`docker compose -p warrener-staging logs server`. Gateway: create a `wgk_` key in the dashboard, then set
-`WARRENER_GATEWAY_KEY=…` and `COMPOSE_PROFILES=gateway` in `.env` (the next deploy starts it, or
-`docker compose up -d` there). The test lab uses the same ports: `test/lab/up.sh` stops staging,
-`test/lab/down.sh` starts it again, and the deploy job skips while the lab is running.
+1. Make sure `main` is green (the `ci` workflow), then tag the commit and push the tag:
+   ```bash
+   git switch main && git pull
+   git tag -a v0.2.0 -m "Warrener 0.2.0"
+   git push origin v0.2.0
+   ```
+   Pre-releases: `v0.3.0-rc.1` (no `:x.y` / `:latest` tags, marked as pre-release on GitHub).
+2. `release.yml` builds and pushes the images, then creates the GitHub release (generated notes from the
+   commits since the previous tag, plus the image names) with the packages attached. The binaries and
+   packages report the tag's version (`wrn version`, `GET /api/v1/health`).
+3. Roll out: `WARRENER_TAG=0.2.0` in `deploy/.env`, then `docker compose pull && docker compose up -d`.
+   Gateways running the `warrener-wrn` image follow the same tag; agents installed from packages update from
+   the server's `/downloads` (*Connect a device*) or the release assets.
+
+A failed release can be rerun from the Actions tab (*Re-run jobs*); an existing GitHub release only gets its
+assets replaced.
+
+### Staging
+
+Staging (labhub, `/opt/warrener-staging`) is not reachable from GitHub's runners, and the repository is public,
+so there is no self-hosted runner (fork pull requests could run code on it). Staging pulls instead:
+`WARRENER_TAG=main` in its `.env`, then `docker compose -p warrener-staging pull && docker compose -p
+warrener-staging up -d --wait`, by hand or from a timer on the host.

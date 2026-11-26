@@ -32,8 +32,8 @@ if [ "${RESUME:-0}" != 1 ]; then
   on_labedge "cd $REMOTE_DIR/labedge && $DC down -v -t 3 >/dev/null 2>&1 || true"
   on_labhub "cd $REMOTE_DIR/labhub && $DC --profile gateway down -v -t 3 >/dev/null 2>&1 || true"
   rm -f "$STATE/cookies" "$STATE/api-key" "$STATE/admin-password" "$STATE/machine-key"
-  on_labhub "cd $REMOTE_DIR/labhub && printf 'MASTER_ENCRYPTION_KEY=%s\nJWT_SECRET=%s\n' \
-    \"\$(head -c32 /dev/urandom | base64)\" \"\$(head -c48 /dev/urandom | base64 | tr -d '\n')\" > .env && chmod 600 .env \
+  on_labhub "cd $REMOTE_DIR/labhub && printf 'MASTER_ENCRYPTION_KEY=%s\nJWT_SECRET=%s\nLAB_HOST=%s\n' \
+    \"\$(head -c32 /dev/urandom | base64)\" \"\$(head -c48 /dev/urandom | base64 | tr -d '\n')\" $LABHUB_IP > .env && chmod 600 .env \
     && $DC up -d postgres server"
 fi
 retry 60 curl -fsS "$SRV/api/v1/health"; echo

@@ -1,4 +1,4 @@
-# Warrener lab — labhub (192.0.2.103): server + Postgres + gateway.
+# Warrener lab — labhub (LAN IP in LAB_HOST, written to .env by up.sh): server + Postgres + gateway.
 # Lives in /opt/warrener-lab/labhub; driven by test/lab/up.sh. Only TCP 3300 and UDP 51820 are published.
 name: warrener-lab
 
@@ -20,7 +20,7 @@ services:
     depends_on: { postgres: { condition: service_healthy } }
     environment:
       DATABASE_URL: postgres://warrener:warrener-lab@postgres:5432/warrener
-      PUBLIC_URL: http://192.0.2.103:3300
+      PUBLIC_URL: http://${LAB_HOST:-lab-host-unset}:3300
       MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?}
       JWT_SECRET: ${JWT_SECRET:?}
       RATE_LIMIT_DISABLED: "true"   # verify.sh logs in many times
@@ -39,7 +39,7 @@ services:
     environment:
       WARRENER_SERVER: http://server:3300
       WARRENER_ENROLL_KEY: ${GW_KEY:-}
-      WARRENER_ENDPOINT: 192.0.2.103:51820
+      WARRENER_ENDPOINT: ${LAB_HOST:-lab-host-unset}:51820
       WARRENER_LOG_LEVEL: debug
       LAB_DOCKER_FORWARD_DROP: "1"
     cap_add: [NET_ADMIN]

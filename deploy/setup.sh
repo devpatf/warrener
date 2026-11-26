@@ -1,7 +1,7 @@
 #!/bin/sh
 # Create deploy/.env for the registry stack with fresh secrets (never overwrites an existing .env).
 #   ./setup.sh https://warrener.example.org [gw.example.org:51820]
-#   docker login ghcr.io && docker compose up -d
+#   docker compose up -d
 set -eu
 cd "$(dirname "$0")"
 
@@ -23,4 +23,4 @@ sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
 
 echo "wrote $(pwd)/.env (PUBLIC_URL=$url, gateway endpoint $endpoint)"
 echo "back up MASTER_ENCRYPTION_KEY from it — it encrypts the secrets in the database"
-echo "next: docker login ghcr.io && docker compose up -d"
+echo "next: docker compose up -d"

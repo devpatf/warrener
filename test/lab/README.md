@@ -38,6 +38,10 @@ exercises wrn's iptables compatibility rules (see `go/internal/fwcompat`).
 From the workstation (needs ssh to both hosts as root, local Docker via sudo; never runs `wrn up/daemon`
 locally — the local `wrn` is only used as an admin CLI over HTTP):
 
+The addresses in this directory (`192.0.2.103` = labhub, `192.0.2.5` = labedge) are placeholders; pass the real
+hosts in the environment, e.g. `export LABHUB=root@<labhub-ip> LABEDGE=root@<labedge-ip>` (the server URL and the
+gateway endpoint follow from `LABHUB`; override with `LABHUB_IP` / `SRV`). For the browser e2e set `E2E_URL`.
+
 ```bash
 test/lab/up.sh          # build images (Go under the lock), ship, fresh DB, provision via API/CLI (~5 min)
 test/lab/verify.sh      # acceptance test (~9 min incl. waiting for the 5 min device session to expire)

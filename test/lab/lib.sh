@@ -3,9 +3,11 @@
 # Runs on the workstation: talks HTTP to the server and drives the containers over ssh.
 LAB_DIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$LAB_DIR/../.." && pwd)
+# The hosts' real addresses are not in git: LABHUB=root@<ip> LABEDGE=root@<ip> test/lab/up.sh (192.0.2.x are placeholders).
 LABHUB=${LABHUB:-root@192.0.2.103}
 LABEDGE=${LABEDGE:-root@192.0.2.5}
-SRV=${SRV:-http://192.0.2.103:3300}
+LABHUB_IP=${LABHUB_IP:-${LABHUB#*@}}   # LAN address of labhub: dashboard URL and gateway endpoint
+SRV=${SRV:-http://$LABHUB_IP:3300}
 REMOTE_DIR=/opt/warrener-lab
 # shellcheck disable=SC2034  # used by up.sh / down.sh
 STAGING_DIR=/opt/warrener-staging  # CD staging stack on labhub (stopped while the lab runs)
