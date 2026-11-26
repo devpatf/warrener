@@ -24,7 +24,7 @@ services:
       retries: 10
 
   server:
-    image: ${WARRENER_SERVER_IMAGE:-ghcr.io/devpatf/warrener-server}:${WARRENER_TAG:-main}
+    image: ${WARRENER_SERVER_IMAGE:-ghcr.io/devpatf/warrener-server}:${WARRENER_TAG:-latest}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -53,7 +53,7 @@ services:
   # WARRENER_GATEWAY_KEY (wgk_…); afterwards the token in the state volume is used.
   gateway:
     profiles: ["gateway"]
-    image: ${WARRENER_WRN_IMAGE:-ghcr.io/devpatf/warrener-wrn}:${WARRENER_TAG:-main}
+    image: ${WARRENER_WRN_IMAGE:-ghcr.io/devpatf/warrener-wrn}:${WARRENER_TAG:-latest}
     restart: unless-stopped
     command: ["--gateway"]
     depends_on:

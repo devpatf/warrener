@@ -437,7 +437,7 @@ The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
 |---|---|
 | `wrn-linux-amd64`, `wrn-linux-arm64` | static `wrn` binaries |
 | `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
-| `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm` | Warrener Desktop (absent when built with `DESKTOP=none`) |
+| `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm`, `warrener-desktop-linux-amd64.tar.gz` | Warrener Desktop (absent when built with `DESKTOP=none`; the tarball is not in `manifest.json`). GitHub releases carry the same files for amd64 and arm64 |
 | `install.sh`, `wrn.service`, `wrn@.service` | installer, unit and instance template unit (`install.sh --instance NAME`) |
 | `SHA256SUMS` | `sha256sum` of every file above |
 | `manifest.json` | what the dashboard offers (*Connect a device*) |

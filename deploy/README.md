@@ -39,8 +39,8 @@ docker compose ps                                     # server becomes "healthy"
 ```
 
 Images (built by CI, see *CI/CD* below): `ghcr.io/devpatf/warrener-server` and
-`ghcr.io/devpatf/warrener-wrn` (linux/amd64 + linux/arm64), tags `main` (last green main), `sha-<commit>`, and for releases
-`<x.y.z>`, `<x.y>`, `latest`. Pick one with `WARRENER_TAG` in `.env`; pin a version for production.
+`ghcr.io/devpatf/warrener-wrn` (linux/amd64 + linux/arm64), built for every release with the tags `<x.y.z>`, `<x.y>`
+and `latest`. Pick one with `WARRENER_TAG` in `.env` (default `latest`); pin a version for production.
 Update: `docker compose pull && docker compose up -d`.
 
 Back up `MASTER_ENCRYPTION_KEY` (it encrypts secrets in the database) and the `pgdata` volume.
@@ -89,7 +89,7 @@ docker run -d --name warrener-gateway --restart unless-stopped \
   -p 51820:51820/udp -v warrener-gateway:/var/lib/warrener \
   -e WARRENER_SERVER=https://warrener.example.org \
   -e WARRENER_ENROLL_KEY=wgk_… -e WARRENER_ENDPOINT=gw.example.org:51820 \
-  ghcr.io/devpatf/warrener-wrn:main --gateway
+  ghcr.io/devpatf/warrener-wrn:latest --gateway
 ```
 
 The dashboard shows the gateway as online once its first status report arrives.
@@ -180,31 +180,33 @@ then `cd deploy/packaging && VERSION=0.1.0 ARCH=amd64 nfpm package -f wrn.nfpm.y
 
 ## CI/CD
 
-GitHub Actions (`.github/workflows/`), images on GitHub Container Registry (`ghcr.io/devpatf/warrener-*`):
+GitHub Actions (`.github/workflows/`) run **only for release tags** — pushes to `main` and pull requests run
+nothing. Images go to GitHub Container Registry (`ghcr.io/devpatf/warrener-*`).
 
 | Workflow | Trigger | What |
 |---|---|---|
-| `ci.yml` jobs server, web, go, desktop, deploy-lint, e2e-typecheck | every push to `main`/`feat/**`, pull requests | lint, tests (server e2e against a Postgres service), builds |
-| `ci.yml` → `images` | green push to `main` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64, tags `:main` and `:sha-<commit>` |
-| `release.yml` | tag `v*` | images `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`), GitHub release with the `wrn` binaries, `wrn` + Warrener Desktop `.deb`/`.rpm` and `SHA256SUMS` |
+| `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint. Nothing is published if it fails |
+| `release.yml` → `images` | after `checks` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64: `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`) |
+| `release.yml` → `desktop` | after `checks` | Warrener Desktop `.deb`, `.rpm` and binary tarball, natively on amd64 and arm64 runners |
+| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `SHA256SUMS` |
+| `ci.yml` | by hand (*Actions → ci → Run workflow*) | the checks alone, e.g. before tagging |
 
-No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). After the very
-first push of an image, check its visibility under *Packages* on GitHub and set it to **public** if it is not,
-so hosts can pull without logging in. Builds use the GitHub Actions cache (BuildKit `type=gha`); Go is
+No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). The packages are
+public, hosts pull without logging in. Builds use the GitHub Actions cache (BuildKit `type=gha`); Go is
 cross-compiled on the build platform, only the Node production dependencies of the arm64 server image run
-under QEMU.
+under QEMU; the desktop app (cgo, GTK4/WebKitGTK) builds natively per architecture.
 
 ### Releases
 
-1. Make sure `main` is green (the `ci` workflow), then tag the commit and push the tag:
+1. Optionally run the checks first (*Actions → ci → Run workflow*), then tag the commit and push the tag:
    ```bash
    git switch main && git pull
    git tag -a v0.2.0 -m "Warrener 0.2.0"
    git push origin v0.2.0
    ```
    Pre-releases: `v0.3.0-rc.1` (no `:x.y` / `:latest` tags, marked as pre-release on GitHub).
-2. `release.yml` builds and pushes the images, then creates the GitHub release (generated notes from the
-   commits since the previous tag, plus the image names) with the packages attached. The binaries and
+2. `release.yml` runs the checks, builds and pushes the images and the desktop app, then creates the GitHub
+   release (generated notes from the commits since the previous tag, plus the image names) with the files attached. The binaries and
    packages report the tag's version (`wrn version`, `GET /api/v1/health`).
 3. Roll out: `WARRENER_TAG=0.2.0` in `deploy/.env`, then `docker compose pull && docker compose up -d`.
    Gateways running the `warrener-wrn` image follow the same tag; agents installed from packages update from
@@ -217,5 +219,6 @@ assets replaced.
 
 Staging (labhub, `/opt/warrener-staging`) is not reachable from GitHub's runners, and the repository is public,
 so there is no self-hosted runner (fork pull requests could run code on it). Staging pulls instead:
-`WARRENER_TAG=main` in its `.env`, then `docker compose -p warrener-staging pull && docker compose -p
-warrener-staging up -d --wait`, by hand or from a timer on the host.
+`WARRENER_TAG=latest` (or a release) in its `.env`, then `docker compose -p warrener-staging pull && docker compose
+-p warrener-staging up -d --wait`, by hand or from a timer on the host. To try an unreleased commit there, build
+the images locally (*Building the images locally*) and ship them with `docker save | ssh … docker load`.

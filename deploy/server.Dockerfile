@@ -8,9 +8,12 @@
 #     --build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMIT=$(git rev-parse --short HEAD) -t warrener/server .
 # --build-arg DESKTOP=none skips Warrener Desktop (the GTK4/WebKitGTK toolchain is large).
 # --target desktop-toolchain is the toolchain image desktop/scripts/build-in-docker.sh uses.
+# --target desktop-dist --build-arg DESKTOP_ARCH=arm64 -o type=local,dest=dist exports only the Warrener Desktop
+# packages + binary tarball for that architecture (release workflow; build natively, cgo does not cross-compile).
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
 ARG DESKTOP=build
+ARG DESKTOP_ARCH=amd64
 # Build stages run on the build platform (dashboard/TypeScript output is platform-independent, wrn is
 # cross-compiled); only prod-deps (native modules) and the runtime use the target platform.
 
@@ -60,8 +63,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     else echo "go/ not present: image ships without wrn binaries"; fi
 
 # ── Warrener Desktop toolchain (Wails v3, GTK4 + WebKitGTK 6.0, nfpm) ─────────
-FROM --platform=linux/amd64 ${NODE_IMAGE} AS desktop-node
-FROM --platform=linux/amd64 golang:1.27-trixie AS desktop-toolchain
+FROM --platform=linux/${DESKTOP_ARCH} ${NODE_IMAGE} AS desktop-node
+FROM --platform=linux/${DESKTOP_ARCH} golang:1.27-trixie AS desktop-toolchain
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libx11-dev \
@@ -85,19 +88,26 @@ ENV GOTOOLCHAIN=local \
     HOME=/tmp
 WORKDIR /src
 
-# ── Warrener Desktop packages (amd64; tests run in CI, not here) ─────────────
+# ── Warrener Desktop packages + binary tarball (DESKTOP_ARCH; tests run in CI, not here) ──
 FROM desktop-toolchain AS desktop-build
 ARG VERSION=""
 ARG COMMIT=""
+ARG DESKTOP_ARCH
 COPY go /src/go
 COPY desktop /src/desktop
 COPY package.json /src/package.json
 RUN --mount=type=cache,target=/cache \
-    . /src/desktop/scripts/pkg-version.sh && export VERSION="$PKG_VERSION" \
+    . /src/desktop/scripts/pkg-version.sh && export VERSION="$PKG_VERSION" ARCH="$DESKTOP_ARCH" \
  && SKIP_TESTS=1 GOFLAGS=-p=4 /src/desktop/scripts/build-linux.sh \
  && mkdir -p /out && for f in /src/desktop/build/packages/*; do \
-      case $f in *.deb) cp "$f" /out/warrener-desktop-amd64.deb ;; *.rpm) cp "$f" /out/warrener-desktop-amd64.rpm ;; esac; \
-    done && ls -la /out
+      case $f in *.deb) cp "$f" "/out/warrener-desktop-$ARCH.deb" ;; *.rpm) cp "$f" "/out/warrener-desktop-$ARCH.rpm" ;; esac; \
+    done \
+ && sh /src/desktop/scripts/tarball.sh "/out/warrener-desktop-linux-$ARCH.tar.gz" \
+ && ls -la /out
+
+# Only the desktop files (release workflow: -o type=local).
+FROM scratch AS desktop-dist
+COPY --from=desktop-build /out/ /
 
 FROM ${GO_IMAGE} AS desktop-none
 RUN mkdir -p /out

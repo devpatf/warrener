@@ -1,17 +1,28 @@
-# Release: a version tag (v1.2.3, pre-releases like v1.3.0-rc.1) builds multi-arch images
-# ghcr.io/<owner>/warrener-{server,wrn}:1.2.3, :1.2 and :latest (not for pre-releases) and publishes a GitHub
-# release with the wrn binaries, wrn + Warrener Desktop .deb/.rpm and SHA256SUMS (taken from the server image,
-# which carries every download, contracts §7). See deploy/README.md → Releases.
+# Release: a version tag (v1.2.3, pre-releases like v1.3.0-rc.1) is the only thing that runs CI/CD here.
+#   1. checks      — the full ci.yml (lint, tests, builds); nothing is published if it fails
+#   2. images      — ghcr.io/<owner>/warrener-{server,wrn}:1.2.3, :1.2 and :latest (not for pre-releases),
+#                    linux/amd64 + linux/arm64
+#   3. desktop     — Warrener Desktop .deb/.rpm + binary tarball, built natively on amd64 and arm64 runners
+#   4. release     — GitHub release with the wrn binaries + packages (from the server image, contracts §7),
+#                    the desktop files and SHA256SUMS
+# See deploy/README.md → Releases.
 name: release
 
 on:
   push:
     tags: ["v*"]
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   version:
     runs-on: ubuntu-latest
     outputs:
@@ -32,7 +43,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   images:
-    needs: [version]
+    needs: [checks, version]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -82,8 +93,45 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           tags: ${{ steps.tags.outputs.list }}
 
+  desktop:
+    needs: [checks, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # GTK4/WebKitGTK cgo build inside the toolchain image, natively for the runner's architecture.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/server.Dockerfile
+          target: desktop-dist
+          build-args: |
+            DESKTOP_ARCH=${{ matrix.arch }}
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          outputs: type=local,dest=dist
+          cache-from: type=gha,scope=desktop-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=desktop-${{ matrix.arch }}
+      - name: check the binary's architecture
+        run: |
+          ls -la dist
+          tar -xzf "dist/warrener-desktop-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
+          file "$RUNNER_TEMP/warrener-desktop-linux-${{ matrix.arch }}/bin/warrener-desktop" | tee /dev/stderr \
+            | grep -q "$([ "${{ matrix.arch }}" = amd64 ] && echo x86-64 || echo aarch64)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
   github-release:
-    needs: [version, images]
+    needs: [version, images, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -94,7 +142,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: downloads from the server image
+      - name: wrn binaries + packages from the server image
         env:
           IMG: ${{ needs.version.outputs.prefix }}-server:${{ needs.version.outputs.version }}
         run: |
@@ -102,7 +150,17 @@ jobs:
           cid=$(docker create --platform linux/amd64 "$IMG")
           mkdir -p dist && docker cp "$cid:/app/downloads/." dist/
           docker rm -f "$cid" >/dev/null
-          cd dist && rm -f install.sh wrn.service manifest.json && sha256sum -c SHA256SUMS --ignore-missing && ls -la
+          cd dist && sha256sum -c SHA256SUMS --ignore-missing
+          # Desktop files come from the native builds below (both architectures); the installer and units are
+          # served by every Warrener server itself.
+          rm -f install.sh wrn.service wrn@.service manifest.json SHA256SUMS warrener-desktop-*
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,11 +169,16 @@ jobs:
           PREFIX: ${{ needs.version.outputs.prefix }}
         run: |
           cat > notes.md <<NOTES
-          **Images:** \`$PREFIX-server:$V\`, \`$PREFIX-wrn:$V\` (linux/amd64, linux/arm64)
+          **Images** (linux/amd64, linux/arm64): \`$PREFIX-server:$V\` · \`$PREFIX-wrn:$V\`
 
-          Upgrade: set \`WARRENER_TAG=$V\` in \`deploy/.env\`, then \`docker compose pull && docker compose up -d\`.
+          **Server:** set \`WARRENER_TAG=$V\` in \`deploy/.env\`, then \`docker compose pull && docker compose up -d\`
+          (first install: \`deploy/README.md\`).
+          **Agent (wrn):** \`curl -fsSL https://<your-server>/install.sh | sudo sh\`, or the \`wrn-<arch>.deb/.rpm\` /
+          static \`wrn-linux-<arch>\` below.
+          **Warrener Desktop (Linux):** \`warrener-desktop-<arch>.deb/.rpm\`, or the \`warrener-desktop-linux-<arch>.tar.gz\`
+          (needs GTK 4, WebKitGTK 6.0 and the wrn agent).
           NOTES
-          flags=(--repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes --verify-tag)
+          flags=(--repo "$GITHUB_REPOSITORY" --title "Warrener $V" --notes-file notes.md --generate-notes --verify-tag)
           [ "$PRE" = true ] && flags+=(--prerelease)
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
