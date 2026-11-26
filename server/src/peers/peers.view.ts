@@ -46,6 +46,7 @@ export function toPeer(r: Row, defaultGatewayId: string | null) {
     userDisplayName: r.user_display_name ?? undefined,
     os: r.os ?? undefined,
     version: r.version ?? undefined,
+    provisioning: r.provisioning,
     status: effectiveStatus(r),
     online: isOnline(r),
     expiresAt: iso(r.expires_at),

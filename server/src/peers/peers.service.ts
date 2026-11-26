@@ -131,7 +131,8 @@ export class PeersService implements OnModuleInit, OnModuleDestroy {
     await this.tx.run(async (ctx) => {
       const p = await this.row(id, ctx.trx);
       if (ownerId && (p.kind !== 'device' || p.user_id !== ownerId)) throw notFound('Device not found');
-      if (p.kind === 'device') {
+      // Agent devices only lose their session; a config peer has no session to renew and goes away.
+      if (p.kind === 'device' && p.provisioning === 'agent') {
         await this.endSessionTx(ctx, p, actor, 'device.disconnect');
         return;
       }
@@ -166,7 +167,7 @@ export class PeersService implements OnModuleInit, OnModuleDestroy {
     const token = generateToken('wpt_');
     if (existing) {
       // Re-enrollment of the same machine (same key, same network) rotates its token.
-      if (existing.kind !== 'machine' || existing.network_id !== m.networkId) {
+      if (existing.kind !== 'machine' || existing.network_id !== m.networkId || existing.provisioning !== 'agent') {
         throw conflict('This public key is already in use', 'PUBLIC_KEY_IN_USE');
       }
       const p = await trx
@@ -243,7 +244,7 @@ export class PeersService implements OnModuleInit, OnModuleDestroy {
       const token = generateToken('wpt_');
       const existing = await trx.selectFrom('peers').selectAll().where('public_key', '=', b.publicKey).forUpdate().executeTakeFirst();
       if (existing) {
-        if (existing.kind !== 'device' || existing.user_id !== user.id) throw conflict('This public key is already in use', 'PUBLIC_KEY_IN_USE');
+        if (existing.kind !== 'device' || existing.user_id !== user.id || existing.provisioning !== 'agent') throw conflict('This public key is already in use', 'PUBLIC_KEY_IN_USE');
         if (existing.status === 'disabled') throw forbidden('This device has been disabled by an administrator', 'PEER_DISABLED');
         if (existing.network_id === networkId) {
           const p = await trx

@@ -7,6 +7,8 @@ import { useConfirm } from '../../ui/Dialog';
 import type { MenuItem } from '../../ui/Menu';
 import { useToast } from '../../ui/Toast';
 
+export const removeIcon = (peer: Peer) => (peer.kind === 'machine' || peer.provisioning === 'config' ? ('trash' as const) : ('logout' as const));
+
 export function usePeerActions() {
   const t = useT();
   const p = t.peers;
@@ -31,12 +33,14 @@ export function usePeerActions() {
     await run(() => api.post(`/peers/${peer.id}/disable`), p.disabledToast(peer.name));
   };
   const enable = (peer: Peer) => run(() => api.post(`/peers/${peer.id}/enable`), p.enabledToast(peer.name));
+  const removeLabel = (peer: Peer) => (peer.provisioning === 'config' ? p.wireguard.remove : peer.kind === 'machine' ? p.actions.remove : p.actions.endSession);
   const remove = async (peer: Peer): Promise<boolean> => {
     const machine = peer.kind === 'machine';
+    const config = peer.provisioning === 'config';
     const ok = await confirm({
-      title: machine ? p.confirmRemove(peer.name) : p.confirmEnd(peer.name),
-      message: machine ? p.confirmRemoveText : p.confirmEndText,
-      confirmLabel: machine ? p.actions.remove : p.actions.endSession,
+      title: config ? p.wireguard.confirmRemove(peer.name) : machine ? p.confirmRemove(peer.name) : p.confirmEnd(peer.name),
+      message: config ? p.wireguard.confirmRemoveText : machine ? p.confirmRemoveText : p.confirmEndText,
+      confirmLabel: removeLabel(peer),
       danger: true,
       typeToConfirm: machine ? peer.name : undefined,
     });
@@ -51,13 +55,13 @@ export function usePeerActions() {
       ? { label: p.actions.enable, icon: 'power' as const, onSelect: () => void enable(peer) }
       : { label: p.actions.disable, icon: 'pause' as const, onSelect: () => void disable(peer) },
     {
-      label: peer.kind === 'machine' ? p.actions.remove : p.actions.endSession,
-      icon: peer.kind === 'machine' ? ('trash' as const) : ('logout' as const),
+      label: removeLabel(peer),
+      icon: removeIcon(peer),
       danger: true,
       separatorBefore: true,
       onSelect: () => void remove(peer),
     },
   ];
 
-  return { disable, enable, remove, menu };
+  return { disable, enable, remove, menu, removeLabel };
 }

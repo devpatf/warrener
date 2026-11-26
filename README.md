@@ -12,6 +12,8 @@ may reach what — enforced at the gateway, default deny.
 - **Gateway** — the hub. Terminates all WireGuard tunnels, routes between peers, enforces policies with nftables, answers DNS.
 - **Machine** — a server or VM, enrolled once with an enrollment key (`wrn up --key wek_…`).
 - **Device** — a person's computer, connected after a browser login (local account or OIDC), with an expiring session.
+- **WireGuard config** — for hosts that cannot run `wrn` (NAS, router) and for phones with the WireGuard app: the
+  dashboard generates the key pair in the browser and hands out a `.conf` file and a QR code. No agent needed.
 - **Route** — a subnet (e.g. a home LAN) that a machine advertises and an admin approves.
 - **Policy** — `source → destination : services`. Sources/destinations can be users, groups, peers, tags, segments, networks or routes.
 

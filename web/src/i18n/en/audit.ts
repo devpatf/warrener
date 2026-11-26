@@ -79,6 +79,8 @@ export const audit = {
     'peer.delete': 'removed peer',
     'peer.ephemeral_remove': 'removed ephemeral peer',
     'peer.reenroll': 're-enrolled',
+    'peer.create_config': 'created a WireGuard config for',
+    'peer.rotate_key': 'issued a new WireGuard key for',
     'policy.apply': 'applied policies',
     'route.update': 'updated route',
     'route.withdraw': 'withdrew route',

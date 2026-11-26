@@ -1,6 +1,6 @@
 import { compile } from '../policies/compiler/compile';
 import { fixture, IDS } from '../policies/compiler/fixture';
-import { buildGatewayMap, buildPeerMap } from './build';
+import { buildGatewayMap, buildPeerMap, buildWireGuardConfig } from './build';
 import { canonicalJson, mapHash } from './canonical';
 
 describe('canonical JSON', () => {
@@ -85,5 +85,30 @@ describe('GatewayMap', () => {
     s.policies.find((p) => p.name === 'monitoring')!.services = [{ protocol: 'tcp', ports: '9100,9101' }];
     const h2 = mapHash(buildPeerMap(s, compile(s), IDS.labbox));
     expect(h2).toBe(h1);
+  });
+});
+
+describe('WireGuardConfig', () => {
+  const snap = fixture();
+  const compiled = compile(snap);
+  it('takes interface, DNS and gateway from the PeerMap', () => {
+    const c = buildWireGuardConfig(snap, compiled, IDS.aliceLaptop)!;
+    const m = buildPeerMap(snap, compiled, IDS.aliceLaptop)!;
+    expect(c.addresses).toEqual(['100.64.1.1/32', 'fd3a:12:34:101::1/128']);
+    expect(c.mtu).toBe(1380);
+    expect(c.dns).toEqual(m.dns);
+    expect(c.gateway).toEqual({ publicKey: m.gateway!.publicKey, endpoint: 'gw.example.org:51820', keepaliveSeconds: 25 });
+    expect(c.allowedIPs).toEqual(m.gateway!.allowedIPs);
+  });
+  it('overlay covers every network and approved routes of other active peers', () => {
+    const c = buildWireGuardConfig(snap, compiled, IDS.aliceLaptop)!;
+    expect(c.overlayIPs).toEqual(['100.64.0.0/15', '192.168.1.0/24', 'fd3a:12:34:100::/56', 'fd3a:12:34:200::/56']);
+    // the router's own approved route is not routed back into the tunnel
+    expect(buildWireGuardConfig(snap, compiled, IDS.router)!.overlayIPs).not.toContain('192.168.1.0/24');
+  });
+  it('is null without a gateway', () => {
+    const s = fixture();
+    s.gateways = [];
+    expect(buildWireGuardConfig(s, compile(s), IDS.cobalt)).toBeNull();
   });
 });

@@ -12,6 +12,11 @@ export const member = {
     confirm: (n: string) => `Disconnect ${n}?`,
     confirmText: 'The device leaves the network now. Sign in on it again to reconnect.',
     disconnected: 'Device disconnected',
+    addPhone: 'Add phone',
+    configValid: 'Config',
+    noExpiry: 'no expiry',
+    configExpired: 'Config expired: issue a new one.',
+    removed: 'Device removed',
   },
   resources: {
     title: 'My resources',
@@ -47,6 +52,9 @@ export const member = {
     networks: 'Networks you may join',
     noNetworks: 'You are not allowed to connect devices to any network yet.',
     session: (d: string) => `sessions last ${d}`,
+    phone: 'Phone & tablet',
+    phoneText: 'With the official WireGuard app: scan a QR code and the phone is in the network. No Warrener sign-in on the phone.',
+    phoneButton: 'Create QR code',
   },
 };
 export type MemberMessages = typeof member;

@@ -56,6 +56,7 @@ type PeerKind = 'machine' | 'device';
 type PeerStatus = 'active' | 'expired' | 'disabled';
 interface Peer { id: string; kind: PeerKind; networkId: string; segmentId: string; gatewayId?: string; // absent while no gateway is enrolled
   name: string; hostname: string; publicKey: string; ipv4: string; ipv6: string; tags: string[];
+  provisioning: 'agent' | 'config';  // 'config': plain WireGuard with a config file from the dashboard, no agent
   userId?: string; userDisplayName?: string; os?: string; version?: string; status: PeerStatus;
   online: boolean;               // lastHandshakeAt within 180 s
   expiresAt?: string; lastSeenAt?: string; lastHandshakeAt?: string; endpoint?: string;
@@ -141,8 +142,13 @@ GET    /networks/:id/dns-records   POST /networks/:id/dns-records   DELETE /dns-
 
 GET    /peers?kind=&networkId=&tag=&status=&online=&search=&userId=
 GET    /peers/:id   PATCH /peers/:id { name?, tags? }   POST /peers/:id/disable  POST /peers/:id/enable
-DELETE /peers/:id   (machines: removes; devices: ends session)
+DELETE /peers/:id   (machines and config peers: removes; agent devices: ends session)
 GET    /me/devices (member)   DELETE /me/devices/:id
+POST   /peers/wireguard { kind: 'machine'|'device', name, publicKey, networkId, segmentId?, tags? (machine),
+         userId? (device; default: the caller), expiresAt? }                    → 201 WireGuardConfigResponse
+POST   /peers/:id/wireguard     { publicKey, expiresAt?: string | null }        → 200 WireGuardConfigResponse
+POST   /me/devices/wireguard (member) { name, publicKey, networkId?, expiresAt? } → 201 WireGuardConfigResponse
+POST   /me/devices/:id/wireguard (member, own config devices) { publicKey, expiresAt?: string | null } → 200 …
 GET    /me/resources?peerId= → { items: { name, dnsName?, address, cidr?, services: Service[], via: 'peer'|'route' }[] }
 
 GET    /enrollment-keys   POST /enrollment-keys { kind, name, networkId?, segmentId?, reusable, maxUses?,
@@ -171,6 +177,35 @@ GET    /events   (SSE, cookie or bearer) — event names + data:
   audit           AuditEvent
   (heartbeat comment every 25 s)
 ```
+
+### WireGuard configs (peers without agent)
+
+For hosts that cannot run `wrn` (NAS, router, appliance) and for
+phones/tablets with the official WireGuard app. The dashboard generates the key pair in the browser (X25519,
+`crypto.getRandomValues`) and sends only the public key; the private key never reaches the server, so the
+config exists once, in the browser (file download + QR code). The `…/:id/wireguard` calls replace the key of a
+config peer (old config stops working at once; name, addresses and policies stay); `expiresAt` absent = keep,
+`null` = no expiry; an expired peer becomes active again with a future/no expiry. Config peers have no agent
+token: no netmap, no `/status`; handshake and traffic come from the gateway's status like for any peer. Devices
+count as the user's devices for `user`/`group` selectors and go inactive with their owner; members create them
+only in joinable networks (`403 NOT_ALLOWED_IN_NETWORK`, `409 NO_JOINABLE_NETWORK`). Errors: `409 NO_GATEWAY`,
+`409 PUBLIC_KEY_IN_USE` (also against gateways), `409 NAME_TAKEN`, `409 NOT_A_CONFIG_PEER` (rotating an agent
+peer), `400 NOT_A_DEVICE` (`userId` on a machine). An agent cannot enroll/connect with a config peer's key.
+Audit: `peer.create_config`, `peer.rotate_key`.
+```ts
+interface WireGuardConfigResponse { peer: Peer; wireguard: {
+  addresses: string[];                 // ["100.64.1.7/32", "fd3a:12:34:101::7/128"]
+  mtu: number;                         // network MTU
+  dns: { servers: string[]; searchDomains: string[] };   // as in the PeerMap
+  gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number };
+  allowedIPs: string[];                // what the peer may reach now (PeerMap gateway.allowedIPs)
+  overlayIPs: string[];                // all network prefixes + approved routes of other active peers, aggregated
+} }
+```
+The dashboard renders a wg-quick file from it (`[Interface]` PrivateKey/Address/DNS/MTU, one `[Peer]` = the
+gateway with `AllowedIPs` = `overlayIPs` by default, the gateway firewall still enforces the policies; or
+`allowedIPs`, which goes stale when policies change). File name `wrn-<network-slug>` (≤ 15 chars, the wg-quick
+interface name).
 
 ## 3. OAuth 2.0 authorization server
 
@@ -352,7 +387,8 @@ Decisions the server made where the sections above were open; clients can rely o
   `INSUFFICIENT_SCOPE`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `TOTP_REQUIRED`, `TOTP_INVALID`, `ACCOUNT_PENDING`,
   `ACCOUNT_DISABLED`, `SETUP_DONE`, `LAST_ADMIN`, `ALREADY_EXISTS`, `NAME_TAKEN`, `PREFIX_OVERLAP`, `ROUTE_OVERLAP`,
   `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
-  `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`.
+  `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`, `NO_GATEWAY`,
+  `NOT_A_CONFIG_PEER`, `NOT_A_DEVICE`, `USER_REQUIRED`.
 
 ## 7. Downloads (`DOWNLOADS_DIR`)
 

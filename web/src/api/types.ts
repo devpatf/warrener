@@ -93,6 +93,8 @@ export interface Segment {
 
 export type PeerKind = 'machine' | 'device';
 export type PeerStatus = 'active' | 'expired' | 'disabled';
+/** 'agent' = runs wrn / Warrener Desktop; 'config' = plain WireGuard with a config file from the dashboard. */
+export type PeerProvisioning = 'agent' | 'config';
 export interface Peer {
   id: string;
   kind: PeerKind;
@@ -105,6 +107,7 @@ export interface Peer {
   ipv4: string;
   ipv6: string;
   tags: string[];
+  provisioning: PeerProvisioning;
   userId?: string | null;
   userDisplayName?: string | null;
   os?: string | null;
@@ -120,6 +123,20 @@ export interface Peer {
   routeIds: string[];
   dnsName: string;
   createdAt: string;
+}
+
+/** POST /peers/wireguard, /me/devices/wireguard and the …/:id/wireguard rotations (contracts §2). */
+export interface WireGuardConfig {
+  addresses: string[];
+  mtu: number;
+  dns: { servers: string[]; searchDomains: string[] };
+  gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number };
+  allowedIPs: string[];
+  overlayIPs: string[];
+}
+export interface ConfigPeerResponse {
+  peer: Peer;
+  wireguard: WireGuardConfig;
 }
 
 export interface EnrollmentKey {

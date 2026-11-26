@@ -96,7 +96,7 @@ export function PeerTable({
                       <span className={L.cellTitle}>{p.name}</span>
                       <span className={L.cellSub}>
                         <span className={`${L.showSm} mono`}>{p.ipv4} · </span>
-                        {[p.hostname !== p.name ? p.hostname : null, p.os].filter(Boolean).join(' · ')}
+                        {[p.hostname !== p.name ? p.hostname : null, p.provisioning === 'config' ? t.peers.wireguard.badge : p.os].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                     {p.status !== 'active' && <Badge tone={p.status === 'disabled' ? 'error' : 'warn'}>{t.common.peerStatus[p.status]}</Badge>}
@@ -121,7 +121,7 @@ export function PeerTable({
                 )}
                 {kind === 'device' && (
                   <td className={`${L.hideMd} ${L.nowrap} ${L.secondary}`}>
-                    {p.expiresAt ? (new Date(p.expiresAt) > new Date() ? t.peers.sessionEnds(formatRelative(p.expiresAt)) : t.peers.sessionEnded) : t.peers.noSession}
+                    {p.expiresAt ? (new Date(p.expiresAt) > new Date() ? t.peers.sessionEnds(formatRelative(p.expiresAt)) : t.peers.sessionEnded) : p.provisioning === 'config' ? t.peers.wireguard.noExpiry : t.peers.noSession}
                   </td>
                 )}
                 <td className={`${L.hideSm} ${L.nowrap} ${L.secondary}`}>

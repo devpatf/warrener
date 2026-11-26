@@ -9,6 +9,7 @@ import { IsName, IsTagList } from '../common/validation';
 import { notFound } from '../common/errors';
 import { NetmapService } from '../netmap/netmap.service';
 import { PeersService } from './peers.service';
+import { ConfigPeersService, CreateConfigPeerDto, CreateOwnConfigDeviceDto, RotateConfigDto } from './config-peers.service';
 import { resourcesFor } from './resources';
 
 export class PeerQuery extends PageQuery {
@@ -35,9 +36,19 @@ const Id = () => Param('id', new ParseUUIDPipe());
 @ApiTags('peers')
 @Controller('api/v1/peers')
 export class PeersController {
-  constructor(private readonly svc: PeersService) {}
+  constructor(
+    private readonly svc: PeersService,
+    private readonly configs: ConfigPeersService,
+  ) {}
   @Get() list(@Query() q: PeerQuery) {
     return this.svc.list(q);
+  }
+  /** Peer without agent; the body carries the public key of a key pair generated in the browser. */
+  @Post('wireguard') createConfig(@Body() b: CreateConfigPeerDto, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {
+    return this.configs.create(b, a, p.user.id);
+  }
+  @Post(':id/wireguard') @HttpCode(200) rotateConfig(@Id() id: string, @Body() b: RotateConfigDto, @CurrentActor() a: Actor) {
+    return this.configs.rotate(id, b, a);
   }
   @Get(':id') get(@Id() id: string) {
     return this.svc.get(id);
@@ -63,10 +74,19 @@ export class MeController {
   constructor(
     private readonly svc: PeersService,
     private readonly netmap: NetmapService,
+    private readonly configs: ConfigPeersService,
   ) {}
 
   @Get('devices') devices(@CurrentPrincipal() p: UserPrincipal) {
     return this.svc.list({ kind: 'device', userId: p.user.id });
+  }
+
+  @Post('devices/wireguard') createConfig(@Body() b: CreateOwnConfigDeviceDto, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {
+    return this.configs.createOwn(p.user, b, a);
+  }
+
+  @Post('devices/:id/wireguard') @HttpCode(200) rotateConfig(@Id() id: string, @Body() b: RotateConfigDto, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {
+    return this.configs.rotate(id, b, a, p.user.id);
   }
 
   @Delete('devices/:id') @HttpCode(204) remove(@Id() id: string, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {

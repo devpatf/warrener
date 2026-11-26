@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button';
 import { Input, Segmented, Select } from '../../ui/Field';
 import { Callout, Card, EmptyState, L, Page, PageHeader } from '../../ui/layout';
 import { PeerTable } from './PeerTable';
+import { WireGuardDialog } from '../../features/wireguard/WireGuardDialog';
 
 type StatusFilter = 'all' | 'online' | 'offline' | 'disabled';
 
@@ -22,6 +23,7 @@ function PeersPage({ kind }: { kind: PeerKind }) {
   const [network, setNetwork] = useState('');
   const [tag, setTag] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
+  const [wgOpen, setWgOpen] = useState(false);
 
   const all = useMemo(() => q.data?.items ?? [], [q.data]);
   const tags = useMemo(() => [...new Set(all.flatMap((p) => p.tags))].sort(), [all]);
@@ -60,10 +62,19 @@ function PeersPage({ kind }: { kind: PeerKind }) {
         subtitle={m.subtitle}
         actions={
           kind === 'machine' ? (
-            <Button variant="primary" icon="key" onClick={() => navigate('/keys?new=1')}>
-              {t.peers.machines.createKey}
+            <>
+              <Button icon="fileCode" onClick={() => setWgOpen(true)}>
+                {t.peers.wireguard.addHost}
+              </Button>
+              <Button variant="primary" icon="key" onClick={() => navigate('/keys?new=1')}>
+                {t.peers.machines.createKey}
+              </Button>
+            </>
+          ) : (
+            <Button icon="qr" onClick={() => setWgOpen(true)}>
+              {t.peers.wireguard.addDevice}
             </Button>
-          ) : undefined
+          )
         }
       />
       {q.isError && <Callout tone="error">{t.common.loadError}</Callout>}
@@ -75,10 +86,19 @@ function PeersPage({ kind }: { kind: PeerKind }) {
             command={cmd}
             actions={
               kind === 'machine' ? (
-                <Button icon="key" onClick={() => navigate('/keys?new=1')}>
-                  {t.peers.machines.createKey}
+                <>
+                  <Button icon="key" onClick={() => navigate('/keys?new=1')}>
+                    {t.peers.machines.createKey}
+                  </Button>
+                  <Button icon="fileCode" onClick={() => setWgOpen(true)}>
+                    {t.peers.wireguard.addHost}
+                  </Button>
+                </>
+              ) : (
+                <Button icon="qr" onClick={() => setWgOpen(true)}>
+                  {t.peers.wireguard.addDevice}
                 </Button>
-              ) : undefined
+              )
             }
           />
         </Card>
@@ -134,6 +154,7 @@ function PeersPage({ kind }: { kind: PeerKind }) {
           </Card>
         </>
       )}
+      <WireGuardDialog open={wgOpen} onClose={() => setWgOpen(false)} scope="admin" kind={kind} />
     </Page>
   );
 }

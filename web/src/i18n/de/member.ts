@@ -14,6 +14,11 @@ export const member: MemberMessages = {
     confirm: (n: string) => `${n} trennen?`,
     confirmText: 'Das Device verlässt jetzt das Network. Melden Sie sich darauf erneut an, um es wieder zu verbinden.',
     disconnected: 'Device getrennt',
+    addPhone: 'Smartphone hinzufügen',
+    configValid: 'Config',
+    noExpiry: 'kein Ablauf',
+    configExpired: 'Config abgelaufen: Stellen Sie eine neue aus.',
+    removed: 'Device entfernt',
   },
   resources: {
     title: 'Meine Ressourcen',
@@ -49,5 +54,8 @@ export const member: MemberMessages = {
     networks: 'Networks, denen Sie beitreten dürfen',
     noNetworks: 'Sie dürfen noch keine Devices mit einem Network verbinden.',
     session: (d: string) => `Sitzungen dauern ${d}`,
+    phone: 'Smartphone & Tablet',
+    phoneText: 'Mit der offiziellen WireGuard-App: QR-Code scannen, und das Smartphone ist im Network. Keine Warrener-Anmeldung auf dem Gerät nötig.',
+    phoneButton: 'QR-Code erstellen',
   },
 };

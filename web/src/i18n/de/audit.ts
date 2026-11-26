@@ -81,6 +81,8 @@ export const audit: AuditMessages = {
     'peer.delete': 'hat Peer entfernt',
     'peer.ephemeral_remove': 'hat ephemeren Peer entfernt',
     'peer.reenroll': 'wurde neu registriert',
+    'peer.create_config': 'hat eine WireGuard-Config erstellt für',
+    'peer.rotate_key': 'hat einen neuen WireGuard-Schlüssel ausgestellt für',
     'policy.apply': 'hat Policies angewendet',
     'route.update': 'hat Route aktualisiert',
     'route.withdraw': 'hat Route zurückgezogen',

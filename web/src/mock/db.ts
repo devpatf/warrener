@@ -240,6 +240,7 @@ const p = (
     ipv4: [segBase[0], segBase[1], segBase[2], segBase[3] + next].join('.'),
     ipv6: `${v6base}::${next.toString(16)}`,
     tags: [],
+    provisioning: 'agent',
     userId: opts.owner?.id ?? null,
     userDisplayName: opts.owner?.displayName ?? null,
     os: 'Debian 13',
@@ -284,6 +285,8 @@ p('device', home, 'mia-laptop', { owner: mia, os: 'Ubuntu 24.04', hostname: 'mia
 p('device', office, 'alice-workstation', { owner: alice, os: 'Fedora 43', hostname: 'ws-alice', online: false, status: 'expired', expiresAt: ago(2 * 3600) });
 p('device', office, 'ben-xps', { owner: ben, os: 'Arch Linux', hostname: 'xps13' });
 p('device', office, 'chloe-framework', { owner: chloe, os: 'Fedora 43', hostname: 'framework' });
+p('device', home, 'alice-pixel', { owner: alice, os: null, version: null, hostname: 'alice-pixel', provisioning: 'config', expiresAt: null });
+p('machine', home, 'printer', { tags: ['homelab'], os: null, version: null, provisioning: 'config' });
 p('device', lab, 'dmitri-laptop', { owner: dmitri, os: 'Ubuntu 24.04', hostname: 'dv-laptop', online: false, status: 'disabled', expiresAt: null });
 // VITE_MOCK_CROWD=n adds n more machines, to check the topology on a crowded ring.
 const crowd = Number(import.meta.env.VITE_MOCK_CROWD ?? 0);
@@ -427,3 +430,9 @@ export const session = {
 };
 
 export { home, office, lab, k8s, homeLan, nas, ravenSeg };
+
+/** Peer without agent, as POST /peers/wireguard creates it (mock). */
+export function addConfigPeer(kind: Peer['kind'], networkId: string, name: string, publicKey: string, opts: Partial<Peer> & { owner?: User } = {}): Peer {
+  const set = [home, office, lab].find((x) => x.net.id === networkId) ?? home;
+  return p(kind, set, name, { ...opts, publicKey, hostname: name, provisioning: 'config', os: null, version: null, online: false, lastHandshakeAt: null, lastSeenAt: null, endpoint: null, rxBytes: 0, txBytes: 0, createdAt: new Date().toISOString() });
+}

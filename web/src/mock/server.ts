@@ -478,6 +478,62 @@ on('DELETE', '/me/devices/:id', (ctx) => {
   emit('peer.removed', { id: ctx.params.id });
   return undefined;
 });
+// ---------- WireGuard config peers (keys come from the browser) ----------
+function mockConfig(peer: Peer) {
+  const net = db.networks.find((x) => x.id === peer.networkId)!;
+  const gw4 = net.ipv4Cidr.replace(/\.0\/\d+$/, '.1');
+  const gw6 = net.ipv6Cidr.replace(/::\/\d+$/, '::1');
+  const approved = db.routes.filter((r) => r.status === 'approved').map((r) => r.cidr);
+  return {
+    peer,
+    wireguard: {
+      addresses: [`${peer.ipv4}/32`, `${peer.ipv6}/128`],
+      mtu: net.mtu,
+      dns: { servers: [gw4, gw6], searchDomains: [net.dnsZone] },
+      gateway: { publicKey: db.gateway.publicKey!, endpoint: db.gateway.endpoint, keepaliveSeconds: 25 },
+      allowedIPs: [`${gw4}/32`, `${gw6}/128`, ...approved.slice(0, 1)],
+      overlayIPs: [...db.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr]), ...approved],
+    },
+  };
+}
+function createConfigPeer(ctx: Ctx, owner: User | undefined) {
+  const b = ctx.body as { kind?: Peer['kind']; name: string; publicKey: string; networkId?: string; tags?: string[]; expiresAt?: string | null };
+  const kind = b.kind ?? 'device';
+  const networkId = b.networkId ?? db.networks[0].id;
+  if (db.peers.some((x) => x.networkId === networkId && x.name === b.name)) throw new HttpError(409, `A peer named ${b.name} already exists in this network`, 'NAME_TAKEN');
+  const peer = db.addConfigPeer(kind, networkId, b.name, b.publicKey, { tags: kind === 'machine' ? (b.tags ?? []) : [], owner: kind === 'device' ? owner : undefined, expiresAt: b.expiresAt ?? null });
+  db.recountNetworks();
+  addAudit(ctx, 'peer.create_config', 'peer', peer.name);
+  emit('peer.updated', peer);
+  bumpRevision();
+  return mockConfig(peer);
+}
+function rotateConfigPeer(ctx: Ctx, peer: Peer) {
+  if (peer.provisioning !== 'config') throw new HttpError(409, 'This peer runs the Warrener agent; it has no config file', 'NOT_A_CONFIG_PEER');
+  const b = ctx.body as { publicKey: string; expiresAt?: string | null };
+  peer.publicKey = b.publicKey;
+  if (b.expiresAt !== undefined) peer.expiresAt = b.expiresAt;
+  if (peer.status === 'expired') peer.status = 'active';
+  peer.lastHandshakeAt = null;
+  peer.online = false;
+  addAudit(ctx, 'peer.rotate_key', 'peer', peer.name);
+  emit('peer.updated', peer);
+  bumpRevision();
+  return mockConfig(peer);
+}
+on('POST', '/peers/wireguard', (ctx) => {
+  const admin = requireAdmin(ctx);
+  const userId = (ctx.body as { userId?: string }).userId;
+  return createConfigPeer(ctx, userId ? db.users.find((u) => u.id === userId) : admin);
+});
+on('POST', '/peers/:id/wireguard', (ctx) => (requireAdmin(ctx), rotateConfigPeer(ctx, find(db.peers, ctx.params.id, 'Peer'))));
+on('POST', '/me/devices/wireguard', (ctx) => createConfigPeer(ctx, requireUser(ctx)));
+on('POST', '/me/devices/:id/wireguard', (ctx) => {
+  const user = requireUser(ctx);
+  const peer = db.peers.find((x) => x.id === ctx.params.id && x.userId === user.id);
+  if (!peer) throw new HttpError(404, 'Device not found');
+  return rotateConfigPeer(ctx, peer);
+});
 on('GET', '/me/resources', (ctx) => {
   const user = requireUser(ctx);
   const items = db.policies

@@ -1,0 +1,82 @@
+.result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.qr svg {
+  max-width: 100%;
+  height: auto;
+}
+.qrHint {
+  max-width: 248px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.config {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.howtoTitle {
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+.note {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.steps {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}

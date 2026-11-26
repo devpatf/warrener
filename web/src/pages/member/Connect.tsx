@@ -1,10 +1,12 @@
 import { downloadUrl, useDownloads, type DownloadFile } from '../../api/downloads';
+import { useState } from 'react';
 import { useList } from '../../api/queries';
 import type { Network } from '../../api/types';
 import { formatBytes, formatDuration } from '../../core/format';
 import { useT } from '../../i18n';
 import { Command, NetworkTag, Skeleton } from '../../ui/bits';
-import { ButtonLink } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
+import { WireGuardDialog } from '../../features/wireguard/WireGuardDialog';
 import { Card, CardHeader, L, Page, PageHeader } from '../../ui/layout';
 import { installCmd } from '../Keys';
 import s from './member.module.css';
@@ -20,6 +22,7 @@ export function ConnectPage() {
   const desktop = files.filter((f) => f.kind === 'desktop');
   const cli = files.filter((f) => f.kind === 'cli');
   const archs = [...new Set(cli.map((f) => f.arch))];
+  const [phone, setPhone] = useState(false);
   return (
     <Page>
       <PageHeader title={c.title} subtitle={c.subtitle} />
@@ -106,6 +109,15 @@ export function ConnectPage() {
             </div>
           </Card>
           <Card>
+            <CardHeader title={c.phone} icon="phone" />
+            <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
+              <p className={L.secondary}>{c.phoneText}</p>
+              <Button variant="primary" icon="qr" disabled={!nets.isPending && list.length === 0} onClick={() => setPhone(true)}>
+                {c.phoneButton}
+              </Button>
+            </div>
+          </Card>
+          <Card>
             <CardHeader title={c.networks} icon="network" />
             <div className={s.nets}>
               {nets.isPending && (
@@ -126,6 +138,7 @@ export function ConnectPage() {
           </Card>
         </div>
       </div>
+      <WireGuardDialog open={phone} onClose={() => setPhone(false)} scope="member" />
     </Page>
   );
 }

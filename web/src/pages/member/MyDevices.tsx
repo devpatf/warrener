@@ -1,4 +1,4 @@
-import { type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import { useApiMutation, useList } from '../../api/queries';
@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button';
 import { useConfirm } from '../../ui/Dialog';
 import { Callout, Card, EmptyState, L, Page, PageHeader } from '../../ui/layout';
 import { useToast } from '../../ui/Toast';
+import { WireGuardDialog } from '../../features/wireguard/WireGuardDialog';
 import s from './member.module.css';
 
 function SessionRing({ peer, ttl }: { peer: Peer; ttl: number }) {
@@ -37,6 +38,7 @@ export function MyDevicesPage() {
   const netMap = new Map((nets.data?.items ?? []).map((n) => [n.id, n]));
   const del = useApiMutation((id: string) => api.del(`/me/devices/${id}`), ['/me/devices']);
   const items = q.data?.items ?? [];
+  const [wg, setWg] = useState<{ peer?: Peer } | null>(null);
 
   return (
     <Page>
@@ -44,9 +46,14 @@ export function MyDevicesPage() {
         title={m.title}
         subtitle={m.subtitle}
         actions={
-          <Button icon="download" onClick={() => navigate('/connect')}>
-            {m.howTo}
-          </Button>
+          <>
+            <Button icon="qr" onClick={() => setWg({})}>
+              {m.addPhone}
+            </Button>
+            <Button icon="download" onClick={() => navigate('/connect')}>
+              {m.howTo}
+            </Button>
+          </>
         }
       />
       {q.isPending && (
@@ -67,9 +74,14 @@ export function MyDevicesPage() {
             text={m.emptyText}
             command={`wrn login --server ${location.origin} && wrn up`}
             actions={
-              <Button variant="primary" icon="download" onClick={() => navigate('/connect')}>
-                {m.howTo}
-              </Button>
+              <>
+                <Button variant="primary" icon="download" onClick={() => navigate('/connect')}>
+                  {m.howTo}
+                </Button>
+                <Button icon="qr" onClick={() => setWg({})}>
+                  {m.addPhone}
+                </Button>
+              </>
             }
           />
         </Card>
@@ -78,6 +90,7 @@ export function MyDevicesPage() {
         {items.map((p) => {
           const n = netMap.get(p.networkId);
           const expired = p.status === 'expired' || (p.expiresAt && new Date(p.expiresAt) < new Date());
+          const config = p.provisioning === 'config';
           return (
             <article key={p.id} className={s.device} style={{ '--c': netColor(n?.color) } as CSSProperties}>
               <div className={s.devHead}>
@@ -90,36 +103,52 @@ export function MyDevicesPage() {
                 <AddressChip value={p.ipv6} dim />
               </div>
               {expired ? (
-                <Callout tone="warn">{m.expired}</Callout>
+                <Callout tone="warn">{config ? m.configExpired : m.expired}</Callout>
+              ) : config && !p.expiresAt ? (
+                <div className={s.sessionText}>
+                  <span>{m.configValid}</span>
+                  <b>{m.noExpiry}</b>
+                </div>
               ) : (
                 <div className={s.session}>
-                  <SessionRing peer={p} ttl={n?.deviceSessionTtlSeconds ?? 43200} />
+                  <SessionRing peer={p} ttl={config && p.expiresAt ? (Date.parse(p.expiresAt) - Date.parse(p.createdAt)) / 1000 : (n?.deviceSessionTtlSeconds ?? 43200)} />
                   <div className={s.sessionText}>
-                    <span>{m.session}</span>
+                    <span>{config ? m.configValid : m.session}</span>
                     <b>{p.expiresAt ? m.sessionLeft(formatRelative(p.expiresAt)) : '–'}</b>
                   </div>
                 </div>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <span className={L.muted} style={{ fontSize: 'var(--fs-sm)' }}>
-                  {p.hostname} · <Ago iso={p.lastHandshakeAt} />
+                  {config ? t.peers.wireguard.badge : p.hostname} · <Ago iso={p.lastHandshakeAt} />
                 </span>
-                <Button
-                  size="sm"
-                  variant="dangerGhost"
-                  icon="logout"
-                  onClick={async () => {
-                    if (!(await confirm({ title: m.confirm(p.name), message: m.confirmText, danger: true, confirmLabel: m.disconnect }))) return;
-                    del.mutate(p.id, { onSuccess: () => toast.ok(m.disconnected), onError: (e) => toast.error(t.common.actionFailed, e) });
-                  }}
-                >
-                  {m.disconnect}
-                </Button>
+                <span style={{ display: 'flex', gap: 4 }}>
+                  {config && (
+                    <Button size="sm" variant="ghost" icon="qr" onClick={() => setWg({ peer: p })}>
+                      {t.peers.wireguard.newConfig}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="dangerGhost"
+                    icon={config ? 'trash' : 'logout'}
+                    onClick={async () => {
+                      const ok = config
+                        ? await confirm({ title: t.peers.wireguard.confirmRemove(p.name), message: t.peers.wireguard.confirmRemoveText, danger: true, confirmLabel: t.peers.wireguard.remove })
+                        : await confirm({ title: m.confirm(p.name), message: m.confirmText, danger: true, confirmLabel: m.disconnect });
+                      if (!ok) return;
+                      del.mutate(p.id, { onSuccess: () => toast.ok(config ? m.removed : m.disconnected), onError: (e) => toast.error(t.common.actionFailed, e) });
+                    }}
+                  >
+                    {config ? t.peers.wireguard.remove : m.disconnect}
+                  </Button>
+                </span>
               </div>
             </article>
           );
         })}
       </div>
+      <WireGuardDialog open={!!wg} onClose={() => setWg(null)} scope="member" peer={wg?.peer} />
     </Page>
   );
 }

@@ -9,6 +9,7 @@ export type Role = 'admin' | 'member';
 export type UserStatus = 'active' | 'pending' | 'disabled';
 export type PeerKind = 'machine' | 'device';
 export type PeerStatus = 'active' | 'expired' | 'disabled';
+export type PeerProvisioning = 'agent' | 'config';
 export type RouteStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 export type RouteMode = 'masquerade' | 'routed';
 export type SegmentPurpose = 'devices' | 'machines' | 'custom';
@@ -226,6 +227,7 @@ export interface PeersTable {
   expires_at: Ts | null;
   status: PeerStatus;
   ephemeral: Generated<boolean>;
+  provisioning: ColumnType<PeerProvisioning, PeerProvisioning | undefined, PeerProvisioning>;
   last_seen_at: Ts | null;
   last_handshake_at: Ts | null;
   rx_bytes: Generated<number>;

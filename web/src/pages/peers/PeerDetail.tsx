@@ -13,7 +13,8 @@ import { Field, Input } from '../../ui/Field';
 import { Callout, Card, CardHeader, EmptyState, L, Page, PageHeader } from '../../ui/layout';
 import { useToast } from '../../ui/Toast';
 import { NotFound } from '../NotFound';
-import { usePeerActions } from './usePeerActions';
+import { removeIcon, usePeerActions } from './usePeerActions';
+import { WireGuardDialog } from '../../features/wireguard/WireGuardDialog';
 import s from './peers.module.css';
 
 export function PeerDetailPage() {
@@ -30,6 +31,7 @@ export function PeerDetailPage() {
   const actions = usePeerActions();
   const [tags, setTags] = useState<string[] | null>(null);
   const [rename, setRename] = useState<string | null>(null);
+  const [rotate, setRotate] = useState(false);
   const patch = useApiMutation((body: Partial<Peer>) => api.patch<Peer>(`/peers/${id}`, body), ['/peers', '/overview']);
 
   useEffect(() => setTags(null), [peer?.tags]);
@@ -51,6 +53,7 @@ export function PeerDetailPage() {
           peer && (
             <>
               <PeerDot peer={peer} />
+              {peer.provisioning === 'config' && <Badge tone="outline">{t.peers.wireguard.badge}</Badge>}
               {peer.status !== 'active' && <Badge tone={peer.status === 'disabled' ? 'error' : 'warn'}>{t.common.peerStatus[peer.status]}</Badge>}
             </>
           )
@@ -62,6 +65,11 @@ export function PeerDetailPage() {
               <Button icon="edit" onClick={() => setRename(peer.name)}>
                 {t.peers.actions.rename}
               </Button>
+              {peer.provisioning === 'config' && (
+                <Button icon="qr" onClick={() => setRotate(true)}>
+                  {t.peers.wireguard.newConfig}
+                </Button>
+              )}
               {peer.status === 'disabled' ? (
                 <Button icon="power" onClick={() => void actions.enable(peer)}>
                   {t.peers.actions.enable}
@@ -73,10 +81,10 @@ export function PeerDetailPage() {
               )}
               <Button
                 variant="dangerGhost"
-                icon={peer.kind === 'machine' ? 'trash' : 'logout'}
+                icon={removeIcon(peer)}
                 onClick={() => void actions.remove(peer).then((ok) => ok && navigate(backTo.to))}
               >
-                {peer.kind === 'machine' ? t.peers.actions.remove : t.peers.actions.endSession}
+                {actions.removeLabel(peer)}
               </Button>
             </>
           )
@@ -162,18 +170,30 @@ export function PeerDetailPage() {
                     <dd>{peer.userDisplayName}</dd>
                   </>
                 )}
-                <dt>{d.hostname}</dt>
-                <dd className="mono">{peer.hostname}</dd>
-                <dt>{d.os}</dt>
-                <dd>{peer.os ?? '–'}</dd>
-                <dt>{d.version}</dt>
-                <dd className="mono">{peer.version ?? '–'}</dd>
+                <dt>{t.peers.wireguard.provisioning}</dt>
+                <dd>{t.peers.wireguard.provisioningValues[peer.provisioning]}</dd>
+                {peer.provisioning === 'agent' && (
+                  <>
+                    <dt>{d.hostname}</dt>
+                    <dd className="mono">{peer.hostname}</dd>
+                    <dt>{d.os}</dt>
+                    <dd>{peer.os ?? '–'}</dd>
+                    <dt>{d.version}</dt>
+                    <dd className="mono">{peer.version ?? '–'}</dd>
+                  </>
+                )}
                 <dt>{d.created}</dt>
                 <dd>{formatDateTime(peer.createdAt)}</dd>
-                {peer.kind === 'device' && (
+                {(peer.kind === 'device' || peer.provisioning === 'config') && (
                   <>
-                    <dt>{d.expires}</dt>
-                    <dd>{peer.expiresAt ? `${formatDateTime(peer.expiresAt)} (${formatRelative(peer.expiresAt)})` : '–'}</dd>
+                    <dt>{peer.provisioning === 'config' ? t.peers.wireguard.expiresLabel : d.expires}</dt>
+                    <dd>
+                      {peer.expiresAt
+                        ? `${formatDateTime(peer.expiresAt)} (${formatRelative(peer.expiresAt)})`
+                        : peer.provisioning === 'config'
+                          ? t.peers.wireguard.noExpiry
+                          : '–'}
+                    </dd>
                   </>
                 )}
                 <dt>{d.lastSeen}</dt>
@@ -214,7 +234,11 @@ export function PeerDetailPage() {
           <Card>
             <CardHeader title={d.routes} icon="route" />
             {peer && myRoutes.length === 0 ? (
-              <EmptyState art={false} title={d.noRoutes} text={d.advertiseHint} command={`sudo wrn up --advertise-routes 192.168.1.0/24`} />
+              peer.provisioning === 'config' ? (
+                <EmptyState art={false} title={t.peers.wireguard.noRoutes} />
+              ) : (
+                <EmptyState art={false} title={d.noRoutes} text={d.advertiseHint} command={`sudo wrn up --advertise-routes 192.168.1.0/24`} />
+              )
             ) : (
               <div className={L.tableWrap}>
                 <table className={L.table}>
@@ -239,7 +263,9 @@ export function PeerDetailPage() {
         )}
       </div>
 
-      {peer?.status === 'expired' && <Callout tone="warn">{t.member.devices.expired}</Callout>}
+      {peer?.status === 'expired' && <Callout tone="warn">{peer.provisioning === 'config' ? t.member.devices.configExpired : t.member.devices.expired}</Callout>}
+
+      {peer?.provisioning === 'config' && <WireGuardDialog open={rotate} onClose={() => setRotate(false)} scope="admin" peer={peer} />}
 
       <Dialog
         open={rename !== null}

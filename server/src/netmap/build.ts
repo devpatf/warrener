@@ -110,3 +110,34 @@ export function buildGatewayMap(snap: Snapshot, compiled: CompiledRuleset, gatew
     },
   };
 }
+
+/** What a dashboard needs to render a wg-quick config for a peer without an agent (contracts §2, WireGuard configs). */
+export interface WireGuardConfig {
+  addresses: string[];
+  mtu: number;
+  dns: { servers: string[]; searchDomains: string[] };
+  gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number };
+  /** Destinations the peer may reach right now (compiled policies). */
+  allowedIPs: string[];
+  /** Everything behind the gateway: all network prefixes plus approved routes; the gateway firewall still decides. */
+  overlayIPs: string[];
+}
+
+export function buildWireGuardConfig(snap: Snapshot, compiled: CompiledRuleset, peerId: string): WireGuardConfig | null {
+  const map = buildPeerMap(snap, compiled, peerId);
+  if (!map?.gateway || !map.dns) return null;
+  const activeUsers = new Set(snap.activeUserIds);
+  const routers = new Set(snap.peers.filter((p) => isPeerActive(p, snap, activeUsers)).map((p) => p.id));
+  const overlay = aggregateStrings([
+    ...snap.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr]),
+    ...snap.routes.filter((r) => r.status === 'approved' && r.peerId !== peerId && routers.has(r.peerId)).map((r) => r.cidr),
+  ]);
+  return {
+    addresses: map.interface.addresses,
+    mtu: map.interface.mtu,
+    dns: map.dns,
+    gateway: { publicKey: map.gateway.publicKey, endpoint: map.gateway.endpoint, keepaliveSeconds: map.gateway.keepaliveSeconds },
+    allowedIPs: map.gateway.allowedIPs,
+    overlayIPs: overlay,
+  };
+}

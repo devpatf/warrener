@@ -51,6 +51,9 @@ const PATHS = {
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2',
   arrowLeftRight: 'M4 9h16m0 0-4-4m4 4-4 4M20 15H4m0 0 4-4m-4 4 4 4',
   monitor: 'M3 5h18v11H3zM9 20h6M12 16v4',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v.01M20 20h-3M14 20v.01',
+  fileCode: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M10.5 12 9 13.5l1.5 1.5M13.5 12l1.5 1.5-1.5 1.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;
