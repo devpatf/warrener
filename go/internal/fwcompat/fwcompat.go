@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-// Comment tags every rule wrn installs.
+// Comment tags every rule the default instance installs (Manager.Comment for named instances).
 const Comment = "warrener"
 
 // Runner executes iptables/ip6tables (fake in tests).
@@ -106,6 +106,8 @@ type installed struct {
 type Manager struct {
 	Run Runner
 	Log *slog.Logger
+	// Comment replaces the default tag, so instances never adopt or delete each other's rules.
+	Comment string
 
 	mu      sync.Mutex
 	current []installed
@@ -158,6 +160,7 @@ func (m *Manager) Ensure(ctx context.Context, want []Rule) error {
 	var next []installed
 	var errs []string
 	for _, r := range want {
+		r = m.tag(r)
 		chain := chains[r.V6]
 		if chain == "" {
 			continue
@@ -210,4 +213,18 @@ func (m *Manager) Remove(ctx context.Context) {
 		m.delete(ctx, in)
 	}
 	m.current = nil
+}
+
+// tag swaps the default comment for the manager's own.
+func (m *Manager) tag(r Rule) Rule {
+	if m.Comment == "" || m.Comment == Comment {
+		return r
+	}
+	args := slices.Clone(r.Args)
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--comment" && args[i+1] == Comment {
+			args[i+1] = m.Comment
+		}
+	}
+	return Rule{V6: r.V6, Args: args}
 }

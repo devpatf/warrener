@@ -328,6 +328,50 @@ func (h *LinuxHost) LocalSubnets(exclude string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// Tunnels implements Host: every other WireGuard link with its addresses (as networks) and its routes in
+// the main table, whoever installed them (wrn instances use protocol 157, wg-quick uses boot/static).
+func (h *LinuxHost) Tunnels(exclude string) ([]Tunnel, error) {
+	links, err := netlink.LinkList()
+	if err != nil {
+		return nil, err
+	}
+	var out []Tunnel
+	for _, l := range links {
+		if _, isWG := l.(*netlink.Wireguard); !isWG && l.Type() != "wireguard" && l.Type() != "tun" {
+			continue
+		}
+		a := l.Attrs()
+		if a.Name == exclude {
+			continue
+		}
+		t := Tunnel{Name: a.Name}
+		if addrs, err := netlink.AddrList(l, netlink.FAMILY_ALL); err == nil {
+			for _, ad := range addrs {
+				if p, ok := ipnetToPrefix(ad.IPNet, true); ok && !p.Addr().IsLinkLocalUnicast() {
+					t.Prefixes = append(t.Prefixes, p)
+				}
+			}
+		}
+		rs, err := netlink.RouteListFiltered(netlink.FAMILY_ALL, &netlink.Route{LinkIndex: a.Index, Table: unix.RT_TABLE_MAIN},
+			netlink.RT_FILTER_OIF|netlink.RT_FILTER_TABLE)
+		if err == nil {
+			for _, r := range rs {
+				if r.Dst == nil {
+					continue
+				}
+				if p, ok := ipnetToPrefix(r.Dst, true); ok && !p.Addr().IsLinkLocalUnicast() && !p.Addr().IsMulticast() {
+					t.Prefixes = append(t.Prefixes, p)
+				}
+			}
+		}
+		// A TUN device without addresses or routes (not a tunnel in use) cannot conflict.
+		if len(t.Prefixes) > 0 {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 // Device implements Host.
 func (h *LinuxHost) Device(name string) (*wgtypes.Device, error) {
 	c, err := h.wgc()

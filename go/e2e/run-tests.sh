@@ -1,7 +1,7 @@
 #!/bin/sh
 # Container e2e checks for wrn (run on the test host from /opt/warrener-go-dev).
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 DC="docker compose -p warrener-go-dev"
 V6=fd3a:12:34:100
 pass=0; fail=0
@@ -20,7 +20,7 @@ check "a: ping gateway v4"            x peer-a ping -c2 -W2 100.64.0.1
 check "a: ping gateway v6"            x peer-a ping -c2 -W2 $V6::1
 check "b (userspace): ping gateway"   x peer-b ping -c2 -W2 100.64.0.1
 check "router: ping gateway"          x router ping -c2 -W2 100.64.0.1
-check "gw: 3 live handshakes"         sh -c "$DC exec -T gw wg show wrn0 latest-handshakes | awk '\$2>0' | wc -l | grep -qx 3"
+check "gw: 4 live handshakes"         sh -c "$DC exec -T gw wg show wrn0 latest-handshakes | awk '\$2>0' | wc -l | grep -qx 4"
 check "a: wrn status connected"       sh -c "$DC exec -T peer-a wrn status | grep -q connected"
 check "b: interface is wireguard-go"  sh -c "$DC logs peer-b 2>&1 | grep -q 'userspace=true'"
 
@@ -74,6 +74,32 @@ $DC restart gw >/dev/null 2>&1
 # Peers re-handshake on their own (WireGuard rekey after ~5-15 s of silence).
 retry() { i=0; while [ $i -lt 10 ]; do "$@" && return 0; i=$((i+1)); sleep 3; done; return 1; }
 check "gw restart: a→b tcp/8080 recovers" retry x peer-a wget -qO- -T3 http://100.64.1.8:8080/
+
+echo "== several installations on one host (instances)"
+# wait <seconds> <cmd…> inside the multi container: retry until the command succeeds
+mwait() { s=$1; shift; $DC exec -T multi sh -c "i=0; until $*; do i=\$((i+1)); [ \$i -ge $s ] && exit 1; sleep 1; done" >/dev/null 2>&1; }
+check "multi: default instance on wrn0"            x multi ip -4 addr show wrn0
+check "multi: instance second on wrn-second"       x multi ip -4 addr show wrn-second
+# gw was just restarted ("restart keeps working"): the default tunnel re-handshakes within ~15 s
+check "multi: default reaches its gateway"         mwait 30 "ping -c1 -W1 100.64.0.1"
+check "multi: second reaches the other gateway"    x multi ping -c2 -W2 100.70.0.1
+check "multi: each route on its own interface"     sh -c "$DC exec -T multi ip route get 100.70.0.1 | grep -q 'dev wrn-second' && $DC exec -T multi ip route get 100.64.0.1 | grep -q 'dev wrn0 '"
+check "multi: status names instance + interface"   sh -c "$DC exec -T multi wrn --instance second status --json | jq -e '.instance==\"second\" and .interface==\"wrn-second\"'"
+check "multi: clash refused (overlay conflict)"    sh -c "$DC exec -T multi wrn --instance clash status --json | jq -e '.state==\"error\" and (.error|test(\"overlay conflict\"))'"
+check "multi: clash created no interface"          sh -c "! $DC exec -T multi ip link show wrn-clash"
+check "multi: wrn instances lists all three"       sh -c "$DC exec -T multi wrn instances --json | jq -e 'map(.instance)|sort == [\"clash\",\"default\",\"second\"]'"
+check "multi: second down"                         x multi wrn --instance second down
+check "multi: wrn-second gone"                     sh -c "! $DC exec -T multi ip link show wrn-second"
+check "multi: default unaffected by that teardown" x multi ping -c2 -W2 100.64.0.1
+check "multi: second up again"                     x multi wrn --instance second up
+check "multi: second reaches its gateway again"    mwait 30 "ping -c1 -W1 100.70.0.1"
+check "multi: default down"                        x multi wrn down
+check "multi: clash comes up once the conflict is gone" mwait 40 "ip -4 addr show wrn-clash | grep -q 100.64.1.20"
+check "multi: default up again (no wait: it is refused)" x multi wrn up --wait 0
+check "multi: default refused while clash holds the range" sh -c "sleep 2; $DC exec -T multi wrn status --json | jq -e '.state==\"error\" and (.error|test(\"wrn-clash\"))'"
+check "multi: clash down"                          x multi wrn --instance clash down
+check "multi: default heals and reaches its gateway" mwait 40 "ping -c1 -W1 100.64.0.1"
+check "multi: second untouched throughout"         x multi ping -c2 -W2 100.70.0.1
 
 echo "== local expiry pruning"
 if [ "${SKIP_EXPIRY:-}" = "" ]; then

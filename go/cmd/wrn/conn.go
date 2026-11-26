@@ -43,7 +43,7 @@ func newUp() *cobra.Command {
 			c := ipc.NewClient(g.socket)
 			st, err := c.Status(ctx)
 			if err != nil {
-				return fmt.Errorf("%w\n(is the daemon running? `systemctl status warrener`)", err)
+				return daemonDown(err)
 			}
 			if key != "" || st.Mode == ipc.ModeMachine && (len(routes) > 0 || cmd.Flags().Changed("advertise-routes")) {
 				server := config.NormalizeServerURL(g.server)
@@ -263,6 +263,9 @@ func printStatus(ctx context.Context, c *ipc.Client) error {
 		state = dim("○ " + strings.ReplaceAll(s.State, "_", " "))
 	}
 	pairs := []string{"State", state, "Mode", s.Mode, "Server", s.ServerURL}
+	if s.Instance != "" && s.Instance != "default" {
+		pairs = append(pairs, "Instance", s.Instance+dim(" ("+s.Interface+")"))
+	}
 	if s.Network != nil {
 		pairs = append(pairs, "Network", orDash(s.Network.Name)+dim(" "+s.Network.ID))
 	}
@@ -313,6 +316,7 @@ func newDaemon() *cobra.Command {
 			}
 			opt.ServerURL = config.NormalizeServerURL(g.server)
 			opt.Socket = g.socket
+			opt.Instance = g.inst
 			host := wg.NewLinuxHost(log)
 			defer host.Close()
 			deps := daemon.Deps{
@@ -340,7 +344,7 @@ func newDaemon() *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVar(&opt.Gateway, "gateway", false, "run as gateway (hub: peers, nftables, DNS)")
 	f.StringVar(&opt.NetmapFile, "netmap-file", "", "apply a static PeerMap/GatewayMap JSON file instead of polling the server (testing)")
-	f.StringVar(&opt.StateDir, "state-dir", config.StateDir(), "state directory ($WARRENER_STATE_DIR)")
+	f.StringVar(&opt.StateDir, "state-dir", "", "state directory (default: the instance's, from $WARRENER_STATE_DIR or /var/lib/warrener)")
 	f.StringVar(&opt.SocketGroup, "socket-group", "warrener", "group allowed to use the socket")
 	f.BoolVar(&opt.AcceptLocalOverlap, "accept-local-overlap", false, "route allowedIPs even if they overlap a local subnet")
 	f.StringVar(&opt.PrivateKeyFile, "private-key-file", "", "use this WireGuard private key (testing)")

@@ -13,14 +13,17 @@ import (
 
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/config"
+	"github.com/devpatf/warrener/go/internal/instance"
 	"github.com/devpatf/warrener/go/internal/version"
 	"github.com/devpatf/warrener/go/pkg/ipc"
 )
 
 type globals struct {
-	server string
-	json   bool
-	socket string
+	server   string
+	json     bool
+	socket   string
+	instance string
+	inst     instance.Instance
 }
 
 var g globals
@@ -45,11 +48,25 @@ func newRoot() *cobra.Command {
 	}
 	root.PersistentFlags().StringVar(&g.server, "server", os.Getenv("WARRENER_SERVER"), "Warrener server URL (default: from `wrn login`, $WARRENER_SERVER)")
 	root.PersistentFlags().BoolVar(&g.json, "json", false, "output JSON")
-	root.PersistentFlags().StringVar(&g.socket, "socket", ipc.SocketPath(), "daemon socket ($WARRENER_SOCKET)")
+	root.PersistentFlags().StringVar(&g.socket, "socket", "", "daemon socket (default: the instance's, $WARRENER_SOCKET for the default instance)")
+	root.PersistentFlags().StringVar(&g.instance, "instance", os.Getenv(instance.Env),
+		"daemon instance on this host, one per Warrener installation (default: the default instance; $WARRENER_INSTANCE)")
+	root.PersistentPreRunE = func(*cobra.Command, []string) error {
+		in, err := instance.Parse(g.instance)
+		if err != nil {
+			return err
+		}
+		g.inst = in
+		if g.socket == "" {
+			g.socket = in.Socket()
+		}
+		config.SetInstance(in)
+		return nil
+	}
 	root.SetVersionTemplate("wrn {{.Version}}\n")
 
 	root.AddGroup(&cobra.Group{ID: "conn", Title: "Connection:"}, &cobra.Group{ID: "admin", Title: "Administration:"})
-	for _, c := range []*cobra.Command{newLogin(), newLogout(), newUp(), newDown(), newStatus(), newDaemon()} {
+	for _, c := range []*cobra.Command{newLogin(), newLogout(), newUp(), newDown(), newStatus(), newInstances(), newDaemon()} {
 		c.GroupID = "conn"
 		root.AddCommand(c)
 	}

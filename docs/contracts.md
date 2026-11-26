@@ -297,7 +297,8 @@ PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) 
   "expiresAt": "2026-11-22T08:00:00Z" | null
 }
 ```
-Agent behaviour: create/update interface, set addresses, one WireGuard peer (the gateway) with `allowedIPs`,
+Agent behaviour: create/update interface (named by the agent's instance — `wrn0` or `wrn-<instance>`, §5; the map's
+`interface.name` is advisory and ignored), set addresses, one WireGuard peer (the gateway) with `allowedIPs`,
 add kernel routes for every `allowedIPs` entry via the interface (skip entries that overlap a directly connected
 local subnet unless `--accept-local-overlap`), configure split DNS via systemd-resolved if present, and for
 approved advertised routes enable forwarding (+ masquerade for mode `masquerade`, nft table `inet warrener_router`).
@@ -375,6 +376,29 @@ In device mode `/v1/up`, `/v1/down`, `/v1/logout`, `/v1/device/session` are open
 mode they require uid 0.
 
 State on disk: `/var/lib/warrener/state.json` (0600, root) holds private key, tokens, last applied map.
+
+**Instances (several installations on one host).** `wrn --instance <name>` / `$WARRENER_INSTANCE` (name: 1–11 of
+`a-z0-9-`, not starting/ending with `-`; `default` = none) selects one daemon of several, one per Warrener
+installation the host belongs to. Each owns its own names; the default instance keeps the historic ones:
+
+| | default | instance `work` |
+|---|---|---|
+| WireGuard interface | `wrn0` | `wrn-work` |
+| state | `/var/lib/warrener` (`$WARRENER_STATE_DIR`) | `/var/lib/warrener-work` (`$WARRENER_STATE_DIR-work`) |
+| socket | `/run/warrener/wrn.sock` (`$WARRENER_SOCKET`) | `/run/warrener-work/wrn.sock` |
+| nftables tables | `inet warrener`, `inet warrener_router` | `inet warrener_work`, `inet warrener_router_work` |
+| iptables compat comment | `warrener` | `warrener:work` |
+| CLI admin login | `~/.config/warrener/credentials.json` | `…/credentials-work.json` |
+| systemd unit | `wrn.service` | `wrn@work.service` (template, own RuntimeDirectory/StateDirectory) |
+
+`GET /v1/status` adds `instance` (`"default"` or the name) and `interface`. `wrn instances` lists the daemons on
+the host. **Overlay conflicts:** before every apply the agent lists the host's other WireGuard/TUN interfaces
+(other instances, wg-quick, …) with their addresses and main-table routes. First come, first served: prefixes the
+interface already has stay; a *new* address overlapping another tunnel fails the apply and the interface is not
+created (`state: "error"`, error starts with `overlay conflict`); a new route overlapping another tunnel is left
+out and reported the same way. A refused map is re-checked every 10 s, so it comes up once the other tunnel is
+gone. Teardown never resets `ip_forward` while another wrn instance has a tunnel up. Installations sharing a host
+must use different overlay ranges (`ipv4Cidr` when creating the network).
 The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).
 
 ## 6. Server clarifications (v1)
@@ -414,7 +438,7 @@ The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
 | `wrn-linux-amd64`, `wrn-linux-arm64` | static `wrn` binaries |
 | `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
 | `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm` | Warrener Desktop (absent when built with `DESKTOP=none`) |
-| `install.sh`, `wrn.service` | installer and unit |
+| `install.sh`, `wrn.service`, `wrn@.service` | installer, unit and instance template unit (`install.sh --instance NAME`) |
 | `SHA256SUMS` | `sha256sum` of every file above |
 | `manifest.json` | what the dashboard offers (*Connect a device*) |
 

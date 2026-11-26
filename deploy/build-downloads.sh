@@ -3,7 +3,7 @@
 # `downloads`) with the repo's deploy/ and go/bin at /src and the prebuilt files in $OUT:
 #   wrn-linux-<arch>                     static wrn binaries (stage wrn)
 #   warrener-desktop-<arch>.{deb,rpm}    Warrener Desktop packages (stage desktop, may be absent)
-# Adds wrn-<arch>.{deb,rpm}, install.sh, wrn.service, SHA256SUMS and manifest.json.
+# Adds wrn-<arch>.{deb,rpm}, install.sh, wrn.service, wrn@.service, SHA256SUMS and manifest.json.
 #   OUT=/out PKG_VERSION=0.1.0 sh deploy/build-downloads.sh
 set -eu
 : "${OUT:?}" "${PKG_VERSION:?}"
@@ -19,7 +19,7 @@ for bin in "$OUT"/wrn-linux-*; do
     mv "$tmp"/*."$fmt" "$OUT/wrn-$arch.$fmt" && rmdir "$tmp"
   done
 done
-cp "$SRC/deploy/install.sh" "$SRC/deploy/systemd/wrn.service" "$OUT/"
+cp "$SRC/deploy/install.sh" "$SRC/deploy/systemd/wrn.service" "$SRC/deploy/systemd/wrn@.service" "$OUT/"
 
 cd "$OUT"
 rm -f SHA256SUMS manifest.json

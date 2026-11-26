@@ -55,6 +55,9 @@ func (p ProcSysctl) Set(key, value string) error {
 // docker `sysctls:`) and restores the previous values on Restore.
 type Forwarding struct {
 	Sys Sysctl
+	// KeepIf, when it returns true, makes Restore leave the sysctls on: another wrn instance on this
+	// host still forwards (Enable only records values it changed, so the last instance cannot know).
+	KeepIf func() bool
 
 	mu   sync.Mutex
 	prev map[string]string
@@ -99,6 +102,10 @@ func (f *Forwarding) Enable(v4, v6 bool) error {
 func (f *Forwarding) Restore() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.prev) > 0 && f.KeepIf != nil && f.KeepIf() {
+		clear(f.prev) // another instance relies on forwarding: leave it on
+		return nil
+	}
 	var firstErr error
 	for k, v := range f.prev {
 		if err := f.Sys.Set(k, v); err != nil && firstErr == nil {
@@ -111,8 +118,9 @@ func (f *Forwarding) Restore() error {
 
 // Router applies the approved advertised routes of a PeerMap.
 type Router struct {
-	NFT nft.Runner
-	Fwd *Forwarding
+	NFT   nft.Runner
+	Fwd   *Forwarding
+	Table string // nftables table, default nft.RouterTable
 
 	mu      sync.Mutex
 	applied string // last applied nft script
@@ -158,7 +166,7 @@ func (r *Router) Apply(ctx context.Context, iface string, routes []nft.RouterRou
 			return err
 		}
 	}
-	script := nft.RenderRouter(iface, routes)
+	script := nft.RenderRouterTable(r.table(), iface, routes)
 	if len(routes) == 0 && r.applied == "" {
 		return nil // never configured: don't require nft on plain devices
 	}
@@ -182,10 +190,17 @@ func (r *Router) Teardown(ctx context.Context) error {
 	if r.applied == "" {
 		return r.Fwd.Restore()
 	}
-	err := r.NFT.Apply(ctx, nft.RenderDelete(nft.RouterTable))
+	err := r.NFT.Apply(ctx, nft.RenderDelete(r.table()))
 	r.applied = ""
 	if e := r.Fwd.Restore(); err == nil {
 		err = e
 	}
 	return err
+}
+
+func (r *Router) table() string {
+	if r.Table == "" {
+		return nft.RouterTable
+	}
+	return r.Table
 }

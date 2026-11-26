@@ -46,6 +46,30 @@ services:
       underlay: { ipv4_address: 172.31.77.5 }
       lan: { ipv4_address: 10.77.0.2 }
 
+  gw2:   # hub of a second, independent installation
+    <<: *common
+    hostname: gw2
+    command: [daemon, --gateway, --netmap-file, /conf/gw2.json, --private-key-file, /conf/gw2.key]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    networks: { underlay: { ipv4_address: 172.31.77.6 } }
+
+  multi:  # one host in two installations (default instance + "second"), plus a conflicting "clash"
+    <<: *common
+    hostname: multi
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        wrn daemon --netmap-file /conf/multi-a.json --private-key-file /conf/multi-a.key &
+        i=0; until ip -4 addr show wrn0 2>/dev/null | grep -q 100.64.1.20 || [ $$i -ge 100 ]; do sleep 0.2; i=$$((i+1)); done;
+        wrn --instance second daemon --netmap-file /conf/multi-b.json --private-key-file /conf/multi-b.key &
+        wrn --instance clash daemon --netmap-file /conf/multi-c.json --private-key-file /conf/multi-c.key &
+        wait
+    networks: { underlay: { ipv4_address: 172.31.77.7 } }
+
   lan:
     image: warrener-go-dev:latest
     hostname: lan

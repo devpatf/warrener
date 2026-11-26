@@ -8,6 +8,8 @@ import (
 	"syscall"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+
+	"github.com/devpatf/warrener/go/internal/wg"
 )
 
 // Host is a fake wg.Host that records state and calls.
@@ -24,6 +26,8 @@ type Host struct {
 	RefuseIPv6 bool
 	// AddrErr, when set, fails every address add (a transient host problem).
 	AddrErr error
+	// Foreign are WireGuard tunnels the daemon does not manage (wg-quick, other hosts' tools).
+	Foreign []wg.Tunnel
 }
 
 // IPv6Disabled implements wg.IPv6Prober.
@@ -163,6 +167,32 @@ func (h *Host) LocalSubnets(string) ([]netip.Prefix, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]netip.Prefix(nil), h.Local...), nil
+}
+
+// Tunnels implements wg.Host: every other fake link (all fake links are WireGuard) plus Foreign.
+func (h *Host) Tunnels(exclude string) ([]wg.Tunnel, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []wg.Tunnel
+	for name, l := range h.Links {
+		if name == exclude {
+			continue
+		}
+		t := wg.Tunnel{Name: name}
+		for _, a := range l.Addrs {
+			t.Prefixes = append(t.Prefixes, a.Masked())
+		}
+		t.Prefixes = append(t.Prefixes, l.Routes...)
+		if len(t.Prefixes) > 0 {
+			out = append(out, t)
+		}
+	}
+	for _, f := range h.Foreign {
+		if f.Name != exclude {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 func (h *Host) Device(name string) (*wgtypes.Device, error) {

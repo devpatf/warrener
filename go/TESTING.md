@@ -57,7 +57,13 @@ Docker presets `net.ipv4.ip_forward`/`net.ipv6.conf.all.forwarding`/`disable_ipv
 `/proc/sys` is read-only in containers; the daemon only writes a sysctl when it differs, so this path is exercised
 read-only.
 
-Result (2026-11-21, run 2, from scratch): **39 passed, 0 failed**
+Several installations on one host: `gw2` is the hub of a second installation (`100.70.0.0/16`), `multi` runs the
+default instance (gw, `100.64.1.20`), instance `second` (gw2) and instance `clash` (a third installation reusing
+`100.64.1.20`). Checked: both tunnels side by side with their own routes, `clash` refused without an interface,
+teardown of one instance leaves the others alone, `clash` comes up within seconds once the default instance is
+down, the default instance is refused while `clash` holds the range and heals after it.
+
+Result (2026-11-26, from scratch): **60 passed, 0 failed** (2026-11-21: 39 before the instance checks)
 
 ```
 == tunnel

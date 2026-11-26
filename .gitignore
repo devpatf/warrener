@@ -15,3 +15,5 @@ desktop/frontend/dist/
 test/lab/.state/
 test/e2e/.results/
 test/e2e/.auth/
+go/e2e/wrn
+go/e2e/conf/

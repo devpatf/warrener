@@ -52,6 +52,9 @@ type Status struct {
 	AutoRenew bool   `json:"autoRenew,omitempty"`
 	Error     string `json:"error,omitempty"`
 	Version   string `json:"version"`
+	// Instance ("default" or the name) and its WireGuard interface (several daemons per host).
+	Instance  string `json:"instance,omitempty"`
+	Interface string `json:"interface,omitempty"`
 }
 
 // PeerInfo describes the local peer.

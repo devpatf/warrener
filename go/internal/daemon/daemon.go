@@ -16,6 +16,7 @@ import (
 
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/fwcompat"
+	"github.com/devpatf/warrener/go/internal/instance"
 	"github.com/devpatf/warrener/go/internal/nft"
 	"github.com/devpatf/warrener/go/internal/resolved"
 	"github.com/devpatf/warrener/go/internal/router"
@@ -29,6 +30,8 @@ import (
 
 // Options configure the daemon.
 type Options struct {
+	// Instance names the interface, tables, state and socket (several daemons per host, one per installation).
+	Instance           instance.Instance
 	Gateway            bool   // --gateway
 	NetmapFile         string // static map instead of the server (dev/test aid)
 	StateDir           string
@@ -126,10 +129,10 @@ type session struct {
 // New creates a daemon.
 func New(opt Options, log *slog.Logger, deps Deps) *Daemon {
 	if opt.StateDir == "" {
-		opt.StateDir = "/var/lib/warrener"
+		opt.StateDir = opt.Instance.StateDir()
 	}
 	if opt.Socket == "" {
-		opt.Socket = ipc.SocketPath()
+		opt.Socket = opt.Instance.Socket()
 	}
 	if opt.SocketGroup == "" {
 		opt.SocketGroup = "warrener"
@@ -144,17 +147,37 @@ func New(opt Options, log *slog.Logger, deps Deps) *Daemon {
 		deps.Now = time.Now
 	}
 	fwd := &router.Forwarding{Sys: deps.Sysctl}
-	return &Daemon{
+	d := &Daemon{
 		opt:      opt,
 		log:      log,
 		store:    state.NewStore(opt.StateDir),
 		deps:     deps,
 		fwd:      fwd,
-		router:   &router.Router{NFT: deps.NFT, Fwd: fwd},
-		compat:   &fwcompat.Manager{Run: deps.IPTables, Log: log},
+		router:   &router.Router{NFT: deps.NFT, Fwd: fwd, Table: opt.Instance.RouterTable()},
+		compat:   &fwcompat.Manager{Run: deps.IPTables, Log: log, Comment: opt.Instance.Comment()},
 		notifyCh: make(chan struct{}),
 		started:  deps.Now(),
 	}
+	fwd.KeepIf = d.otherInstancesUp
+	return d
+}
+
+// iface is this instance's WireGuard interface. The agent decides it (contracts §4): the server's
+// interface.name is the same "wrn0" for every installation and would collide on a shared host.
+func (d *Daemon) iface() string { return d.opt.Instance.Interface() }
+
+// otherInstancesUp reports whether another wrn instance has a tunnel up on this host.
+func (d *Daemon) otherInstancesUp() bool {
+	ts, err := d.deps.Host.Tunnels(d.iface())
+	if err != nil {
+		return true // unsure: rather leave forwarding on than cut another instance off
+	}
+	for _, t := range ts {
+		if instance.IsWarrenerInterface(t.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. The tunnel is
@@ -184,7 +207,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if err := d.save(); err != nil {
 		return err
 	}
-	d.log.Info("wrn daemon starting", "version", version.Version, "mode", d.mode(), "publicKey", st.PublicKey(),
+	d.log.Info("wrn daemon starting", "version", version.Version, "instance", d.opt.Instance.String(), "interface", d.iface(),
+		"mode", d.mode(), "publicKey", st.PublicKey(),
 		"netmapFile", d.opt.NetmapFile, "state", d.store.Path())
 
 	srv, err := d.serveIPC()
@@ -439,7 +463,8 @@ func (d *Daemon) Status() ipc.Status {
 	running := d.session != nil
 	d.mu.Unlock()
 
-	s := ipc.Status{Mode: st.Mode, ServerURL: st.ServerURL, Version: version.Version}
+	s := ipc.Status{Mode: st.Mode, ServerURL: st.ServerURL, Version: version.Version,
+		Instance: d.opt.Instance.String(), Interface: d.iface()}
 	if s.Mode == "" && d.opt.NetmapFile != "" {
 		s.Mode = ipc.ModeMachine
 	}

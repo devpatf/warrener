@@ -2,7 +2,9 @@
 # Warrener agent installer. Served by the Warrener server at /install.sh:
 #   curl -fsSL https://warrener.example.org/install.sh | sudo sh
 #   curl -fsSL https://warrener.example.org/install.sh | sudo sh -s -- --key wek_…   (enroll a machine)
-# Installs /usr/bin/wrn and the systemd unit wrn.service, creates the group "warrener" and starts the daemon.
+#   … | sudo sh -s -- --instance work --key wek_…   (this host already belongs to another Warrener installation)
+# Installs /usr/bin/wrn and the systemd units wrn.service + wrn@.service, creates the group "warrener" and
+# starts the daemon (wrn.service, or wrn@<instance>.service with --instance).
 # WARRENER_URL defaults to the server this script was served from (substituted by the server) or must be set.
 set -eu
 
@@ -10,10 +12,14 @@ WARRENER_URL="${WARRENER_URL:-__WARRENER_URL__}"
 ENROLL_KEY=""
 ADVERTISE=""
 TAGS=""
+INSTANCE=""
 
 usage() {
   cat <<EOF
 Usage: install.sh [--url https://warrener.example.org] [--key wek_…] [--advertise-routes CIDR,…] [--tags a,b]
+                  [--instance NAME]
+  --instance NAME   run a separate daemon for this installation (interface wrn-NAME, unit wrn@NAME),
+                    e.g. when the host is already part of another Warrener installation
 EOF
 }
 
@@ -23,6 +29,7 @@ while [ $# -gt 0 ]; do
     --key) ENROLL_KEY="$2"; shift 2 ;;
     --advertise-routes) ADVERTISE="$2"; shift 2 ;;
     --tags) TAGS="$2"; shift 2 ;;
+    --instance) INSTANCE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -35,6 +42,16 @@ case "$WARRENER_URL" in
   http://*|https://*) WARRENER_URL="${WARRENER_URL%/}" ;;
   *) die "set WARRENER_URL (or pass --url) to your Warrener server, e.g. https://warrener.example.org" ;;
 esac
+
+if [ "$INSTANCE" = "default" ]; then INSTANCE=""; fi
+if [ -n "$INSTANCE" ]; then
+  # Same rule as `wrn --instance`: wrn-<name> must fit the 15-character interface name limit.
+  { printf '%s' "$INSTANCE" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,9}[a-z0-9])?$' && [ "$INSTANCE" != 0 ]; } \
+    || die "invalid --instance '$INSTANCE': 1-11 characters a-z, 0-9 and '-', not starting or ending with '-'"
+  UNIT="wrn@$INSTANCE.service"; SOCK="/run/warrener-$INSTANCE/wrn.sock"; DEFAULTS="/etc/default/wrn-$INSTANCE"
+else
+  UNIT="wrn.service"; SOCK="/run/warrener/wrn.sock"; DEFAULTS="/etc/default/wrn"
+fi
 
 [ "$(uname -s)" = "Linux" ] || die "only Linux is supported"
 if [ "$(id -u)" -ne 0 ]; then
@@ -92,9 +109,20 @@ WantedBy=multi-user.target
 UNIT
 fi
 install -m 0644 "$TMP/wrn.service" /etc/systemd/system/wrn.service
-if [ ! -f /etc/default/wrn ]; then
+if ! fetch "$WARRENER_URL/downloads/wrn@.service" "$TMP/wrn@.service" 2>/dev/null; then
+  # Older server without the template: derive it from the unit above.
+  sed -e 's|^Description=.*|Description=Warrener agent, instance %i|' \
+      -e 's|^ExecStart=/usr/bin/wrn daemon|ExecStart=/usr/bin/wrn daemon --instance %i|' \
+      -e 's|^EnvironmentFile=-/etc/default/wrn$|EnvironmentFile=-/etc/default/wrn-%i|' \
+      -e 's|^EnvironmentFile=-/etc/sysconfig/wrn$|EnvironmentFile=-/etc/sysconfig/wrn-%i|' \
+      -e 's|^RuntimeDirectory=warrener$|RuntimeDirectory=warrener-%i|' \
+      -e 's|^StateDirectory=warrener$|StateDirectory=warrener-%i|' \
+      -e '/^Alias=/d' "$TMP/wrn.service" >"$TMP/wrn@.service"
+fi
+install -m 0644 "$TMP/wrn@.service" /etc/systemd/system/wrn@.service
+if [ ! -f "$DEFAULTS" ]; then
   mkdir -p /etc/default
-  printf '# Options for wrn daemon (see wrn daemon --help)\nWRN_ARGS=\nWARRENER_SERVER=%s\n' "$WARRENER_URL" >/etc/default/wrn
+  printf '# Options for wrn daemon (see wrn daemon --help)\nWRN_ARGS=\nWARRENER_SERVER=%s\n' "$WARRENER_URL" >"$DEFAULTS"
 fi
 
 if ! getent group warrener >/dev/null 2>&1; then
@@ -112,29 +140,32 @@ fi
 
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
-  systemctl enable --now wrn.service
+  systemctl enable --now "$UNIT"
   # wait for the socket
-  i=0; while [ ! -S /run/warrener/wrn.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  i=0; while [ ! -S "$SOCK" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 else
-  echo "note: systemd not found; start the daemon yourself: wrn daemon &"
+  echo "note: systemd not found; start the daemon yourself: wrn${INSTANCE:+ --instance $INSTANCE} daemon &"
 fi
+WRN="/usr/bin/wrn"
+[ -z "$INSTANCE" ] || WRN="/usr/bin/wrn --instance $INSTANCE"
 
 if [ -n "$ENROLL_KEY" ]; then
   say "Enrolling this machine"
   set -- up --server "$WARRENER_URL" --key "$ENROLL_KEY"
   [ -z "$ADVERTISE" ] || set -- "$@" --advertise-routes "$ADVERTISE"
   [ -z "$TAGS" ] || set -- "$@" --tags "$TAGS"
-  /usr/bin/wrn "$@"
+  # shellcheck disable=SC2086  # WRN carries the optional --instance flag
+  $WRN "$@"
   exit 0
 fi
 
 cat <<EOF
 
-Warrener agent installed ($(/usr/bin/wrn version 2>/dev/null | head -n1 || echo wrn)).
+Warrener agent installed ($(/usr/bin/wrn version 2>/dev/null | head -n1 || echo wrn))${INSTANCE:+, instance $INSTANCE}.
 
 Next steps
-  Server / VM (machine):   sudo wrn up --server $WARRENER_URL --key wek_…
-  Your computer (person):  wrn login --server $WARRENER_URL && wrn up
+  Server / VM (machine):   sudo ${WRN#/usr/bin/} up --server $WARRENER_URL --key wek_…
+  Your computer (person):  ${WRN#/usr/bin/} login --server $WARRENER_URL && ${WRN#/usr/bin/} up
                            or install Warrener Desktop
-  Status:                  wrn status   ·   journalctl -u wrn -f
+  Status:                  ${WRN#/usr/bin/} status   ·   wrn instances   ·   journalctl -u $UNIT -f
 EOF

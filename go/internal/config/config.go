@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/devpatf/warrener/go/internal/instance"
 	"github.com/devpatf/warrener/go/pkg/oauthclient"
 )
 
@@ -38,6 +39,13 @@ type Credentials struct {
 	UserEmail string             `json:"userEmail,omitempty"`
 }
 
+// credentialsFile is the admin login's file name; one per instance (SetInstance), so logging in to a
+// second installation does not replace the first one's login.
+var credentialsFile = "credentials.json"
+
+// SetInstance selects the instance whose CLI credentials are used.
+func SetInstance(in instance.Instance) { credentialsFile = in.CredentialsFile() }
+
 // CredentialsPath returns the credentials file path.
 func CredentialsPath() (string, error) {
 	if p := os.Getenv("WARRENER_CREDENTIALS"); p != "" {
@@ -47,7 +55,7 @@ func CredentialsPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "warrener", "credentials.json"), nil
+	return filepath.Join(dir, "warrener", credentialsFile), nil
 }
 
 // ErrNoCredentials means `wrn login` has not been run.

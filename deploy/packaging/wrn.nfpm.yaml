@@ -30,6 +30,8 @@ contents:
     file_info: { mode: 0755 }
   - src: ../systemd/wrn.service
     dst: /usr/lib/systemd/system/wrn.service
+  - src: ../systemd/wrn@.service
+    dst: /usr/lib/systemd/system/wrn@.service
   - src: ./wrn.default
     dst: /etc/default/wrn
     type: config|noreplace

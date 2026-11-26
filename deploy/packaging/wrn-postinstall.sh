@@ -21,6 +21,8 @@ if [ -d /run/systemd/system ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl enable wrn.service >/dev/null 2>&1 || true
   systemctl restart wrn.service >/dev/null 2>&1 || true
+  # Instances (wrn@<name>) that run already pick up the new binary.
+  systemctl try-restart 'wrn@*.service' >/dev/null 2>&1 || true
 fi
 
 cat <<'MSG'
@@ -28,5 +30,7 @@ Warrener agent installed and started (systemctl status wrn).
   Person's computer:  wrn login --server https://<your-server> && wrn up   (or use Warrener Desktop)
   Server/VM:          sudo wrn up --server https://<your-server> --key wek_…
   Socket access for other users:  sudo usermod -aG warrener <user>  (then log in again)
+  A second Warrener installation on this host:
+                      sudo systemctl enable --now wrn@work && sudo wrn --instance work up --server … --key wek_…
 MSG
 exit 0

@@ -16,6 +16,7 @@ import (
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/state"
 	"github.com/devpatf/warrener/go/pkg/ipc"
+	"github.com/devpatf/warrener/go/internal/wg"
 	"github.com/devpatf/warrener/go/pkg/netmap"
 )
 
@@ -311,22 +312,36 @@ func (d *Daemon) periodic(ctx context.Context) {
 	d.retryFailedApply(ctx, now)
 }
 
+// overlayRetry is how often a map refused for an overlay conflict is tried again.
+const overlayRetry = 10 * time.Second
+
 // retryFailedApply re-applies the current map with backoff after an apply error, so a
 // transient host problem heals without waiting for the next map from the server.
 func (d *Daemon) retryFailedApply(ctx context.Context, now time.Time) {
 	d.mu.Lock()
 	env := d.rt.applied
 	failed := env != nil && d.rt.applyErr != "" && d.rt.applyErr != errNoGateway.Error()
+	// Another tunnel holding our prefixes is not transient host trouble: check again every 10 s (a cheap
+	// netlink listing), so the tunnel comes up soon after the other one is gone instead of after minutes.
+	overlay := strings.Contains(d.rt.applyErr, wg.ErrOverlayConflict.Error())
 	due := !now.Before(d.rt.applyRetryAt)
 	if failed && due {
-		if d.rt.applyBackoff.Min == 0 {
-			d.rt.applyBackoff = Backoff{Min: 10 * time.Second, Max: 5 * time.Minute}
+		if overlay {
+			d.rt.applyRetryAt = now.Add(overlayRetry)
+		} else {
+			if d.rt.applyBackoff.Min == 0 {
+				d.rt.applyBackoff = Backoff{Min: 10 * time.Second, Max: 5 * time.Minute}
+			}
+			d.rt.applyRetryAt = now.Add(d.rt.applyBackoff.Next())
 		}
-		d.rt.applyRetryAt = now.Add(d.rt.applyBackoff.Next())
 	}
 	d.mu.Unlock()
 	if failed && due {
-		d.log.Info("retrying failed netmap apply", "revision", env.Revision)
+		if overlay {
+			d.log.Debug("re-checking overlay conflict", "revision", env.Revision)
+		} else {
+			d.log.Info("retrying failed netmap apply", "revision", env.Revision)
+		}
 		d.applyEnvelope(ctx, env)
 	}
 }
@@ -448,7 +463,7 @@ func (d *Daemon) statusReport(ctx context.Context) api.StatusReport {
 		}
 	}
 	if gw != nil {
-		if dev, err := d.deps.Host.Device(gw.InterfaceName()); err == nil && dev != nil {
+		if dev, err := d.deps.Host.Device(d.iface()); err == nil && dev != nil {
 			for _, p := range dev.Peers {
 				rep.WG = append(rep.WG, wgStatus(p))
 			}

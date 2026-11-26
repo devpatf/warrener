@@ -1,9 +1,12 @@
 package wg_test
 
 import (
+	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,5 +188,42 @@ func TestApplyIPv6Disabled(t *testing.T) {
 				t.Errorf("re-apply: %+v %v", res, err)
 			}
 		})
+	}
+}
+
+func TestCheckOverlay(t *testing.T) {
+	p := netip.MustParsePrefix
+	tunnels := []wg.Tunnel{
+		{Name: "wrn-work", Prefixes: []netip.Prefix{p("100.64.0.0/16"), p("10.20.0.0/16")}},
+		{Name: "wg0", Prefixes: []netip.Prefix{p("10.59.0.0/24")}},
+	}
+	// New tunnel whose address lies in another tunnel's network: refused.
+	c := wg.CheckOverlay([]netip.Prefix{p("100.64.2.5/32")}, []netip.Prefix{p("100.64.0.1/32")}, nil, nil, tunnels)
+	if len(c.AddrConflicts) != 1 || c.AddrConflicts[0].Tunnel != "wrn-work" || c.Err() == nil {
+		t.Fatalf("address conflict not detected: %+v", c)
+	}
+	if !errors.Is(c.Err(), wg.ErrOverlayConflict) || !strings.Contains(c.Err().Error(), "tunnel not brought up") {
+		t.Fatalf("error: %v", c.Err())
+	}
+	// Disjoint addresses: only the overlapping routes are dropped.
+	c = wg.CheckOverlay([]netip.Prefix{p("100.70.1.5/32")},
+		[]netip.Prefix{p("100.70.0.1/32"), p("10.20.5.0/24"), p("10.59.0.7/32"), p("192.168.88.0/24")}, nil, nil, tunnels)
+	if len(c.AddrConflicts) != 0 || len(c.RouteConflicts) != 2 {
+		t.Fatalf("route conflicts: %+v", c)
+	}
+	if fmt.Sprint(c.Routes) != "[100.70.0.1/32 192.168.88.0/24]" {
+		t.Fatalf("kept routes: %v", c.Routes)
+	}
+	if !strings.Contains(c.Err().Error(), "not routed") {
+		t.Fatalf("error: %v", c.Err())
+	}
+	// First come, first served: what the interface already has is kept even if another tunnel shows up later.
+	c = wg.CheckOverlay([]netip.Prefix{p("100.64.2.5/32")}, []netip.Prefix{p("100.64.0.1/32")},
+		[]netip.Prefix{p("100.64.2.5/32")}, []netip.Prefix{p("100.64.0.1/32")}, tunnels)
+	if c.Err() != nil || len(c.Routes) != 1 {
+		t.Fatalf("existing prefixes must stay: %+v", c)
+	}
+	if c := wg.CheckOverlay([]netip.Prefix{p("100.70.1.5/32")}, nil, nil, nil, nil); c.Err() != nil {
+		t.Fatal("no tunnels, no conflict")
 	}
 }

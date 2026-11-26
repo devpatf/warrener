@@ -136,6 +136,30 @@ Nothing is reachable until a **policy** allows it (default deny): Dashboard → 
 
 CLI alternative: `wrn login --server https://warrener.example.org && wrn up`.
 
+## 6. One host in several Warrener installations
+
+A host can belong to more than one Warrener installation (e.g. your own and a friend's). Each installation gets
+its own agent instance: own interface `wrn-<name>`, state, socket, firewall tables and systemd unit
+`wrn@<name>.service`; the first one stays the default instance (`wrn0`, `wrn.service`).
+
+```bash
+curl -fsSL https://other.example.org/install.sh | sudo sh -s -- --instance friend --key wek_…
+# or by hand, with wrn already installed:
+sudo systemctl enable --now wrn@friend
+sudo wrn --instance friend up --server https://other.example.org --key wek_…
+wrn instances                       # all daemons on this host
+wrn --instance friend status        # or: export WARRENER_INSTANCE=friend
+```
+
+The two installations must use **different overlay ranges**: both default to `100.64.0.0/16` for their first
+network, so create the network in one of them with another range (`ipv4Cidr`, e.g. `100.100.0.0/16`). If they
+overlap, the instance that comes second refuses to bring its tunnel up (`wrn status` shows `overlay conflict …`)
+instead of hijacking the other one's routes, and comes up by itself once the conflict is gone. What the other
+installation may reach on this host is decided by *its* gateway policies; add a local firewall rule on
+`wrn-<name>` if the host should expose less. Alternatively the other installation can add the host with a
+WireGuard config file (*Host with config file*) — then no second agent runs; uncheck *Gateway as DNS server*
+there, or wg-quick replaces the host's resolver.
+
 ## Building the images locally
 
 The images compile Go, so on the development workstation always hold the Go lock:

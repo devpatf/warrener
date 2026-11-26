@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,6 +32,9 @@ type Host interface {
 	DelRoute(name string, p netip.Prefix) error
 	// LocalSubnets lists directly connected subnets on other interfaces.
 	LocalSubnets(exclude string) ([]netip.Prefix, error)
+	// Tunnels lists the other WireGuard interfaces (other wrn instances, wg-quick, …) with the prefixes
+	// they own: their addresses (as networks) and every route in the main table through them.
+	Tunnels(exclude string) ([]Tunnel, error)
 	Device(name string) (*wgtypes.Device, error)
 	ConfigureDevice(name string, cfg wgtypes.Config) error
 }
@@ -384,3 +388,97 @@ func RoutesOutsideAddresses(ps, addrs []netip.Prefix) []netip.Prefix {
 
 // ParseKey parses a base64 WireGuard key.
 func ParseKey(s string) (wgtypes.Key, error) { return wgtypes.ParseKey(s) }
+
+// Tunnel is another WireGuard interface on the host and what it routes.
+type Tunnel struct {
+	Name     string
+	Prefixes []netip.Prefix
+}
+
+// Conflict is a prefix that another tunnel already owns.
+type Conflict struct {
+	Prefix netip.Prefix // ours
+	Tunnel string       // the other interface
+	Owned  netip.Prefix // its overlapping prefix
+}
+
+func (c Conflict) String() string {
+	return fmt.Sprintf("%s overlaps %s on %s", c.Prefix, c.Owned, c.Tunnel)
+}
+
+// Conflicts returns, per prefix in want, the first tunnel prefix it overlaps (in want order).
+func Conflicts(want []netip.Prefix, tunnels []Tunnel) []Conflict {
+	var out []Conflict
+	for _, p := range want {
+	next:
+		for _, t := range tunnels {
+			for _, o := range t.Prefixes {
+				if Overlaps(p, o) {
+					out = append(out, Conflict{Prefix: p, Tunnel: t.Name, Owned: o})
+					break next
+				}
+			}
+		}
+	}
+	return out
+}
+
+// OverlayCheck decides what a new apply may take: prefixes the interface already has stay (first come,
+// first served, so a running tunnel never gives way to a later one); new addresses that collide with
+// another tunnel make the apply fail; new routes that collide are dropped.
+type OverlayCheck struct {
+	AddrConflicts  []Conflict
+	RouteConflicts []Conflict
+	Routes         []netip.Prefix // routes to install
+}
+
+// CheckOverlay applies the rules above. curAddrs/curRoutes are what iface has now (empty if missing).
+func CheckOverlay(addrs, routes, curAddrs, curRoutes []netip.Prefix, tunnels []Tunnel) OverlayCheck {
+	have := map[netip.Prefix]bool{}
+	for _, p := range curAddrs {
+		have[p.Masked()] = true
+	}
+	for _, p := range curRoutes {
+		have[p.Masked()] = true
+	}
+	var newAddrs []netip.Prefix
+	for _, a := range addrs {
+		if !have[a.Masked()] {
+			newAddrs = append(newAddrs, a.Masked())
+		}
+	}
+	res := OverlayCheck{AddrConflicts: Conflicts(newAddrs, tunnels)}
+	for _, r := range routes {
+		if have[r.Masked()] {
+			res.Routes = append(res.Routes, r)
+			continue
+		}
+		if c := Conflicts([]netip.Prefix{r}, tunnels); len(c) > 0 {
+			res.RouteConflicts = append(res.RouteConflicts, c...)
+			continue
+		}
+		res.Routes = append(res.Routes, r)
+	}
+	return res
+}
+
+// Err describes the conflicts for status and logs (nil without conflicts).
+func (c OverlayCheck) Err() error {
+	all := append(append([]Conflict(nil), c.AddrConflicts...), c.RouteConflicts...)
+	if len(all) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(all))
+	for _, x := range all {
+		parts = append(parts, x.String())
+	}
+	verb := "not routed"
+	if len(c.AddrConflicts) > 0 {
+		verb = "tunnel not brought up"
+	}
+	return fmt.Errorf("%w (%s): %s — another WireGuard tunnel on this host already uses these addresses; "+
+		"give the networks different address ranges", ErrOverlayConflict, verb, strings.Join(parts, "; "))
+}
+
+// ErrOverlayConflict marks an apply refused because of another tunnel's prefixes.
+var ErrOverlayConflict = errors.New("overlay conflict")

@@ -53,7 +53,12 @@ func (d *Daemon) applyEnvelope(ctx context.Context, env *netmap.Envelope) {
 	default:
 		err = fmt.Errorf("unknown map kind %q", kind)
 	}
-	if err != nil {
+	d.mu.Lock()
+	repeated := err != nil && fmtErr(err) == d.rt.applyErr && errors.Is(err, wg.ErrOverlayConflict)
+	d.mu.Unlock()
+	if repeated {
+		d.log.Debug("apply netmap: overlay conflict persists", "revision", env.Revision)
+	} else if err != nil {
 		d.log.Error("apply netmap", "revision", env.Revision, "err", err)
 	} else {
 		d.log.Info("netmap applied", "revision", env.Revision, "hash", short(env.Hash), "kind", kind)
@@ -120,7 +125,7 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	if err != nil {
 		return err
 	}
-	iface := m.InterfaceName()
+	iface := d.iface()
 	addrs, err := netmap.ParsePrefixes(m.Interface.Addresses)
 	if err != nil {
 		return err
@@ -171,6 +176,13 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		}
 	}
 	routes = wg.RoutesOutsideAddresses(routes, addrs)
+	routes, routeErr, err := d.checkOverlay(iface, addrs, routes)
+	if err != nil {
+		return err // our addresses belong to another tunnel: do not bring this one up
+	}
+	if routeErr != nil {
+		errs = append(errs, routeErr)
+	}
 	spec := wg.Spec{
 		Name: iface, MTU: m.Interface.MTU, PrivateKey: key, Addresses: addrs, Routes: routes, Peers: peers,
 	}
@@ -229,7 +241,7 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 		return err
 	}
 	now := d.deps.Now()
-	iface := m.InterfaceName()
+	iface := d.iface()
 	addrs, err := netmap.ParsePrefixes(m.Interface.Addresses)
 	if err != nil {
 		return err
@@ -258,9 +270,16 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	if pruned := len(m.Peers) - len(active); pruned > 0 {
 		d.log.Info("expired peers not configured", "count", pruned)
 	}
+	gwRoutes, routeErr, err := d.checkOverlay(iface, addrs, wg.RoutesOutsideAddresses(all, addrs))
+	if err != nil {
+		return err
+	}
+	if routeErr != nil {
+		errs = append(errs, routeErr)
+	}
 	spec := wg.Spec{
 		Name: iface, MTU: m.Interface.MTU, PrivateKey: key, ListenPort: m.Interface.ListenPort,
-		Addresses: addrs, Peers: peers, Routes: wg.RoutesOutsideAddresses(all, addrs),
+		Addresses: addrs, Peers: peers, Routes: gwRoutes,
 	}
 	if err := d.fwd.Enable(true, true); err != nil {
 		errs = append(errs, err)
@@ -281,7 +300,8 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	}
 
 	// Firewall: only replace the table when the rendered rules change.
-	key0, err := nft.RenderGateway(nft.GatewayInput{Interface: iface, Rules: m.Firewall.Rules})
+	table := d.opt.Instance.GatewayTable()
+	key0, err := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules})
 	if err != nil {
 		errs = append(errs, err)
 	} else {
@@ -289,11 +309,11 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 		same := d.rt.nftKey == key0
 		d.mu.Unlock()
 		if !same {
-			seed, err := nft.Counters(ctx, d.deps.NFT, nft.GatewayTable)
+			seed, err := nft.Counters(ctx, d.deps.NFT, table)
 			if err != nil {
 				d.log.Warn("read nft counters", "err", err)
 			}
-			script, _ := nft.RenderGateway(nft.GatewayInput{Interface: iface, Rules: m.Firewall.Rules, Seed: seed})
+			script, _ := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules, Seed: seed})
 			if err := d.deps.NFT.Apply(ctx, script); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -331,12 +351,7 @@ func (d *Daemon) teardown(ctx context.Context) {
 	d.rt = rtState{dnsWarned: d.rt.dnsWarned, v4OnlyWarned: d.rt.v4OnlyWarned}
 	d.mu.Unlock()
 
-	iface := netmap.DefaultInterface
-	if pm != nil {
-		iface = pm.InterfaceName()
-	} else if gm != nil {
-		iface = gm.InterfaceName()
-	}
+	iface := d.iface()
 	if d.deps.Resolved != nil {
 		_ = d.deps.Resolved.Revert(ctx, iface)
 	}
@@ -344,11 +359,11 @@ func (d *Daemon) teardown(ctx context.Context) {
 		d.log.Warn("remove router table", "err", err)
 	}
 	d.compat.Remove(ctx)
-	if mode == "gateway" || gm != nil {
+	if d.opt.Gateway || mode == "gateway" || gm != nil {
 		if d.deps.DNS != nil {
 			d.deps.DNS.Close()
 		}
-		if err := d.deps.NFT.Apply(ctx, nft.RenderDelete(nft.GatewayTable)); err != nil {
+		if err := d.deps.NFT.Apply(ctx, nft.RenderDelete(d.opt.Instance.GatewayTable())); err != nil {
 			d.log.Warn("remove nft table", "err", err)
 		}
 	}
@@ -367,7 +382,7 @@ func (d *Daemon) peerStats(m *netmap.PeerMap) (*wgtypes.Peer, error) {
 	if m.Gateway == nil {
 		return nil, nil
 	}
-	dev, err := d.deps.Host.Device(m.InterfaceName())
+	dev, err := d.deps.Host.Device(d.iface())
 	if err != nil || dev == nil {
 		return nil, err
 	}
@@ -391,7 +406,7 @@ func wgStatus(p wgtypes.Peer) api.WGPeerStatus {
 }
 
 func (d *Daemon) policyCounters(ctx context.Context, names map[string]string) []api.PolicyCounter {
-	cs, err := nft.Counters(ctx, d.deps.NFT, nft.GatewayTable)
+	cs, err := nft.Counters(ctx, d.deps.NFT, d.opt.Instance.GatewayTable())
 	if err != nil {
 		d.log.Debug("read nft counters", "err", err)
 		return nil
@@ -405,4 +420,30 @@ func (d *Daemon) policyCounters(ctx context.Context, names map[string]string) []
 		out = append(out, api.PolicyCounter{PolicyID: id, Packets: c.Packets, Bytes: c.Bytes})
 	}
 	return out
+}
+
+// checkOverlay keeps a tunnel from taking addresses or routes another WireGuard interface on this host
+// already owns (another wrn instance, wg-quick, …). What iface already has stays (first come, first served).
+// Address conflicts fail the apply (and keep the interface down); route conflicts drop those routes and
+// are returned as routeErr (reported in the status, not fatal). The apply is retried with backoff, so it
+// heals once the other tunnel is gone.
+func (d *Daemon) checkOverlay(iface string, addrs, routes []netip.Prefix) (keep []netip.Prefix, routeErr, err error) {
+	tunnels, terr := d.deps.Host.Tunnels(iface)
+	if terr != nil {
+		d.log.Warn("list other tunnels (overlay conflict check skipped)", "err", terr)
+		return routes, nil, nil
+	}
+	if len(tunnels) == 0 {
+		return routes, nil, nil
+	}
+	curA, _ := d.deps.Host.Addresses(iface) // missing interface: nothing owned yet
+	curR, _ := d.deps.Host.Routes(iface)
+	chk := wg.CheckOverlay(addrs, routes, curA, curR, tunnels)
+	if len(chk.AddrConflicts) > 0 {
+		return nil, nil, chk.Err()
+	}
+	for _, c := range chk.RouteConflicts {
+		d.log.Warn("not routing prefix owned by another tunnel", "prefix", c.Prefix, "tunnel", c.Tunnel, "owned", c.Owned)
+	}
+	return chk.Routes, chk.Err(), nil
 }
