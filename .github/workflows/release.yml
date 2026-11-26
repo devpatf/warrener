@@ -116,6 +116,7 @@ jobs:
             VERSION=${{ needs.version.outputs.version }}
             COMMIT=${{ github.sha }}
           outputs: type=local,dest=dist
+          provenance: false   # no provenance.json among the exported files
           cache-from: type=gha,scope=desktop-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=desktop-${{ matrix.arch }}
       - name: check the binary's architecture
