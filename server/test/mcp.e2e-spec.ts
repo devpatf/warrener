@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { Agent, createApp, createNetwork, setupAdmin } from './helpers';
+import { Agent, createApp, createNetwork, enrollGateway, setupAdmin, wgKey } from './helpers';
 
 type Rpc = { jsonrpc: '2.0'; id: number | string | null; result?: Record<string, unknown>; error?: { code: number; message: string } };
 type ToolResult = { content: { type: string; text: string }[]; isError?: boolean };
@@ -120,6 +120,27 @@ describe('MCP endpoint (e2e)', () => {
     const audit = await admin.get('/api/v1/audit?action=network.*').expect(200);
     const ev = (audit.body.items as { action: string; actorType: string; actorName?: string }[]).find((e) => e.action === 'network.delete')!;
     expect(ev).toMatchObject({ actorType: 'api_key', actorName: expect.stringContaining('read-write') });
+  });
+
+  it('creates config peers with a wg-quick template, rotates keys and sets subnets', async () => {
+    await enrollGateway(app, admin);
+    const pk = wgKey();
+    const r = await call(writeKey, 'create_wireguard_peer', { kind: 'machine', name: 'mcp-nas', publicKey: pk, networkId: net.id, advertiseRoutes: [{ cidr: '192.168.77.0/24' }] });
+    expect(r.isError).toBeFalsy();
+    const out = r.json as { peer: { id: string; publicKey: string; provisioning: string }; fileName: string; config: string };
+    expect(out.peer).toMatchObject({ publicKey: pk, provisioning: 'config' });
+    expect(out.fileName).toBe('wrn-home');
+    expect(out.config).toContain('PrivateKey = <PRIVATE KEY>');
+    expect(out.config).toContain('Endpoint = gw.example.org:51820');
+    expect(out.config).toContain('PostUp = sysctl -q -w net.ipv4.ip_forward=1');
+    const pk2 = wgKey();
+    const rot = await call(writeKey, 'rotate_wireguard_key', { id: out.peer.id, publicKey: pk2, expiresAt: null });
+    expect((rot.json as { peer: { publicKey: string } }).peer.publicKey).toBe(pk2);
+    const routes = await call(writeKey, 'set_peer_routes', { id: out.peer.id, advertise: [{ cidr: '192.168.78.0/24', mode: 'routed' }] });
+    expect((routes.json as { routes: { cidr: string; status: string }[] }).routes).toEqual([expect.objectContaining({ cidr: '192.168.78.0/24', status: 'approved', mode: 'routed' })]);
+    expect(await toolNames(readKey)).not.toContain('create_wireguard_peer');
+    const bad = await call(writeKey, 'create_wireguard_peer', { kind: 'machine', name: 'x', publicKey: 'nope', networkId: net.id });
+    expect(bad.isError).toBe(true);
   });
 
   it('rejects malformed messages and unknown tools', async () => {

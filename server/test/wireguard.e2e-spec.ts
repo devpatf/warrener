@@ -69,11 +69,53 @@ describe('WireGuard config peers (e2e)', () => {
     expect(m.peers.find((p: { name: string }) => p.name === 'nas').publicKey).toBe(pk);
   });
 
+  it('hosts with a config serve subnets: approved at once, edited declaratively', async () => {
+    const r = await admin
+      .post('/api/v1/peers/wireguard')
+      .send({ kind: 'machine', name: 'fritzbox', publicKey: wgKey(), networkId: net.id, advertiseRoutes: [{ cidr: '192.168.50.0/24' }] })
+      .expect(201);
+    expect(r.body.wireguard.routes).toEqual([{ cidr: '192.168.50.0/24', mode: 'masquerade', status: 'approved' }]);
+    expect(r.body.wireguard.networks).toContain('100.64.0.0/16');
+    expect(r.body.wireguard.overlayIPs).not.toContain('192.168.50.0/24');
+    const id = r.body.peer.id;
+    const gwPeer = () => gatewayMap().then((m) => m.peers.find((p: { name: string }) => p.name === 'fritzbox'));
+    expect((await gwPeer()).allowedIPs).toContain('192.168.50.0/24');
+    // other config peers route it through the tunnel
+    const phone = await admin.post('/api/v1/peers/wireguard').send({ kind: 'device', name: 'route-check', publicKey: wgKey(), networkId: net.id }).expect(201);
+    expect(phone.body.wireguard.overlayIPs).toContain('192.168.50.0/24');
+    await admin.delete(`/api/v1/peers/${phone.body.peer.id}`).expect(204);
+
+    const put = await admin
+      .put(`/api/v1/peers/${id}/routes`)
+      .send({ advertise: [{ cidr: '192.168.50.0/24', mode: 'routed' }, { cidr: '10.20.0.0/16' }] })
+      .expect(200);
+    expect(put.body.routes.map((x: { cidr: string; mode: string; status: string }) => `${x.cidr} ${x.mode} ${x.status}`).sort()).toEqual([
+      '10.20.0.0/16 masquerade approved',
+      '192.168.50.0/24 routed approved',
+    ]);
+    await admin.put(`/api/v1/peers/${id}/routes`).send({ advertise: [{ cidr: '10.20.0.0/16' }] }).expect(200);
+    expect((await gwPeer()).allowedIPs).not.toContain('192.168.50.0/24');
+    expect((await gwPeer()).allowedIPs).toContain('10.20.0.0/16');
+
+    // an approved subnet elsewhere cannot be claimed twice; nothing is created then
+    const clash = await admin
+      .post('/api/v1/peers/wireguard')
+      .send({ kind: 'machine', name: 'clash', publicKey: wgKey(), networkId: net.id, advertiseRoutes: [{ cidr: '10.20.1.0/24' }] })
+      .expect(409);
+    expect(clash.body.code).toBe('ROUTE_OVERLAP');
+    expect((await admin.get('/api/v1/peers?search=clash').expect(200)).body.items).toEqual([]);
+    const bad = await admin.put(`/api/v1/peers/${id}/routes`).send({ advertise: [{ cidr: '100.64.5.0/24' }] }).expect(400);
+    expect(bad.body.code).toBe('ROUTE_OVERLAP');
+    await admin.post('/api/v1/peers/wireguard').send({ kind: 'device', name: 'x', publicKey: wgKey(), networkId: net.id, advertiseRoutes: [{ cidr: '10.30.0.0/16' }] }).expect(400);
+  });
+
   it('agent peers have no config to rotate', async () => {
     const k = await admin.post('/api/v1/enrollment-keys').send({ kind: 'machine', name: 'k2', networkId: net.id, reusable: false }).expect(201);
     const e = await http().post('/api/agent/v1/enroll').send({ enrollmentKey: k.body.token, publicKey: wgKey(), hostname: 'cobalt' }).expect(201);
     const r = await admin.post(`/api/v1/peers/${e.body.peerId}/wireguard`).send({ publicKey: wgKey() }).expect(409);
     expect(r.body.code).toBe('NOT_A_CONFIG_PEER');
+    const routes = await admin.put(`/api/v1/peers/${e.body.peerId}/routes`).send({ advertise: [{ cidr: '10.40.0.0/16' }] }).expect(409);
+    expect(routes.body.code).toBe('NOT_A_CONFIG_PEER');
   });
 
   it('members add their own phones in joinable networks, with an optional expiry', async () => {
@@ -88,7 +130,8 @@ describe('WireGuard config peers (e2e)', () => {
     await member.post('/api/v1/me/devices/wireguard').send({ name: 'phone', publicKey: wgKey(), expiresAt: new Date(Date.now() - 1000).toISOString() }).expect(400);
     const expiresAt = new Date(Date.now() + 30 * 86400_000).toISOString();
     const r = await member.post('/api/v1/me/devices/wireguard').send({ name: 'phone', publicKey: wgKey(), expiresAt }).expect(201);
-    expect(r.body.peer).toMatchObject({ kind: 'device', provisioning: 'config', userId: u.body.id, ipv4: '100.64.1.1', expiresAt });
+    expect(r.body.peer).toMatchObject({ kind: 'device', provisioning: 'config', userId: u.body.id, expiresAt });
+    expect(r.body.peer.ipv4).toMatch(/^100\.64\.1\.\d+$/);
     expect((await member.get('/api/v1/me/devices').expect(200)).body.items.map((p: { name: string }) => p.name)).toEqual(['phone']);
 
     // members may not create hosts or touch other peers

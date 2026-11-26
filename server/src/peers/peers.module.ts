@@ -16,6 +16,6 @@ import { ConfigPeersService } from './config-peers.service';
 @Module({
   controllers: [PeersController, MeController, GatewaysController, EnrollmentController, RoutesController, AgentController],
   providers: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService, AgentGuard],
-  exports: [PeersService, GatewaysService, EnrollmentService, RoutesService],
+  exports: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService],
 })
 export class PeersModule {}

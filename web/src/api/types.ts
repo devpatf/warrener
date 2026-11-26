@@ -133,6 +133,8 @@ export interface WireGuardConfig {
   gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number };
   allowedIPs: string[];
   overlayIPs: string[];
+  networks: string[];
+  routes: { cidr: string; mode: 'masquerade' | 'routed'; status: RouteStatus | string }[];
 }
 export interface ConfigPeerResponse {
   peer: Peer;

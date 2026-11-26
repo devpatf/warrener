@@ -64,30 +64,32 @@ export class RoutesService {
   }
 
   private async transition(id: string, to: RouteRow['status'], actor: Actor, user?: UserRow) {
-    await this.tx.run(async (ctx) => {
-      const r = await ctx.trx.selectFrom('routes').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
-      if (!r) throw notFound('Route not found');
-      if (to === 'approved') {
-        const existing = (await this.ipam.prefixes(ctx.trx)).filter((e) => e.id !== id);
-        const o = findOverlap(r.cidr, existing);
-        if (o) throw conflict(`${r.cidr} overlaps ${o.kind} ${o.name} (${o.cidr})`, 'ROUTE_OVERLAP', { kind: o.kind, id: o.id, cidr: o.cidr });
-      }
-      await ctx.trx
-        .updateTable('routes')
-        .set({
-          status: to,
-          updated_at: new Date(),
-          ...(to === 'approved' ? { approved_by: user?.id ?? null, approved_at: new Date() } : {}),
-        })
-        .where('id', '=', id)
-        .execute();
-      // Route status is part of the router's PeerMap, approved routes of every map.
-      await ctx.bump();
-      const verb = { approved: 'approve', rejected: 'reject', disabled: 'disable', pending: 'reset' }[to];
-      await this.audit.record(ctx, actor, `route.${verb}`, { type: 'route', id, name: r.cidr }, { from: r.status });
-      this.publish(ctx, id);
-    });
+    await this.tx.run((ctx) => this.transitionTx(ctx, id, to, actor, user?.id));
     return this.get(id);
+  }
+
+  private async transitionTx(ctx: TxCtx, id: string, to: RouteRow['status'], actor: Actor, userId?: string) {
+    const r = await ctx.trx.selectFrom('routes').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
+    if (!r) throw notFound('Route not found');
+    if (to === 'approved') {
+      const existing = (await this.ipam.prefixes(ctx.trx)).filter((e) => e.id !== id);
+      const o = findOverlap(r.cidr, existing);
+      if (o) throw conflict(`${r.cidr} overlaps ${o.kind} ${o.name} (${o.cidr})`, 'ROUTE_OVERLAP', { kind: o.kind, id: o.id, cidr: o.cidr });
+    }
+    await ctx.trx
+      .updateTable('routes')
+      .set({
+        status: to,
+        updated_at: new Date(),
+        ...(to === 'approved' ? { approved_by: userId ?? null, approved_at: new Date() } : {}),
+      })
+      .where('id', '=', id)
+      .execute();
+    // Route status is part of the router's PeerMap, approved routes of every map.
+    await ctx.bump();
+    const verb = { approved: 'approve', rejected: 'reject', disabled: 'disable', pending: 'reset' }[to];
+    await this.audit.record(ctx, actor, `route.${verb}`, { type: 'route', id, name: r.cidr }, { from: r.status });
+    this.publish(ctx, id);
   }
 
   approve(id: string, actor: Actor, user: UserRow) {
@@ -154,5 +156,37 @@ export class RoutesService {
       changed = true;
     }
     if (changed) await ctx.bump();
+  }
+
+  /**
+   * Subnets behind a host with a WireGuard config (no agent to advertise them): an admin sets the list
+   * declaratively; new routes are approved right away (the admin is the approver), missing ones withdrawn,
+   * the mode of existing ones follows the list. Disabled/rejected routes keep their status.
+   */
+  async setConfigRoutesTx(ctx: TxCtx, peer: PeerRow, items: { cidr: string; mode?: 'masquerade' | 'routed' }[], actor: Actor, userId?: string) {
+    if (peer.kind !== 'machine') throw forbidden('Only machines can advertise routes', 'NOT_A_MACHINE');
+    if (peer.provisioning !== 'config') throw conflict('This machine runs the agent; it advertises its own routes', 'NOT_A_CONFIG_PEER');
+    const before = await ctx.trx.selectFrom('routes').selectAll().where('peer_id', '=', peer.id).execute();
+    await this.advertise(ctx, peer, items, actor);
+    const wanted = new Map(items.map((i) => [i.cidr, i.mode ?? 'masquerade']));
+    for (const r of await ctx.trx.selectFrom('routes').selectAll().where('peer_id', '=', peer.id).execute()) {
+      const mode = wanted.get(r.cidr);
+      if (mode && mode !== r.mode) {
+        await ctx.trx.updateTable('routes').set({ mode, updated_at: new Date() }).where('id', '=', r.id).execute();
+        await this.audit.record(ctx, actor, 'route.update', { type: 'route', id: r.id, name: r.cidr }, { mode });
+        await ctx.bump();
+        this.publish(ctx, r.id);
+      }
+      if (r.status === 'pending' && !before.some((b) => b.id === r.id)) await this.transitionTx(ctx, r.id, 'approved', actor, userId);
+    }
+  }
+
+  async setConfigRoutes(peerId: string, items: { cidr: string; mode?: 'masquerade' | 'routed' }[], actor: Actor, user: UserRow) {
+    await this.tx.run(async (ctx) => {
+      const peer = await ctx.trx.selectFrom('peers').selectAll().where('id', '=', peerId).forUpdate().executeTakeFirst();
+      if (!peer) throw notFound('Peer not found');
+      await this.setConfigRoutesTx(ctx, peer, items, actor, user.id);
+    });
+    return { routes: (await this.list({ peerId })).items };
   }
 }

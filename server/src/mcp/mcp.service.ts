@@ -4,6 +4,7 @@ import { EnrollmentService } from '../enrollment/enrollment.service';
 import { GatewaysService } from '../gateways/gateways.service';
 import { NetworksService } from '../networks/networks.service';
 import { OverviewService } from '../overview/overview.service';
+import { ConfigPeersService } from '../peers/config-peers.service';
 import { PeersService } from '../peers/peers.service';
 import { PoliciesService } from '../policies/policies.service';
 import { RoutesService } from '../routes/routes.service';
@@ -65,6 +66,7 @@ export class McpService {
     overview: OverviewService,
     networks: NetworksService,
     peers: PeersService,
+    configs: ConfigPeersService,
     routes: RoutesService,
     policies: PoliciesService,
     gateways: GatewaysService,
@@ -72,7 +74,7 @@ export class McpService {
     users: UsersService,
     audit: AuditService,
   ) {
-    this.tools = buildTools({ overview, networks, peers, routes, policies, gateways, enrollment, users, audit });
+    this.tools = buildTools({ overview, networks, peers, configs, routes, policies, gateways, enrollment, users, audit });
     this.byName = new Map(this.tools.map((t) => [t.name, t]));
   }
 

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
 import { useApiMutation, useList } from '../../api/queries';
 import type { ConfigPeerResponse, Network, Peer, PeerKind, Segment, User } from '../../api/types';
+import { parseSubnets, SubnetFields, type RouteMode } from './SubnetFields';
 import { useAuth } from '../../core/auth';
-import { configFileName, DEFAULT_OPTIONS, downloadText, generateKeyPair, renderConfig, type ConfigOptions } from '../../core/wireguard';
+import { configFileName, defaultOptions, downloadText, generateKeyPair, hasApprovedRoutes, renderConfig, type ConfigOptions } from '../../core/wireguard';
 import { useT } from '../../i18n';
 import { Command, useCopy } from '../../ui/bits';
 import { Button } from '../../ui/Button';
@@ -50,7 +51,16 @@ export function WireGuardDialog({ open, onClose, scope, kind: presetKind = 'devi
   const users = useList<User>(open && admin && kind === 'device' && !peer ? '/users' : null);
   // An expired config needs a new validity, "keep" would leave it expired.
   const expired = !!peer?.expiresAt && new Date(peer.expiresAt) <= new Date();
-  const init = () => ({ name: '', networkId: '', segmentId: '', tags: [] as string[], userId: '', expiry: peer ? (expired ? 'never' : 'keep') : 'never' });
+  const init = () => ({
+    name: '',
+    networkId: '',
+    segmentId: '',
+    tags: [] as string[],
+    userId: '',
+    expiry: peer ? (expired ? 'never' : 'keep') : 'never',
+    subnets: '',
+    subnetMode: 'masquerade' as RouteMode,
+  });
   const [form, setForm] = useState(init);
   const [result, setResult] = useState<Result | null>(null);
   useEffect(() => {
@@ -78,7 +88,9 @@ export function WireGuardDialog({ open, onClose, scope, kind: presetKind = 'devi
         name: form.name,
         publicKey: keys.publicKey,
         networkId: form.networkId,
-        ...(kind === 'machine' ? { segmentId: form.segmentId || undefined, tags: form.tags } : { userId: form.userId || undefined }),
+        ...(kind === 'machine'
+          ? { segmentId: form.segmentId || undefined, tags: form.tags, advertiseRoutes: parseSubnets(form.subnets).map((cidr) => ({ cidr, mode: form.subnetMode })) }
+          : { userId: form.userId || undefined }),
         expiresAt: expiresAt ?? undefined,
       });
     } else {
@@ -161,6 +173,11 @@ export function WireGuardDialog({ open, onClose, scope, kind: presetKind = 'devi
                 <Field label={t.common.tags} hint={t.peers.detail.tagsHint} className={L.full}>
                   {(id) => <TagInput id={id} value={form.tags} onChange={(tags) => setForm({ ...form, tags })} placeholder="storage" />}
                 </Field>
+                <SubnetFields
+                  subnets={form.subnets}
+                  mode={form.subnetMode}
+                  onChange={(subnets, subnetMode) => setForm({ ...form, subnets, subnetMode })}
+                />
               </>
             )}
             {admin && kind === 'device' && (
@@ -203,7 +220,7 @@ function ResultDialog({ open, onClose, result, network }: { open: boolean; onClo
   const t = useT();
   const w = t.peers.wireguard;
   const confirm = useConfirm();
-  const [opts, setOpts] = useState<ConfigOptions>(DEFAULT_OPTIONS);
+  const [opts, setOpts] = useState<ConfigOptions>(() => defaultOptions(result.res.wireguard));
   const [saved, setSaved] = useState(false);
   const [copied, copy] = useCopy();
   const { peer, wireguard } = result.res;
@@ -281,6 +298,9 @@ function ResultDialog({ open, onClose, result, network }: { open: boolean; onClo
           <div className={s.checks}>
             <Checkbox label={w.ipv6} checked={opts.ipv6} onChange={(e) => setOpts({ ...opts, ipv6: e.target.checked })} />
             <Checkbox label={w.dns} hint={w.dnsHint} checked={opts.dns} onChange={(e) => setOpts({ ...opts, dns: e.target.checked })} />
+            {hasApprovedRoutes(wireguard) && (
+              <Checkbox label={w.forwarding} hint={w.forwardingHint} checked={opts.forwarding} onChange={(e) => setOpts({ ...opts, forwarding: e.target.checked })} />
+            )}
           </div>
         </div>
       </div>

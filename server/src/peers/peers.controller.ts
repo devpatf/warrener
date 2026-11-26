@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { AdvertiseDto } from '../agent-api/agent.dto';
+import { RoutesService } from '../routes/routes.service';
 import { ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
@@ -39,6 +41,7 @@ export class PeersController {
   constructor(
     private readonly svc: PeersService,
     private readonly configs: ConfigPeersService,
+    private readonly routes: RoutesService,
   ) {}
   @Get() list(@Query() q: PeerQuery) {
     return this.svc.list(q);
@@ -46,6 +49,10 @@ export class PeersController {
   /** Peer without agent; the body carries the public key of a key pair generated in the browser. */
   @Post('wireguard') createConfig(@Body() b: CreateConfigPeerDto, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {
     return this.configs.create(b, a, p.user.id);
+  }
+  /** Subnets behind a host with a config file (agents advertise their own via the agent API). */
+  @Put(':id/routes') setRoutes(@Id() id: string, @Body() b: AdvertiseDto, @CurrentPrincipal() p: UserPrincipal, @CurrentActor() a: Actor) {
+    return this.routes.setConfigRoutes(id, b.advertise, a, p.user);
   }
   @Post(':id/wireguard') @HttpCode(200) rotateConfig(@Id() id: string, @Body() b: RotateConfigDto, @CurrentActor() a: Actor) {
     return this.configs.rotate(id, b, a);

@@ -15,6 +15,7 @@ import { useToast } from '../../ui/Toast';
 import { NotFound } from '../NotFound';
 import { removeIcon, usePeerActions } from './usePeerActions';
 import { WireGuardDialog } from '../../features/wireguard/WireGuardDialog';
+import { ConfigRoutesDialog } from '../../features/wireguard/SubnetFields';
 import s from './peers.module.css';
 
 export function PeerDetailPage() {
@@ -27,11 +28,12 @@ export function PeerDetailPage() {
   const nets = useNetworkMap();
   const peer = q.data;
   const segs = useList<Segment>(peer ? `/networks/${peer.networkId}/segments` : null);
-  const routes = useList<Route>(peer?.routeIds.length ? '/routes' : null, { networkId: peer?.networkId });
+  const routes = useList<Route>(peer?.routeIds.length || peer?.provisioning === 'config' ? '/routes' : null, { networkId: peer?.networkId });
   const actions = usePeerActions();
   const [tags, setTags] = useState<string[] | null>(null);
   const [rename, setRename] = useState<string | null>(null);
   const [rotate, setRotate] = useState(false);
+  const [editRoutes, setEditRoutes] = useState(false);
   const patch = useApiMutation((body: Partial<Peer>) => api.patch<Peer>(`/peers/${id}`, body), ['/peers', '/overview']);
 
   useEffect(() => setTags(null), [peer?.tags]);
@@ -232,7 +234,17 @@ export function PeerDetailPage() {
 
         {peer?.kind !== 'device' && (
           <Card>
-            <CardHeader title={d.routes} icon="route" />
+            <CardHeader
+              title={d.routes}
+              icon="route"
+              actions={
+                peer?.provisioning === 'config' && (
+                  <Button size="sm" icon="edit" onClick={() => setEditRoutes(true)}>
+                    {t.peers.wireguard.editSubnets}
+                  </Button>
+                )
+              }
+            />
             {peer && myRoutes.length === 0 ? (
               peer.provisioning === 'config' ? (
                 <EmptyState art={false} title={t.peers.wireguard.noRoutes} />
@@ -266,6 +278,9 @@ export function PeerDetailPage() {
       {peer?.status === 'expired' && <Callout tone="warn">{peer.provisioning === 'config' ? t.member.devices.configExpired : t.member.devices.expired}</Callout>}
 
       {peer?.provisioning === 'config' && <WireGuardDialog open={rotate} onClose={() => setRotate(false)} scope="admin" peer={peer} />}
+      {peer?.provisioning === 'config' && peer.kind === 'machine' && (
+        <ConfigRoutesDialog open={editRoutes} onClose={() => setEditRoutes(false)} peer={peer} routes={myRoutes} />
+      )}
 
       <Dialog
         open={rename !== null}

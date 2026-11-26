@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { IsIn, IsISO8601, IsOptional, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsISO8601, IsOptional, IsUUID, ValidateNested } from 'class-validator';
+import { AdvertiseItemDto } from '../agent-api/agent.dto';
+import { RoutesService } from '../routes/routes.service';
 import { Db, KYSELY, Trx } from '../database/database.module';
 import { PeerRow, UserRow } from '../database/database.types';
 import { TxService } from '../core/tx.service';
@@ -32,6 +35,8 @@ export class CreateConfigPeerDto {
   @IsOptional() @IsTagList() tags?: string[];
   @IsOptional() @IsUUID() userId?: string;
   @IsOptional() @IsISO8601() expiresAt?: string;
+  /** Machines: subnets behind the host, approved right away. */
+  @IsOptional() @IsArray() @ArrayMaxSize(64) @ValidateNested({ each: true }) @Type(() => AdvertiseItemDto) advertiseRoutes?: AdvertiseItemDto[];
 }
 
 /** POST /peers/:id/wireguard, /me/devices/:id/wireguard: new key pair; expiresAt absent = keep, null = never. */
@@ -66,6 +71,7 @@ export class ConfigPeersService {
     private readonly networks: NetworksService,
     private readonly netmap: NetmapService,
     private readonly peers: PeersService,
+    private readonly routes: RoutesService,
   ) {}
 
   /** Member: own device in a joinable network. */
@@ -100,6 +106,7 @@ export class ConfigPeersService {
       } else if (b.userId) {
         throw badRequest('Machines have no owner', 'NOT_A_DEVICE');
       }
+      if (b.kind === 'device' && b.advertiseRoutes?.length) throw badRequest('Only machines can advertise routes', 'NOT_A_MACHINE');
       const segmentId = await this.segment(trx, b.networkId, b.kind, b.segmentId);
       const name = await this.peers.uniqueName(trx, b.networkId, b.name, b.name);
       const addr = await this.ipam.allocate(trx, segmentId);
@@ -128,6 +135,7 @@ export class ConfigPeersService {
         .returningAll()
         .executeTakeFirstOrThrow();
       await ctx.bump();
+      if (b.advertiseRoutes?.length) await this.routes.setConfigRoutesTx(ctx, p, b.advertiseRoutes, actor, adminId);
       await this.audit.record(
         ctx,
         actor,

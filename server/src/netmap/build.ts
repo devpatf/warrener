@@ -121,6 +121,10 @@ export interface WireGuardConfig {
   allowedIPs: string[];
   /** Everything behind the gateway: all network prefixes plus approved routes; the gateway firewall still decides. */
   overlayIPs: string[];
+  /** All overlay network prefixes (sources a subnet router masquerades). */
+  networks: string[];
+  /** Subnets this peer serves itself (as in the PeerMap). */
+  routes: { cidr: string; mode: 'masquerade' | 'routed'; status: string }[];
 }
 
 export function buildWireGuardConfig(snap: Snapshot, compiled: CompiledRuleset, peerId: string): WireGuardConfig | null {
@@ -139,5 +143,7 @@ export function buildWireGuardConfig(snap: Snapshot, compiled: CompiledRuleset, 
     gateway: { publicKey: map.gateway.publicKey, endpoint: map.gateway.endpoint, keepaliveSeconds: map.gateway.keepaliveSeconds },
     allowedIPs: map.gateway.allowedIPs,
     overlayIPs: overlay,
+    networks: aggregateStrings(snap.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr])),
+    routes: map.routes.advertise,
   };
 }

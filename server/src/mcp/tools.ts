@@ -12,6 +12,9 @@ import { NetworksService } from '../networks/networks.service';
 import { OverviewService } from '../overview/overview.service';
 import { PatchPeerDto, PeerQuery } from '../peers/peers.controller';
 import { PeersService } from '../peers/peers.service';
+import { ConfigPeersService, CreateConfigPeerDto, RotateConfigDto } from '../peers/config-peers.service';
+import { defaultWgQuickOptions, PRIVATE_KEY_PLACEHOLDER, renderWgQuick } from '../peers/wg-quick';
+import { AdvertiseDto } from '../agent-api/agent.dto';
 import { PatchPolicyDto, PolicyInputDto, PolicyTestDto } from '../policies/policies.dto';
 import { PoliciesService } from '../policies/policies.service';
 import { PatchRouteDto, RouteQuery } from '../routes/routes.controller';
@@ -49,6 +52,7 @@ export interface ToolServices {
   overview: OverviewService;
   networks: NetworksService;
   peers: PeersService;
+  configs: ConfigPeersService;
   routes: RoutesService;
   policies: PoliciesService;
   gateways: GatewaysService;
@@ -152,6 +156,25 @@ const networkProps = {
   color: oneOf(COLORS, 'Dashboard color'),
   deviceGroupIds: list(id('Group'), 'Groups whose members may connect their devices to this network (admins always may)'),
 };
+const advertise = list(
+  obj({ cidr: str('Canonical CIDR of a subnet behind the host, e.g. 192.168.88.0/24'), mode: oneOf(['masquerade', 'routed'], 'NAT mode (default masquerade)') }, ['cidr']),
+  'Subnets behind the host (approved right away)',
+);
+const WG_KEY_HINT =
+  'Generate the key pair where the config will be used (`wg genkey | tee key | wg pubkey`) and pass only the public key; ' +
+  'never send the private key to the server. The result contains `config`, a wg-quick file with the placeholder <PRIVATE KEY>: ' +
+  'fill it in locally and save it as `<fileName>.conf` (e.g. /etc/wireguard/), or show it to the user as a QR code.';
+
+/** REST result plus a ready wg-quick template (private key left as a placeholder). */
+async function withTemplate(networks: NetworksService, r: Awaited<ReturnType<ConfigPeersService['create']>>) {
+  const slug = (await networks.row(r.peer.networkId)).slug;
+  return {
+    ...r,
+    fileName: `wrn-${slug}`.slice(0, 15).replace(/-+$/, ''),
+    config: renderWgQuick(r.wireguard, PRIVATE_KEY_PLACEHOLDER, defaultWgQuickOptions(r.wireguard), `Warrener · ${r.peer.name}`),
+  };
+}
+
 const userProps = {
   displayName: str('Display name, 1-100 chars'),
   role: oneOf(['admin', 'member'], 'Role'),
@@ -434,6 +457,60 @@ export function buildTools(s: ToolServices): ToolDef[] {
       destructive: true,
       inputSchema: obj({ id: id('Peer') }, ['id']),
       run: async (a, c) => (await s.peers.remove(uuid(a), c.actor), done),
+    },
+    {
+      name: 'create_wireguard_peer',
+      title: 'Create peer with WireGuard config',
+      description:
+        'Adds a peer that runs plain WireGuard instead of the Warrener agent: a host (kind machine, e.g. NAS, router, appliance; tags and ' +
+        'subnets possible) or a phone/tablet (kind device, owned by userId or the caller). ' +
+        WG_KEY_HINT,
+      scope: 'write',
+      inputSchema: obj(
+        {
+          kind: oneOf(['machine', 'device'], 'machine = host, device = a person\'s phone/tablet'),
+          name: name('Peer name (becomes the DNS name)'),
+          publicKey: str('Base64 WireGuard public key (44 chars)'),
+          networkId: id('Network'),
+          segmentId: id('Segment (machines, optional)'),
+          tags: list(name('Tag'), 'Tags (machines)'),
+          userId: id('Owner (devices; default: the caller)'),
+          expiresAt: str('ISO 8601 expiry (omit for none)', { format: 'date-time' }),
+          advertiseRoutes: advertise,
+        },
+        ['kind', 'name', 'publicKey', 'networkId'],
+      ),
+      run: async (a, c) => withTemplate(s.networks, await s.configs.create(await dto(CreateConfigPeerDto, a), c.actor, c.principal.user.id)),
+    },
+    {
+      name: 'rotate_wireguard_key',
+      title: 'New WireGuard key for a config peer',
+      description:
+        'Replaces the public key of a peer created with create_wireguard_peer; its old config stops working at once (name, addresses and ' +
+        'policies stay). expiresAt: omit = keep, null = no expiry. ' +
+        WG_KEY_HINT,
+      scope: 'write',
+      inputSchema: obj(
+        { id: id('Peer'), publicKey: str('Base64 WireGuard public key (44 chars)'), expiresAt: { type: ['string', 'null'], format: 'date-time', description: 'ISO 8601 expiry, null = none' } },
+        ['id', 'publicKey'],
+      ),
+      run: async (a, c) => {
+        const [pid, rest] = take(a);
+        return withTemplate(s.networks, await s.configs.rotate(pid, await dto(RotateConfigDto, rest), c.actor));
+      },
+    },
+    {
+      name: 'set_peer_routes',
+      title: 'Set subnets of a config host',
+      description:
+        'Declaratively sets the subnets behind a host created with create_wireguard_peer: new ones are approved at once, missing ones ' +
+        'withdrawn. Machines with the agent advertise their own routes (`wrn up --advertise-routes`).',
+      scope: 'write',
+      inputSchema: obj({ id: id('Peer'), advertise }, ['id', 'advertise']),
+      run: async (a, c) => {
+        const [pid, rest] = take(a);
+        return s.routes.setConfigRoutes(pid, (await dto(AdvertiseDto, rest)).advertise, c.actor, c.principal.user);
+      },
     },
     {
       name: 'set_route_status',

@@ -492,16 +492,27 @@ function mockConfig(peer: Peer) {
       dns: { servers: [gw4, gw6], searchDomains: [net.dnsZone] },
       gateway: { publicKey: db.gateway.publicKey!, endpoint: db.gateway.endpoint, keepaliveSeconds: 25 },
       allowedIPs: [`${gw4}/32`, `${gw6}/128`, ...approved.slice(0, 1)],
-      overlayIPs: [...db.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr]), ...approved],
+      overlayIPs: [...db.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr]), ...db.routes.filter((r) => r.status === 'approved' && r.peerId !== peer.id).map((r) => r.cidr)],
+      networks: db.networks.flatMap((n) => [n.ipv4Cidr, n.ipv6Cidr]),
+      routes: db.routes.filter((r) => r.peerId === peer.id).map((r) => ({ cidr: r.cidr, mode: r.mode, status: r.status })),
     },
   };
 }
 function createConfigPeer(ctx: Ctx, owner: User | undefined) {
-  const b = ctx.body as { kind?: Peer['kind']; name: string; publicKey: string; networkId?: string; tags?: string[]; expiresAt?: string | null };
+  const b = ctx.body as {
+    kind?: Peer['kind'];
+    name: string;
+    publicKey: string;
+    networkId?: string;
+    tags?: string[];
+    expiresAt?: string | null;
+    advertiseRoutes?: { cidr: string; mode?: 'masquerade' | 'routed' }[];
+  };
   const kind = b.kind ?? 'device';
   const networkId = b.networkId ?? db.networks[0].id;
   if (db.peers.some((x) => x.networkId === networkId && x.name === b.name)) throw new HttpError(409, `A peer named ${b.name} already exists in this network`, 'NAME_TAKEN');
   const peer = db.addConfigPeer(kind, networkId, b.name, b.publicKey, { tags: kind === 'machine' ? (b.tags ?? []) : [], owner: kind === 'device' ? owner : undefined, expiresAt: b.expiresAt ?? null });
+  setMockRoutes(peer, b.advertiseRoutes ?? []);
   db.recountNetworks();
   addAudit(ctx, 'peer.create_config', 'peer', peer.name);
   emit('peer.updated', peer);
@@ -521,6 +532,24 @@ function rotateConfigPeer(ctx: Ctx, peer: Peer) {
   bumpRevision();
   return mockConfig(peer);
 }
+function setMockRoutes(peer: Peer, items: { cidr: string; mode?: 'masquerade' | 'routed' }[]) {
+  for (let i = db.routes.length - 1; i >= 0; i--) if (db.routes[i].peerId === peer.id && !items.some((x) => x.cidr === db.routes[i].cidr)) db.routes.splice(i, 1);
+  for (const it of items) {
+    const ex = db.routes.find((r) => r.peerId === peer.id && r.cidr === it.cidr);
+    if (ex) ex.mode = it.mode ?? 'masquerade';
+    else
+      db.routes.push({ id: crypto.randomUUID(), peerId: peer.id, peerName: peer.name, networkId: peer.networkId, cidr: it.cidr, mode: it.mode ?? 'masquerade', status: 'approved', approvedAt: now(), createdAt: now() });
+  }
+  peer.routeIds = db.routes.filter((r) => r.peerId === peer.id).map((r) => r.id);
+}
+on('PUT', '/peers/:id/routes', (ctx) => {
+  requireAdmin(ctx);
+  const peer = find(db.peers, ctx.params.id, 'Peer');
+  if (peer.provisioning !== 'config') throw new HttpError(409, 'This machine runs the agent; it advertises its own routes', 'NOT_A_CONFIG_PEER');
+  setMockRoutes(peer, (ctx.body as { advertise: { cidr: string; mode?: 'masquerade' | 'routed' }[] }).advertise);
+  bumpRevision();
+  return { routes: db.routes.filter((r) => r.peerId === peer.id) };
+});
 on('POST', '/peers/wireguard', (ctx) => {
   const admin = requireAdmin(ctx);
   const userId = (ctx.body as { userId?: string }).userId;

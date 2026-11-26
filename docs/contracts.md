@@ -145,7 +145,9 @@ GET    /peers/:id   PATCH /peers/:id { name?, tags? }   POST /peers/:id/disable 
 DELETE /peers/:id   (machines and config peers: removes; agent devices: ends session)
 GET    /me/devices (member)   DELETE /me/devices/:id
 POST   /peers/wireguard { kind: 'machine'|'device', name, publicKey, networkId, segmentId?, tags? (machine),
-         userId? (device; default: the caller), expiresAt? }                    → 201 WireGuardConfigResponse
+         userId? (device; default: the caller), expiresAt?,
+         advertiseRoutes?: { cidr, mode? }[] (machine; approved at once) }       → 201 WireGuardConfigResponse
+PUT    /peers/:id/routes { advertise: { cidr, mode?: 'masquerade'|'routed' }[] }  → { routes: Route[] }   (config machines only)
 POST   /peers/:id/wireguard     { publicKey, expiresAt?: string | null }        → 200 WireGuardConfigResponse
 POST   /me/devices/wireguard (member) { name, publicKey, networkId?, expiresAt? } → 201 WireGuardConfigResponse
 POST   /me/devices/:id/wireguard (member, own config devices) { publicKey, expiresAt?: string | null } → 200 …
@@ -200,12 +202,24 @@ interface WireGuardConfigResponse { peer: Peer; wireguard: {
   gateway: { publicKey: string; endpoint: string; keepaliveSeconds: number };
   allowedIPs: string[];                // what the peer may reach now (PeerMap gateway.allowedIPs)
   overlayIPs: string[];                // all network prefixes + approved routes of other active peers, aggregated
+  networks: string[];                  // all overlay network prefixes, aggregated (masquerade sources)
+  routes: { cidr: string; mode: 'masquerade'|'routed'; status: string }[];  // subnets this peer serves (PeerMap routes.advertise)
 } }
 ```
 The dashboard renders a wg-quick file from it (`[Interface]` PrivateKey/Address/DNS/MTU, one `[Peer]` = the
 gateway with `AllowedIPs` = `overlayIPs` by default, the gateway firewall still enforces the policies; or
 `allowedIPs`, which goes stale when policies change). File name `wrn-<network-slug>` (≤ 15 chars, the wg-quick
-interface name).
+interface name). With approved routes it adds Linux forwarding as `PostUp`/`PostDown` (optional; off for appliances):
+`sysctl -q -w net.ipv4.ip_forward=1` (v6: `net.ipv6.conf.all.forwarding=1`), `iptables -I FORWARD -i %i -j ACCEPT;
+iptables -I FORWARD -o %i -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT` and, if a route of that family is
+`masquerade`, `iptables -t nat -A POSTROUTING -s <network> ! -o %i -j MASQUERADE` per network (`-D` in PostDown).
+Renderers: `web/src/core/wireguard.ts` and `server/src/peers/wg-quick.ts` (MCP template) produce the same text.
+
+**Subnets of config hosts.** No agent can advertise them, so an admin sets them declaratively (`advertiseRoutes` on
+create, `PUT /peers/:id/routes` later): new routes are approved immediately (approver = the admin, overlap check as
+for `POST /routes/:id/approve`, `409 ROUTE_OVERLAP` rolls the whole request back), missing ones are withdrawn, the
+mode of existing ones follows the list; disabled/rejected routes keep their status. Agent machines → `409
+NOT_A_CONFIG_PEER`.
 
 ## 3. OAuth 2.0 authorization server
 
@@ -446,7 +460,9 @@ claude mcp add --transport http warrener <PUBLIC_URL>/api/v1/mcp --header "Autho
   `test_policy`, `list_gateways`, `list_enrollment_keys`, `list_audit_events`; `admin`: `list_users`, `list_groups`.
   Write: `create/update/delete_network`, `create/update/delete_segment`, `create/delete_dns_record`, `update_peer`,
   `set_peer_disabled`, `delete_peer`, `set_route_status`, `update_route`, `create/update/delete_policy`,
-  `update_gateway`, `create/revoke_enrollment_key`. Admin: `create/update/delete_user`, `create/update/delete_group`,
+  `update_gateway`, `create/revoke_enrollment_key`, `create_wireguard_peer`, `rotate_wireguard_key`, `set_peer_routes`
+  (the client generates the key pair locally and sends only the public key; the result adds `fileName` and `config`,
+  a wg-quick template with the placeholder `<PRIVATE KEY>`). Admin: `create/update/delete_user`, `create/update/delete_group`,
   `set_group_members`. Not exposed: API keys, OIDC providers, gateway deletion.
 - **Results:** `{ content: [{ type: "text", text: <pretty JSON of the REST response> }] }`; deletions → `{"ok":true}`.
   Domain errors (validation, 404, 409, missing scope) → `isError: true` with `message (CODE)` as text; protocol errors

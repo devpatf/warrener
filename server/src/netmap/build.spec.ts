@@ -104,7 +104,10 @@ describe('WireGuardConfig', () => {
     const c = buildWireGuardConfig(snap, compiled, IDS.aliceLaptop)!;
     expect(c.overlayIPs).toEqual(['100.64.0.0/15', '192.168.1.0/24', 'fd3a:12:34:100::/56', 'fd3a:12:34:200::/56']);
     // the router's own approved route is not routed back into the tunnel
-    expect(buildWireGuardConfig(snap, compiled, IDS.router)!.overlayIPs).not.toContain('192.168.1.0/24');
+    const router = buildWireGuardConfig(snap, compiled, IDS.router)!;
+    expect(router.overlayIPs).not.toContain('192.168.1.0/24');
+    expect(router.routes).toContainEqual({ cidr: '192.168.1.0/24', mode: 'masquerade', status: 'approved' });
+    expect(router.networks).toEqual(['100.64.0.0/15', 'fd3a:12:34:100::/56', 'fd3a:12:34:200::/56']);
   });
   it('is null without a gateway', () => {
     const s = fixture();
