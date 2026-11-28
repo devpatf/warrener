@@ -327,7 +327,7 @@ func newDaemon() *cobra.Command {
 	f.BoolVar(&opt.Gateway, "gateway", false, "run as gateway (hub: peers, nftables, DNS)")
 	f.StringVar(&opt.NetmapFile, "netmap-file", "", "apply a static PeerMap/GatewayMap JSON file instead of polling the server (testing)")
 	f.StringVar(&opt.StateDir, "state-dir", "", "state directory (default: the instance's, from $WARRENER_STATE_DIR or /var/lib/warrener)")
-	f.StringVar(&opt.SocketGroup, "socket-group", "warrener", "group allowed to use the socket")
+	f.StringVar(&opt.SocketGroup, "socket-group", defaultSocketGroup, "group allowed to use the socket")
 	f.BoolVar(&opt.AcceptLocalOverlap, "accept-local-overlap", false, "route allowedIPs even if they overlap a local subnet")
 	f.StringVar(&opt.PrivateKeyFile, "private-key-file", "", "use this WireGuard private key (testing)")
 	f.BoolVar(&opt.ForceUserspace, "userspace", os.Getenv("WARRENER_WG_USERSPACE") == "1", "use userspace wireguard-go even if the kernel module exists")

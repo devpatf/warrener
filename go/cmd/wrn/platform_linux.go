@@ -19,6 +19,8 @@ import (
 
 const adminHint = "root (sudo wrn …)"
 
+const defaultSocketGroup = "warrener"
+
 func isAdmin() bool { return os.Geteuid() == 0 }
 
 func daemonDownHint(unit string) string {

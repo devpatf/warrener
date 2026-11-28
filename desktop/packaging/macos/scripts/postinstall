@@ -1,0 +1,13 @@
+#!/bin/sh
+# Warrener for macOS, after install/upgrade (runs as root): (re)register and start the LaunchDaemon
+# dev.farnkopf.warrener.wrn with the new wrn, then open Warrener Desktop for the user at the console.
+set -u
+mkdir -p /usr/local/bin
+/usr/local/bin/wrn service install || exit 1
+
+user=$(stat -f %Su /dev/console 2>/dev/null || true)
+if [ -n "$user" ] && [ "$user" != root ] && [ "$user" != loginwindow ]; then
+  uid=$(id -u "$user")
+  launchctl asuser "$uid" sudo -u "$user" /usr/bin/open -a /Applications/Warrener.app || true
+fi
+exit 0

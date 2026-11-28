@@ -64,12 +64,16 @@ func Fetch(ctx context.Context, hc *http.Client, server string) (*Manifest, erro
 	return &m, nil
 }
 
-// Pick returns the desktop package for goos/goarch in the first of formats the manifest has.
+// Pick returns the desktop package for goos/goarch in the first of formats the manifest has. The manifest
+// names macOS "macos" and its universal package "universal".
 func Pick(m *Manifest, goos, goarch string, formats []string) *File {
+	if goos == "darwin" {
+		goos = "macos"
+	}
 	for _, f := range formats {
 		for i := range m.Files {
 			x := &m.Files[i]
-			if x.Kind == "desktop" && x.OS == goos && x.Arch == goarch && x.Format == f {
+			if x.Kind == "desktop" && x.OS == goos && (x.Arch == goarch || x.Arch == "universal") && x.Format == f {
 				return x
 			}
 		}

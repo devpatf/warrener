@@ -5,6 +5,7 @@
 #   warrener-desktop-<arch>.{deb,rpm}    Warrener Desktop packages (stage desktop, may be absent)
 #   warrener-desktop-windows-<arch>-setup.exe  Windows installers (stage desktop-windows, may be absent)
 #   warrener-android.apk                 Warrener for Android (release builds only, may be absent)
+#   warrener-desktop-macos-universal.pkg Warrener for macOS installer (release builds only, may be absent)
 # Adds wrn-<arch>.{deb,rpm}, install.sh, wrn.service, wrn@.service, SHA256SUMS and manifest.json.
 #   OUT=/out PKG_VERSION=0.1.0 sh deploy/build-downloads.sh
 set -eu
@@ -35,7 +36,7 @@ entry() { # name kind os arch format
 {
   printf '{\n  "version": "%s",\n  "files": [\n' "$PKG_VERSION"
   sep=''
-  for f in warrener-desktop-*.deb warrener-desktop-*.rpm warrener-desktop-windows-*-setup.exe warrener-android.apk wrn-*.deb wrn-*.rpm wrn-linux-*; do
+  for f in warrener-desktop-*.deb warrener-desktop-*.rpm warrener-desktop-windows-*-setup.exe warrener-desktop-macos-*.pkg warrener-android.apk wrn-*.deb wrn-*.rpm wrn-linux-*; do
     [ -e "$f" ] || continue
     case $f in
       warrener-desktop-*) kind=desktop ;;
@@ -48,6 +49,7 @@ entry() { # name kind os arch format
       *.rpm) format=rpm; a=${f%.rpm} ;;
       *-setup.exe) format=exe; os=windows; a=${f%-setup.exe} ;;
       *.apk) format=apk; os=android; a=universal ;;
+      *.pkg) format=pkg; os=macos; a=${f%.pkg} ;;
       *) format=binary; a=$f ;;
     esac
     printf '%s' "$sep"; entry "$f" "$kind" "$os" "${a##*-}" "$format"; sep=',

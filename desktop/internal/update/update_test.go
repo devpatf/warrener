@@ -45,6 +45,10 @@ func TestPick(t *testing.T) {
 	if f := Pick(m, "windows", "arm64", []string{"exe"}); f == nil || f.Format != "exe" {
 		t.Fatalf("windows: %+v", f)
 	}
+	mac := &Manifest{Files: []File{{Name: "warrener-desktop-macos-universal.pkg", Kind: "desktop", OS: "macos", Arch: "universal", Format: "pkg"}}}
+	if f := Pick(mac, "darwin", "arm64", []string{"pkg"}); f == nil || f.Format != "pkg" {
+		t.Fatalf("macos: %+v", f)
+	}
 	if f := Pick(m, "linux", "arm64", []string{"deb"}); f != nil {
 		t.Fatalf("no arm64 package expected: %+v", f)
 	}

@@ -183,6 +183,14 @@ is not code-signed yet: SmartScreen asks once (*More info → Run anyway*). Sile
 uninstall `"C:\Program Files\Warrener\uninstall.exe" /S` (keeps `%ProgramData%\Warrener`, the device key).
 Agent log: `%ProgramData%\Warrener\wrn.log` (administrators only).
 
+**macOS** (12 or newer, Apple silicon and Intel): `<PUBLIC_URL>/downloads/warrener-desktop-macos-universal.pkg`
+(also on *Connect a device* and in the GitHub release). Installs `/Applications/Warrener.app` (a menu bar app),
+`/usr/local/bin/wrn` and the LaunchDaemon `dev.farnkopf.warrener.wrn`; sign in like on Linux. The package is only
+ad-hoc signed, not notarized: open it with right-click → *Open*, or allow it under *System Settings → Privacy &
+Security*. Agent log: `/Library/Logs/Warrener/wrn.log`. Uninstall:
+`sudo wrn service uninstall && sudo rm -rf /Applications/Warrener.app /usr/local/bin/wrn` (the state in
+`/Library/Application Support/Warrener` stays). Gateways and subnet routers stay on Linux.
+
 **Android** (10 or newer): `<PUBLIC_URL>/downloads/warrener-android.apk` (also on *Connect a device*). Enter the
 server, sign in, done; the app renews its session itself. Phones without the app keep using the WireGuard QR code.
 
@@ -220,6 +228,7 @@ scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile $V -t warrene
 scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile $V -t warrener/wrn .
 desktop/scripts/build-in-docker.sh      # → desktop/build/packages/*.deb, *.rpm
 desktop/scripts/build-windows-in-docker.sh   # → desktop/build/windows/*-setup.exe (amd64 + arm64)
+desktop/scripts/build-macos.sh               # on a Mac → desktop/build/macos/*.pkg (DRY_RUN=1 elsewhere: binaries only)
 ```
 
 The server image also builds the Windows installers (cross-compiled, NSIS); `--build-arg DESKTOP_WINDOWS=none`
@@ -242,8 +251,9 @@ nothing. Images go to GitHub Container Registry (`ghcr.io/devpatf/warrener-*`).
 | `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint. Nothing is published if it fails |
 | `release.yml` → `images` | after `checks` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64: `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`) |
 | `release.yml` → `desktop` | after `checks` | Warrener Desktop `.deb`, `.rpm` and binary tarball, natively on amd64 and arm64 runners |
+| `release.yml` → `desktop-macos` | after `checks` | Warrener for macOS installer (universal), on a macOS runner |
 | `release.yml` → `android` | after `checks` | Warrener for Android APK, signed with the `ANDROID_*` repository secrets (`android/README.md`); without them no APK |
-| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `warrener-android.apk`, `SHA256SUMS` |
+| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `warrener-desktop-macos-universal.pkg`, `warrener-android.apk`, `SHA256SUMS` |
 | `ci.yml` | by hand (*Actions → ci → Run workflow*) | the checks alone, e.g. before tagging |
 
 No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). The packages are

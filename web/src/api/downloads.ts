@@ -6,7 +6,7 @@ export interface DownloadFile {
   kind: 'desktop' | 'cli' | 'mobile';
   os: string;
   arch: string;
-  format: 'deb' | 'rpm' | 'binary' | 'exe' | 'apk';
+  format: 'deb' | 'rpm' | 'binary' | 'exe' | 'apk' | 'pkg';
   size: number;
   sha256: string;
 }

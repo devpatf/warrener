@@ -167,9 +167,10 @@ COPY desktop/scripts/pkg-version.sh /src/desktop/scripts/pkg-version.sh
 COPY --from=wrn /out/ /out/
 COPY --from=desktop /out/ /out/
 COPY --from=desktop-windows /out/ /out/
-# Warrener for Android: the signed APK the release workflow puts into deploy/android-dist (absent in local builds).
-COPY deploy/android-dist/ /tmp/android-dist/
-RUN cp /tmp/android-dist/*.apk /out/ 2>/dev/null || true; rm -rf /tmp/android-dist \
+# Packages only the release workflow builds (signed Android APK, macOS installer) arrive in deploy/release-dist
+# (empty in local builds).
+COPY deploy/release-dist/ /tmp/release-dist/
+RUN for f in /tmp/release-dist/*.apk /tmp/release-dist/*.pkg; do [ -e "$f" ] && cp "$f" /out/; done; rm -rf /tmp/release-dist \
  && rm -f /out/SHA256SUMS && . /src/desktop/scripts/pkg-version.sh && OUT=/out PKG_VERSION="$PKG_VERSION" sh /src/deploy/build-downloads.sh
 
 # ── runtime ──────────────────────────────────────────────────────────────────

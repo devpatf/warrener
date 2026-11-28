@@ -23,9 +23,13 @@ import (
 
 // What the UI says when the daemon socket refuses us.
 var permissionMessage, permissionError = func() (string, string) {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return "Windows denied access to the Warrener service. Reinstall Warrener, or sign in to Windows interactively.",
 			"Windows denied access to the Warrener service"
+	case "darwin":
+		return "No permission to talk to the Warrener service. Your user needs to be in the group \"staff\" (every standard macOS user is).",
+			"no permission to talk to the Warrener service"
 	}
 	return "No permission to talk to the Warrener service. Add your user to the group \"warrener\" and log in again.",
 		"no permission to talk to the Warrener service (group \"warrener\")"

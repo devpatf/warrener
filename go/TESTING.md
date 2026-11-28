@@ -178,3 +178,22 @@ First run on a real Windows 10/11 PC (a VM is fine; the tunnel needs a reachable
 7. Notifications (session ending) appear as Windows toasts.
 
 Logs: `%ProgramData%\Warrener\wrn.log`; the app logs to stderr (`WARRENER_DEBUG=1`).
+
+## macOS
+
+Built without a Mac: Go cross-compiles the agent and Warrener Desktop (Wails' purego build, no cgo); the macOS-only
+packaging steps (lipo, iconutil, codesign, pkgbuild) run on GitHub's macOS runner (`ci.yml` → `desktop-macos`).
+Covered automatically: resolver-file handling (`internal/macresolver`), the ifconfig/route commands
+(`internal/wg/maccmds_test.go`), the LaunchDaemon plist (`cmd/wrn/launchd_test.go`).
+
+First run on a Mac (12+, Apple silicon or Intel):
+
+1. Open `warrener-desktop-macos-universal.pkg` (right-click → Open; it is not notarized). Expect `wrn version` in a
+   terminal, `sudo launchctl print system/dev.farnkopf.warrener.wrn` running, Warrener in the menu bar.
+2. Sign in and connect: `ifconfig` shows a `utunN` with the overlay address, `netstat -rn` routes to the overlay,
+   `cat /etc/resolver/<zone>` names the gateway, `dscacheutil -q host -a name <peer>.<zone>` resolves.
+3. Disconnect: the resolver files are gone. `sudo wrn service stop`: utun gone. Sleep/wake and reboot: the tunnel
+   comes back.
+4. In-app update: with a newer server, the banner opens the package in Installer; afterwards Warrener restarts.
+
+Log: `/Library/Logs/Warrener/wrn.log`.

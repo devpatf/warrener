@@ -64,7 +64,15 @@ function CommandLine({ cmd, prompt = '$' }: { cmd: string; prompt?: string }) {
 export function DaemonHelp({ view }: { view: View }) {
   const p = view.daemon.problem ?? 'error';
   const windows = view.os === 'windows';
-  const lead = windows && p !== 'error' ? (`daemon.${p}.lead.windows` as const) : (`daemon.${p}.lead` as 'daemon.error.lead');
+  const macos = view.os === 'darwin';
+  const lead =
+    p === 'error'
+      ? ('daemon.error.lead' as const)
+      : windows
+        ? (`daemon.${p}.lead.windows` as const)
+        : macos
+          ? (`daemon.${p}.lead.macos` as const)
+          : (`daemon.${p}.lead` as const);
   return (
     <main className="screen daemon">
       <div className="setup-art is-muted" aria-hidden="true">
@@ -72,8 +80,15 @@ export function DaemonHelp({ view }: { view: View }) {
       </div>
       <h1>{t(`daemon.${p}.title` as 'daemon.error.title')}</h1>
       <p className="lead">{t(lead)}</p>
-      {p === 'not_running' && (windows ? <CommandLine prompt=">" cmd="sc.exe start Warrener" /> : <CommandLine cmd="sudo systemctl enable --now wrn" />)}
-      {p === 'permission' && !windows && <CommandLine cmd="sudo usermod -aG warrener $USER" />}
+      {p === 'not_running' &&
+        (windows ? (
+          <CommandLine prompt=">" cmd="sc.exe start Warrener" />
+        ) : macos ? (
+          <CommandLine cmd="sudo wrn service start" />
+        ) : (
+          <CommandLine cmd="sudo systemctl enable --now wrn" />
+        ))}
+      {p === 'permission' && !windows && !macos && <CommandLine cmd="sudo usermod -aG warrener $USER" />}
       {p === 'error' && view.daemon.message && <p className="mono small muted">{view.daemon.message}</p>}
       <p className="retrying">
         <span className="dot-spin" aria-hidden="true" />

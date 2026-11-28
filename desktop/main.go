@@ -40,6 +40,17 @@ var trayIdle []byte
 //go:embed assets/tray-alert.png
 var trayAlert []byte
 
+// macOS menu bar icons are templates (black + alpha); the system tints them for light and dark bars.
+//
+//go:embed assets/tray-template-connected.png
+var trayTemplateConnected []byte
+
+//go:embed assets/tray-template-idle.png
+var trayTemplateIdle []byte
+
+//go:embed assets/tray-template-alert.png
+var trayTemplateAlert []byte
+
 const appID = "dev.farnkopf.Warrener"
 
 func main() {
@@ -79,6 +90,8 @@ func main() {
 			ApplicationID:                 appID,
 			DisableQuitOnLastWindowClosed: true, // keep running in the tray
 		},
+		// macOS: a menu bar app (no Dock icon); the window opens from the menu bar icon.
+		Mac: application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 			WebviewUserDataPath:           webviewDataDir(), // not the roaming %APPDATA%

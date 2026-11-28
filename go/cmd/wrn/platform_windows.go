@@ -28,6 +28,9 @@ import (
 
 const adminHint = "an administrator (run it from an elevated terminal)"
 
+// defaultSocketGroup is unused on Windows (the pipe has its own ACL).
+const defaultSocketGroup = ""
+
 func isAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
 func daemonDownHint(unit string) string {

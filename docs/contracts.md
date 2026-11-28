@@ -417,6 +417,16 @@ routes via the IP Helper API (Warrener's routes are the static ones, protocol Ne
 group policy distributes NRPT rules; removed when the tunnel goes down or the service stops.
 `advertiseRoutes` are refused (`subnet routing is not supported on Windows`).
 
+**macOS** (devices; machines without subnet routing; no gateway). The agent is the LaunchDaemon
+`dev.farnkopf.warrener.wrn` (instance `work`: `….wrn-work`; `sudo wrn service install|uninstall|start|stop`, the
+installer package runs `install`), log `/Library/Logs/Warrener/wrn.log`. Socket `/var/run/warrener/wrn.sock`
+(instance: `/var/run/warrener-<name>/wrn.sock`), mode 0660, group `staff` (every local user); root is uid 0 via
+`LOCAL_PEERCRED`. State: `/Library/Application Support/Warrener` (`…/Warrener-<name>`). The interface is a utun
+device (the kernel names it `utunN`; status still reports `wrn0`/`wrn-<name>`) driven by wireguard-go inside the
+daemon; addresses and routes via `ifconfig`/`route`. Split DNS: one `/etc/resolver/<zone>` file per overlay zone
+(resolver(5)) with the map's DNS servers, marked `# managed by Warrener (<interface>)`; removed when the tunnel
+goes down or the daemon stops. `advertiseRoutes` are refused.
+
 ## 6. Server clarifications (v1)
 
 Decisions the server made where the sections above were open; clients can rely on them.
@@ -455,6 +465,7 @@ The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
 | `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
 | `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm`, `warrener-desktop-linux-amd64.tar.gz` | Warrener Desktop (absent when built with `DESKTOP=none`; the tarball is not in `manifest.json`). GitHub releases carry the same files for amd64 and arm64 |
 | `warrener-desktop-windows-amd64-setup.exe`, `warrener-desktop-windows-arm64-setup.exe` | Windows installer: Warrener Desktop + `wrn.exe` (service) + Wintun (absent with `DESKTOP_WINDOWS=none`) |
+| `warrener-desktop-macos-universal.pkg` | Warrener for macOS installer: Warrener.app + `wrn` (LaunchDaemon), arm64 + amd64 (release images only) |
 | `warrener-android.apk` | Warrener for Android, signed (only in release images built with the signing secrets) |
 | `install.sh`, `wrn.service`, `wrn@.service` | installer, unit and instance template unit (`install.sh --instance NAME`) |
 | `SHA256SUMS` | `sha256sum` of every file above |
@@ -474,13 +485,13 @@ install command):
 ```
 
 `version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`,
-`cli` or `mobile`; `os` is `linux`, `windows` or `android` (`arch` `universal`); `format` is `deb`, `rpm`, `binary`,
-`exe` (Windows installer) or `apk`; `name` is relative to `/downloads/`.
+`cli` or `mobile`; `os` is `linux`, `windows`, `macos` or `android` (`arch` `universal` for macOS and Android);
+`format` is `deb`, `rpm`, `binary`, `exe` (Windows installer), `pkg` (macOS installer) or `apk`; `name` is relative to `/downloads/`.
 
 **In-app updates:** Warrener Desktop and Warrener for Android read the manifest of the server they are configured
 for (at start, then every 6 h) and offer an update when its `version` is newer than their own (numeric x.y.z;
 development builds never update). The package is the `desktop` file for their OS/arch/format (Linux `deb`/`rpm`,
-Windows `exe`) or the `android` `apk`; it is verified against `sha256` before it is installed (Windows: the NSIS
+Windows `exe`, macOS `pkg`, opened in Installer) or the `android` `apk`; it is verified against `sha256` before it is installed (Windows: the NSIS
 installer with `/S /RUN`, Linux: `pkexec apt-get|dnf|zypper`, Android: `PackageInstaller`). Clients therefore
 follow the server's version, never ahead of it.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,

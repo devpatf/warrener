@@ -19,8 +19,9 @@ export function ConnectPage() {
   const first = list[0];
   const dl = useDownloads();
   const files = dl.data?.files ?? [];
-  const desktop = files.filter((f) => f.kind === 'desktop' && f.os !== 'windows');
+  const desktop = files.filter((f) => f.kind === 'desktop' && f.os === 'linux');
   const windows = files.filter((f) => f.kind === 'desktop' && f.os === 'windows');
+  const macos = files.filter((f) => f.kind === 'desktop' && f.os === 'macos');
   const android = files.find((f) => f.os === 'android');
   const cli = files.filter((f) => f.kind === 'cli');
   const archs = [...new Set(cli.map((f) => f.arch))];
@@ -114,7 +115,18 @@ export function ConnectPage() {
                   <span className={s.formats}>{c.windowsText}</span>
                 </>
               )}
-              {desktop.length + windows.length === 0 && !dl.isPending && (
+              {macos.length > 0 && (
+                <>
+                  {desktop.length + windows.length > 0 && <span className={s.stepTitle}>{c.macos}</span>}
+                  <div className={s.dlRow}>
+                    {macos.map((f) => (
+                      <DownloadLink key={f.name} file={f} variant="primary" label={c.macosSetup} />
+                    ))}
+                  </div>
+                  <span className={s.formats}>{c.macosText}</span>
+                </>
+              )}
+              {desktop.length + windows.length + macos.length === 0 && !dl.isPending && (
                 <span className={s.formats}>
                   {c.desktopFormats} · {c.noDownloads}
                 </span>

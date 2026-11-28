@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"runtime"
 	"sync"
 	"time"
 
@@ -30,7 +32,7 @@ type tray struct {
 func newTray(wapp *application.App, core *app.Core, ctx context.Context, show func()) *tray {
 	t := &tray{wapp: wapp, core: core, ctx: ctx, show: show}
 	t.st = wapp.SystemTray.New()
-	t.st.SetIcon(trayIdle)
+	t.setIcon(trayIdle)
 	t.st.SetTooltip("Warrener")
 	t.st.OnClick(show)
 	t.render(core.View())
@@ -67,6 +69,22 @@ func (t *tray) maybeFetchNetworks(v app.View) {
 		v := t.core.View()
 		application.InvokeAsync(func() { t.render(v) })
 	}()
+}
+
+// setIcon shows icon, or on macOS its template counterpart.
+func (t *tray) setIcon(icon []byte) {
+	if runtime.GOOS != "darwin" {
+		t.st.SetIcon(icon)
+		return
+	}
+	switch {
+	case bytes.Equal(icon, trayConnected):
+		t.st.SetTemplateIcon(trayTemplateConnected)
+	case bytes.Equal(icon, trayAlert):
+		t.st.SetTemplateIcon(trayTemplateAlert)
+	default:
+		t.st.SetTemplateIcon(trayTemplateIdle)
+	}
 }
 
 func statusLabel(v app.View) (label string, icon []byte) {
@@ -126,7 +144,7 @@ func (t *tray) render(v app.View) {
 	t.lastKey = key
 	t.mu.Unlock()
 
-	t.st.SetIcon(icon)
+	t.setIcon(icon)
 	t.st.SetTooltip("Warrener: " + label)
 
 	m := t.wapp.NewMenu()

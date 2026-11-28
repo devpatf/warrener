@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !darwin
 
 package main
 
@@ -17,6 +17,8 @@ import (
 // The CLI (admin commands, status) builds here; the agent runs on Linux and Windows only.
 
 const adminHint = "root (sudo wrn …)"
+
+const defaultSocketGroup = "warrener"
 
 func isAdmin() bool { return os.Geteuid() == 0 }
 

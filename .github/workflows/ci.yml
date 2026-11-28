@@ -106,6 +106,24 @@ jobs:
       - working-directory: desktop
         run: GOOS=windows go vet . ./internal/... ./tools/... && GOOS=windows go build -tags production -o /dev/null .
 
+  desktop-macos:
+    name: desktop macOS (universal app + installer package)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: |
+            go/go.sum
+            desktop/go.sum
+      - run: VERSION=0.0.0-ci desktop/scripts/build-macos.sh
+
   android:
     name: android (core tests + lint + release build)
     runs-on: ubuntu-latest
