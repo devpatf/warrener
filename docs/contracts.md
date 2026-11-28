@@ -476,6 +476,13 @@ install command):
 `version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`,
 `cli` or `mobile`; `os` is `linux`, `windows` or `android` (`arch` `universal`); `format` is `deb`, `rpm`, `binary`,
 `exe` (Windows installer) or `apk`; `name` is relative to `/downloads/`.
+
+**In-app updates:** Warrener Desktop and Warrener for Android read the manifest of the server they are configured
+for (at start, then every 6 h) and offer an update when its `version` is newer than their own (numeric x.y.z;
+development builds never update). The package is the `desktop` file for their OS/arch/format (Linux `deb`/`rpm`,
+Windows `exe`) or the `android` `apk`; it is verified against `sha256` before it is installed (Windows: the NSIS
+installer with `/S /RUN`, Linux: `pkexec apt-get|dnf|zypper`, Android: `PackageInstaller`). Clients therefore
+follow the server's version, never ahead of it.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
 so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).
 
