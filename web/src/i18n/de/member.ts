@@ -56,7 +56,7 @@ export const member: MemberMessages = {
     step3Network: (n: string) => `Mit ${n} verbinden`,
     headless: 'Kein Browser auf diesem Rechner? Verwenden Sie',
     networks: 'Networks, denen Sie beitreten dürfen',
-    noNetworks: 'Sie dürfen noch keine Devices mit einem Network verbinden.',
+    noNetworks: 'Sie dürfen noch keine Devices mit einem Network verbinden. Ein Admin kann eine Ihrer Gruppen beim Network unter „Wer Devices verbinden darf“ eintragen.',
     session: (d: string) => `Sitzungen dauern ${d}`,
     phone: 'Smartphone & Tablet',
     phoneText: 'Mit der offiziellen WireGuard-App: QR-Code scannen, und das Smartphone ist im Network. Keine Warrener-Anmeldung auf dem Gerät nötig.',

@@ -54,7 +54,7 @@ export const member = {
     step3Network: (n: string) => `Connect to ${n}`,
     headless: 'No browser on that machine? Use',
     networks: 'Networks you may join',
-    noNetworks: 'You are not allowed to connect devices to any network yet.',
+    noNetworks: 'You are not allowed to connect devices to any network yet. An admin can add one of your groups under “Who may connect devices” of a network.',
     session: (d: string) => `sessions last ${d}`,
     phone: 'Phone & tablet',
     phoneText: 'With the official WireGuard app: scan a QR code and the phone is in the network. No Warrener sign-in on the phone.',

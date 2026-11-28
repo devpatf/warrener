@@ -8,7 +8,7 @@ import { PeerRow, UserRow } from '../database/database.types';
 import { TxService } from '../core/tx.service';
 import { AuditService } from '../audit/audit.service';
 import { IpamService } from '../ipam/ipam.service';
-import { NetworksService } from '../networks/networks.service';
+import { NOT_JOINABLE_MESSAGE, NO_JOINABLE_MESSAGE, NetworksService } from '../networks/networks.service';
 import { NetmapService } from '../netmap/netmap.service';
 import { buildWireGuardConfig, WireGuardConfig } from '../netmap/build';
 import { Actor } from '../common/principal';
@@ -80,9 +80,9 @@ export class ConfigPeersService {
     let networkId = b.networkId;
     if (networkId) {
       await this.networks.row(networkId);
-      if (!joinable.includes(networkId)) throw forbidden('You may not connect devices to this network', 'NOT_ALLOWED_IN_NETWORK');
+      if (!joinable.includes(networkId)) throw forbidden(NOT_JOINABLE_MESSAGE, 'NOT_ALLOWED_IN_NETWORK');
     } else {
-      if (joinable.length === 0) throw conflict('You are not allowed to join any network', 'NO_JOINABLE_NETWORK');
+      if (joinable.length === 0) throw conflict(NO_JOINABLE_MESSAGE, 'NO_JOINABLE_NETWORK');
       networkId = joinable[0];
     }
     return this.create({ kind: 'device', name: b.name, publicKey: b.publicKey, networkId, userId: user.id, expiresAt: b.expiresAt }, actor);

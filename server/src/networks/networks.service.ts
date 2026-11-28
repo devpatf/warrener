@@ -37,6 +37,12 @@ export function toSegment(s: SegmentRow, used: number, gatewayV4?: string) {
   };
 }
 
+/** Errors when a member may not join (NOT_ALLOWED_IN_NETWORK, NO_JOINABLE_NETWORK): say where an admin fixes it. */
+export const NOT_JOINABLE_MESSAGE =
+  'You may not connect devices to this network: none of your groups is listed under “Who may connect devices” of the network. Ask an admin to add one (Dashboard → Networks)';
+export const NO_JOINABLE_MESSAGE =
+  'You may not connect devices to any network yet: none of your groups is listed under “Who may connect devices” of a network. Ask an admin to add one (Dashboard → Networks)';
+
 @Injectable()
 export class NetworksService {
   constructor(

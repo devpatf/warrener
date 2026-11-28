@@ -5,7 +5,7 @@ import { TxCtx, TxService } from '../core/tx.service';
 import { EventBus } from '../core/event-bus';
 import { AuditService } from '../audit/audit.service';
 import { IpamService } from '../ipam/ipam.service';
-import { NetworksService } from '../networks/networks.service';
+import { NOT_JOINABLE_MESSAGE, NO_JOINABLE_MESSAGE, NetworksService } from '../networks/networks.service';
 import { generateToken, sha256Hex } from '../crypto/crypto.service';
 import { Actor, SYSTEM } from '../common/principal';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../common/errors';
@@ -231,9 +231,9 @@ export class PeersService implements OnModuleInit, OnModuleDestroy {
     let networkId = b.networkId;
     if (networkId) {
       await this.networks.row(networkId);
-      if (!joinable.includes(networkId)) throw forbidden('You may not connect devices to this network', 'NOT_ALLOWED_IN_NETWORK');
+      if (!joinable.includes(networkId)) throw forbidden(NOT_JOINABLE_MESSAGE, 'NOT_ALLOWED_IN_NETWORK');
     } else {
-      if (joinable.length === 0) throw conflict('You are not allowed to join any network', 'NO_JOINABLE_NETWORK');
+      if (joinable.length === 0) throw conflict(NO_JOINABLE_MESSAGE, 'NO_JOINABLE_NETWORK');
       networkId = joinable[0];
     }
     const actor: Actor = { type: 'user', id: user.id, name: user.email, ip };
