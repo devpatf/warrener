@@ -48,4 +48,7 @@ interface ServerApi {
      * redirect answers 302 for a known client and 400 INVALID_CLIENT on servers older than 0.3.
      */
     suspend fun knowsClient(server: String): Boolean
+
+    /** The server's download manifest, null when it ships no downloads. */
+    suspend fun manifest(server: String): DownloadManifest?
 }

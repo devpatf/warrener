@@ -77,4 +77,9 @@
     <string name="unit_min">%1$d min</string>
     <string name="unit_s">%1$d s</string>
     <string name="unit_d_h">%1$d d %2$d h</string>
+    <string name="update_available">Warrener %1$s is available</string>
+    <string name="update_body">Open Warrener to update.</string>
+    <string name="update_install">Update</string>
+    <string name="update_installing">Updating…</string>
+    <string name="update_allow">Allow Warrener to install updates, then tap Update again.</string>
 </resources>

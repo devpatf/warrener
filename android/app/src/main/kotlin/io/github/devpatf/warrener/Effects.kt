@@ -93,6 +93,7 @@ class Effects(private val ctx: Context, private val g: Graph) {
         const val CH_ALERTS = "alerts"
         const val ID_ONGOING = 1
         const val ID_ALERT = 2
+        const val ID_UPDATE = 3
         const val DISABLED = "This device was disabled by an administrator"
         val EXPIRY_WARNING: Duration = Duration.ofMinutes(10)
 

@@ -75,6 +75,7 @@ class WakeWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         g.awaitReady()
         g.engine.wake()
         g.engine.publish()
+        g.updater.check()
         return Result.success()
     }
 

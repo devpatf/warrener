@@ -37,14 +37,16 @@ class Graph(val app: Application) {
     val dataplane = WgDataplane(app)
     val login = LoginStore(app)
     val platform = AndroidPlatform(app, settings, network)
+    private val api = HttpServerApi(OkHttpClient(), userAgent = "Warrener-Android/${BuildConfig.VERSION_NAME}")
     val engine = SessionEngine(
-        api = HttpServerApi(OkHttpClient(), userAgent = "Warrener-Android/${BuildConfig.VERSION_NAME}"),
+        api = api,
         store = EncryptedStateStore(app),
         dataplane = dataplane,
         platform = platform,
         scope = scope,
         log = { Log.i(TAG, it) },
     )
+    val updater = Updater(app, api) { engine.serverUrl }
     private val ready = CompletableDeferred<Unit>()
     private val effects = Effects(app, this)
 
@@ -52,6 +54,8 @@ class Graph(val app: Application) {
         scope.launch {
             engine.start()
             ready.complete(Unit)
+            kotlinx.coroutines.delay(20_000)
+            updater.check()
         }
         network.onChange = {
             engine.networkChanged()

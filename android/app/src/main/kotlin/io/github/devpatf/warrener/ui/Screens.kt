@@ -174,6 +174,7 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
                 Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings), tint = p.text2)
             }
         }
+        vm.update.collectAsState().value?.let { UpdateBanner(it, vm::installUpdate) }
         Spacer(Modifier.height(24.dp))
         val net = s.network?.name?.ifEmpty { null } ?: stringResource(R.string.network_default)
         val left = s.expiresAt?.let { Duration.between(now, it).toMillis() }?.coerceAtLeast(0) ?: 0
@@ -376,6 +377,24 @@ private fun ConnectToggle(phase: Phase, fraction: Float?, label: String, enabled
                     Icon(painterResource(R.drawable.ic_power), contentDescription = null, tint = if (on) Color.White else tone, modifier = Modifier.size(56.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(u: io.github.devpatf.warrener.UpdateState, install: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(p.signal.copy(alpha = 0.1f))
+            .border(1.dp, p.signal.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.update_available, u.update.version), color = p.text, fontSize = 14.sp)
+            u.error?.let { Text(it, color = p.error, fontSize = 12.sp) }
+        }
+        Button(onClick = install, enabled = !u.installing) {
+            Text(stringResource(if (u.installing) R.string.update_installing else R.string.update_install))
         }
     }
 }

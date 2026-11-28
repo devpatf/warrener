@@ -75,4 +75,9 @@
     <string name="unit_min">%1$d min</string>
     <string name="unit_s">%1$d s</string>
     <string name="unit_d_h">%1$d T %2$d h</string>
+    <string name="update_available">Warrener %1$s ist verfügbar</string>
+    <string name="update_body">Öffnen Sie Warrener, um zu aktualisieren.</string>
+    <string name="update_install">Aktualisieren</string>
+    <string name="update_installing">Wird aktualisiert…</string>
+    <string name="update_allow">Erlauben Sie Warrener die Installation von Updates und tippen Sie dann erneut auf Aktualisieren.</string>
 </resources>

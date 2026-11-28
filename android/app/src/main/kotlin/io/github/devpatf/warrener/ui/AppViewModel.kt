@@ -61,6 +61,9 @@ sealed interface UiEvent {
 
     /** Ask Android for the VPN permission, then run next. */
     data class NeedVpn(val next: () -> Unit) : UiEvent
+
+    /** Open Settings → Install unknown apps for this app. */
+    data object AllowInstalls : UiEvent
 }
 
 sealed interface ResourcesState {
@@ -75,6 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val status = g.engine.status
     val pendingLogin = g.login.pending
     val loginError = g.login.error
+    val update = g.updater.state
     val useDns = g.settings.useDns
     val routeLocal = g.settings.routeLocal
 
@@ -125,7 +129,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             g.engine.wake()
             g.engine.publish()
             strictPrivateDns = g.network.strictPrivateDns()
+            g.updater.check(minAge = 3600_000L)
         }
+    }
+
+    /** Installs the offered update; first sends the user to "Install unknown apps" if needed. */
+    fun installUpdate() {
+        if (!g.updater.allowed()) {
+            _events.trySend(UiEvent.AllowInstalls)
+            error = str(R.string.update_allow)
+            return
+        }
+        viewModelScope.launch { g.updater.install() }
     }
 
     fun saveServer(raw: String, then: () -> Unit = {}) = act(Busy.SERVER) {

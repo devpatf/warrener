@@ -20,6 +20,10 @@ Decisions (see the plan in the commit history):
   `--accept-local-overlap` off), switchable in the settings.
 - **The app's own traffic bypasses the tunnel** (excluded application), so sign-in and renewal never depend on it.
 - **Status reports:** every 30 s, every 2 min while the screen is off.
+- **Updates** come from the user's own server: the app compares its version with `/downloads/manifest.json`
+  (at start, when opened, and with the 15-minute background check, at most every 6 h), announces a newer APK once
+  and installs it from the banner after a SHA-256 check through Android's package installer (*Install unknown
+  apps* must be allowed once; Android only accepts an APK signed with the same key).
 - **Backups are off** (`allowBackup=false`, no device transfer): a restored key would take over this device's peer.
 
 ## Build

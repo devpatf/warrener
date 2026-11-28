@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
                     when (e) {
                         is UiEvent.OpenUrl -> openBrowser(e.url)
                         is UiEvent.NeedVpn -> withVpn(e.next)
+                        UiEvent.AllowInstalls -> startActivity(
+                            Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()),
+                        )
                     }
                 }
             }

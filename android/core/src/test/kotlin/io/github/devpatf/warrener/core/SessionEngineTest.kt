@@ -77,6 +77,7 @@ private class FakeApi(val now: () -> Instant) : ServerApi {
     }
 
     override suspend fun knowsClient(server: String) = true
+    override suspend fun manifest(server: String): DownloadManifest? = null
 }
 
 private class FakeDataplane : Dataplane {

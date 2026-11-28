@@ -98,6 +98,33 @@ class HttpServerApi(
         res.use { return it.code in 300..399 }
     }
 
+    override suspend fun manifest(server: String): DownloadManifest? {
+        val res = execute(http, Request.Builder().url("$server/downloads/manifest.json").header("Cache-Control", "no-cache").build())
+        return res.use {
+            val json = it.header("Content-Type").orEmpty().contains("json")
+            if (it.code == 404 || !json) return null
+            if (!it.isSuccessful) throw apiError(it.code, it.body?.string().orEmpty())
+            WarrenerJson.decodeFromString(DownloadManifest.serializer(), it.body!!.string())
+        }
+    }
+
+    /** Downloads url to dest and verifies its SHA-256 (a mismatch deletes the file and throws). */
+    suspend fun download(url: String, dest: java.io.File, sha256: String) {
+        val client = http.newBuilder().callTimeout(10, TimeUnit.MINUTES).readTimeout(60, TimeUnit.SECONDS).build()
+        execute(client, Request.Builder().url(url).build()).use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, null, "Download failed: HTTP ${res.code}")
+            withContext(Dispatchers.IO) {
+                dest.parentFile?.mkdirs()
+                dest.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+            }
+        }
+        val got = withContext(Dispatchers.IO) { sha256Hex(dest) }
+        if (!got.equals(sha256, ignoreCase = true)) {
+            dest.delete()
+            throw ApiException(0, "CHECKSUM", "The downloaded update does not match its checksum")
+        }
+    }
+
     private suspend fun token(server: String, form: FormBody): Token {
         val m = metadata(server)
         val started = now()
