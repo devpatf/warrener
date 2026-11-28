@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification / tile icon: the Warrener burrow motif, single colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64"
+    android:tint="?android:attr/colorControlNormal">
+    <path android:pathData="M8,22 C18.5,22 24.2,28.5 27.2,38" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" />
+    <path android:pathData="M27,5 C35,13 34.6,24.5 32,37" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" />
+    <path android:pathData="M56,22 C45.5,22 39.8,28.5 36.8,38" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" />
+    <path android:pathData="M32,37 a8,8 0 1,0 0.01,0 z" android:fillColor="#FFFFFFFF" />
+</vector>

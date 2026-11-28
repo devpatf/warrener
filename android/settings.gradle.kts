@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "warrener-android"
-include(":core")
+include(":core", ":app")
