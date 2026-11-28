@@ -3,8 +3,8 @@
 #   2. images      — ghcr.io/<owner>/warrener-{server,wrn}:1.2.3, :1.2 and :latest (not for pre-releases),
 #                    linux/amd64 + linux/arm64
 #   3. desktop     — Warrener Desktop .deb/.rpm + binary tarball, built natively on amd64 and arm64 runners
-#   4. release     — GitHub release with the wrn binaries + packages (from the server image, contracts §7),
-#                    the desktop files and SHA256SUMS
+#   4. release     — GitHub release with the wrn binaries + packages and the Windows installers (amd64, arm64;
+#                    cross-compiled in the server image, contracts §7), the desktop files and SHA256SUMS
 # See deploy/README.md → Releases.
 name: release
 
@@ -152,9 +152,11 @@ jobs:
           mkdir -p dist && docker cp "$cid:/app/downloads/." dist/
           docker rm -f "$cid" >/dev/null
           cd dist && sha256sum -c SHA256SUMS --ignore-missing
-          # Desktop files come from the native builds below (both architectures); the installer and units are
-          # served by every Warrener server itself.
-          rm -f install.sh wrn.service wrn@.service manifest.json SHA256SUMS warrener-desktop-*
+          # Linux desktop files come from the native builds below (both architectures); the installer and units
+          # are served by every Warrener server itself. The Windows installers stay.
+          rm -f install.sh wrn.service wrn@.service manifest.json SHA256SUMS \
+            warrener-desktop-*.deb warrener-desktop-*.rpm warrener-desktop-linux-*
+          ls warrener-desktop-windows-amd64-setup.exe warrener-desktop-windows-arm64-setup.exe
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -178,6 +180,8 @@ jobs:
           static \`wrn-linux-<arch>\` below.
           **Warrener Desktop (Linux):** \`warrener-desktop-<arch>.deb/.rpm\`, or the \`warrener-desktop-linux-<arch>.tar.gz\`
           (needs GTK 4, WebKitGTK 6.0 and the wrn agent).
+          **Warrener for Windows** (10 or newer, device sign-in): \`warrener-desktop-windows-<amd64|arm64>-setup.exe\` —
+          app + agent (Windows service) + Wintun in one installer. Not code-signed yet: SmartScreen asks once.
           NOTES
           flags=(--repo "$GITHUB_REPOSITORY" --title "Warrener $V" --notes-file notes.md --generate-notes --verify-tag)
           [ "$PRE" = true ] && flags+=(--prerelease)

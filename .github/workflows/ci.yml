@@ -75,8 +75,12 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOARCH=$arch go build -trimpath -o bin/wrn-linux-$arch ./cmd/wrn
+            CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -o bin/wrn-windows-$arch.exe ./cmd/wrn
           done
           ls -la bin
+      # The Windows agent (wintun, IP Helper, NRPT, service) only compiles here; it is tested on Windows by hand.
+      - working-directory: go
+        run: GOOS=windows go vet ./...
 
   desktop:
     name: desktop (frontend build + backend tests)
@@ -98,6 +102,9 @@ jobs:
       # the backend packages are toolkit-free and tested here.
       - working-directory: desktop
         run: go vet ./internal/... ./tools/... && go test -race -count=1 ./internal/...
+      # On Windows the whole app (Wails main package included) cross-compiles without cgo.
+      - working-directory: desktop
+        run: GOOS=windows go vet . ./internal/... ./tools/... && GOOS=windows go build -tags production -o /dev/null .
 
   deploy-lint:
     name: deploy (compose + shell lint)
