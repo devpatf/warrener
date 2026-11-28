@@ -41,6 +41,10 @@ export class CreateSegmentDto {
 
 export class UpdateSegmentDto {
   @IsOptional() @IsName() name?: string;
+  @IsOptional() @IsIn(['devices', 'machines', 'custom']) purpose?: 'devices' | 'machines' | 'custom';
+  /** Prefixes can only change while the segment has no peers. */
+  @IsOptional() @IsV4Cidr() ipv4Cidr?: string;
+  @IsOptional() @IsV6Cidr() ipv6Cidr?: string;
 }
 
 export class CreateDnsRecordDto {

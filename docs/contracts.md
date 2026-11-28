@@ -137,7 +137,9 @@ GET    /networks?joinable=true    POST /networks { name, slug, description?, ipv
          dnsZone?, mtu?, deviceSessionTtlSeconds?, color?, deviceGroupIds? }   (cidrs auto-allocated if absent)
 GET    /networks/:id   PATCH /networks/:id   DELETE /networks/:id (409 if peers exist)
 GET    /networks/:id/segments   POST /networks/:id/segments { name, ipv4Cidr?, ipv6Cidr?, purpose }
-PATCH  /segments/:id   DELETE /segments/:id
+PATCH  /segments/:id { name?, purpose?, ipv4Cidr?, ipv6Cidr? }   DELETE /segments/:id
+         (prefixes only while the segment has no peers → 409 PEERS_EXIST; the last devices/machines
+          segment of a network keeps its purpose → 409 LAST_PURPOSE_SEGMENT)
 GET    /networks/:id/dns-records   POST /networks/:id/dns-records   DELETE /dns-records/:id
 
 GET    /peers?kind=&networkId=&tag=&status=&online=&search=&userId=
@@ -450,7 +452,7 @@ Decisions the server made where the sections above were open; clients can rely o
 - **Error codes** (`code` field) used by the server include `UNAUTHENTICATED`, `CSRF`, `ADMIN_REQUIRED`,
   `INSUFFICIENT_SCOPE`, `INVALID_TOKEN`, `INVALID_CREDENTIALS`, `TOTP_REQUIRED`, `TOTP_INVALID`, `ACCOUNT_PENDING`,
   `ACCOUNT_DISABLED`, `SETUP_DONE`, `LAST_ADMIN`, `ALREADY_EXISTS`, `NAME_TAKEN`, `PREFIX_OVERLAP`, `ROUTE_OVERLAP`,
-  `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
+  `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `LAST_PURPOSE_SEGMENT`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
   `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`, `NO_GATEWAY`,
   `NOT_A_CONFIG_PEER`, `NOT_A_DEVICE`, `USER_REQUIRED`.
 

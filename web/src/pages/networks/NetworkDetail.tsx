@@ -24,12 +24,31 @@ function SegmentsTab({ network }: { network: Network }) {
   const toast = useToast();
   const confirm = useConfirm();
   const q = useList<Segment>(`/networks/${network.id}/segments`);
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', purpose: 'custom' as SegmentPurpose, ipv4Cidr: '', ipv6Cidr: '' });
-  const create = useApiMutation(
-    () => api.post(`/networks/${network.id}/segments`, { name: form.name, purpose: form.purpose, ipv4Cidr: form.ipv4Cidr || undefined, ipv6Cidr: form.ipv6Cidr || undefined }),
-    [`/networks/${network.id}`],
-  );
+  // undefined = closed, null = new segment, Segment = editing that one
+  const [edit, setEdit] = useState<Segment | null | undefined>(undefined);
+  const empty = { name: '', purpose: 'custom' as SegmentPurpose, ipv4Cidr: '', ipv6Cidr: '' };
+  const [form, setForm] = useState(empty);
+  const save = useApiMutation(() => {
+    if (!edit) {
+      return api.post(`/networks/${network.id}/segments`, { name: form.name, purpose: form.purpose, ipv4Cidr: form.ipv4Cidr || undefined, ipv6Cidr: form.ipv6Cidr || undefined });
+    }
+    // Only send what changed: prefixes are rejected while the segment has peers, even when unchanged values are re-sent.
+    const body: Record<string, string> = {};
+    if (form.name !== edit.name) body.name = form.name;
+    if (form.purpose !== edit.purpose) body.purpose = form.purpose;
+    if (form.ipv4Cidr && form.ipv4Cidr !== edit.ipv4Cidr) body.ipv4Cidr = form.ipv4Cidr;
+    if (form.ipv6Cidr && form.ipv6Cidr !== edit.ipv6Cidr) body.ipv6Cidr = form.ipv6Cidr;
+    return api.patch(`/segments/${edit.id}`, body);
+  }, [`/networks/${network.id}`, '/overview']);
+  const openCreate = () => {
+    setForm(empty);
+    setEdit(null);
+  };
+  const openEdit = (seg: Segment) => {
+    setForm({ name: seg.name, purpose: seg.purpose, ipv4Cidr: seg.ipv4Cidr, ipv6Cidr: seg.ipv6Cidr });
+    setEdit(seg);
+  };
+  const locked = !!edit && edit.usedAddresses > 0;
   const del = useApiMutation((id: string) => api.del(`/segments/${id}`), [`/networks/${network.id}`]);
 
   return (
@@ -37,7 +56,7 @@ function SegmentsTab({ network }: { network: Network }) {
       <CardHeader
         title={sg.title}
         actions={
-          <Button size="sm" icon="plus" onClick={() => setOpen(true)}>
+          <Button size="sm" icon="plus" onClick={openCreate}>
             {sg.add}
           </Button>
         }
@@ -86,6 +105,9 @@ function SegmentsTab({ network }: { network: Network }) {
                 </td>
                 <td>
                   <div className={L.rowActions}>
+                    <Button size="sm" variant="ghost" iconOnly icon="edit" onClick={() => openEdit(seg)}>
+                      {sg.edit}
+                    </Button>
                     {seg.purpose === 'custom' && (
                       <Button
                         size="sm"
@@ -108,15 +130,14 @@ function SegmentsTab({ network }: { network: Network }) {
         </table>
       </div>
       <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={sg.addTitle}
+        open={edit !== undefined}
+        onClose={() => setEdit(undefined)}
+        title={edit ? sg.editTitle(edit.name) : sg.addTitle}
         width={520}
         onSubmit={() =>
-          create.mutate(undefined, {
+          save.mutate(undefined, {
             onSuccess: () => {
-              setOpen(false);
-              setForm({ name: '', purpose: 'custom', ipv4Cidr: '', ipv6Cidr: '' });
+              setEdit(undefined);
               toast.ok(t.common.saved);
             },
             onError: (e) => toast.error(t.common.actionFailed, e),
@@ -124,13 +145,14 @@ function SegmentsTab({ network }: { network: Network }) {
         }
         footer={
           <>
-            <Button onClick={() => setOpen(false)}>{t.common.cancel}</Button>
-            <Button type="submit" variant="primary" loading={create.isPending} disabled={!form.name}>
-              {t.common.create}
+            <Button onClick={() => setEdit(undefined)}>{t.common.cancel}</Button>
+            <Button type="submit" variant="primary" loading={save.isPending} disabled={!form.name}>
+              {edit ? t.common.save : t.common.create}
             </Button>
           </>
         }
       >
+        {locked && <Callout>{sg.prefixLocked(edit.usedAddresses)}</Callout>}
         <div className={L.formGrid}>
           <Field label={t.common.name}>{(id) => <Input id={id} mono autoFocus required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} />}</Field>
           <Field label={sg.purposeLabel}>
@@ -144,11 +166,31 @@ function SegmentsTab({ network }: { network: Network }) {
               </Select>
             )}
           </Field>
-          <Field label="IPv4" optional={t.networks.form.auto}>
-            {(id) => <Input id={id} mono placeholder={network.ipv4Cidr.replace(/\.0\.0\/16$/, '.3.0/24')} value={form.ipv4Cidr} onChange={(e) => setForm({ ...form, ipv4Cidr: e.target.value })} />}
+          <Field label="IPv4" optional={edit ? undefined : t.networks.form.auto}>
+            {(id) => (
+              <Input
+                id={id}
+                mono
+                disabled={locked}
+                required={!!edit}
+                placeholder={network.ipv4Cidr.replace(/\.0\.0\/16$/, '.3.0/24')}
+                value={form.ipv4Cidr}
+                onChange={(e) => setForm({ ...form, ipv4Cidr: e.target.value.trim() })}
+              />
+            )}
           </Field>
-          <Field label="IPv6" optional={t.networks.form.auto}>
-            {(id) => <Input id={id} mono placeholder="…::/64" value={form.ipv6Cidr} onChange={(e) => setForm({ ...form, ipv6Cidr: e.target.value })} />}
+          <Field label="IPv6" optional={edit ? undefined : t.networks.form.auto}>
+            {(id) => (
+              <Input
+                id={id}
+                mono
+                disabled={locked}
+                required={!!edit}
+                placeholder="…::/64"
+                value={form.ipv6Cidr}
+                onChange={(e) => setForm({ ...form, ipv6Cidr: e.target.value.trim() })}
+              />
+            )}
           </Field>
         </div>
       </Dialog>

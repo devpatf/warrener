@@ -381,10 +381,20 @@ export function buildTools(s: ToolServices): ToolDef[] {
     },
     {
       name: 'update_segment',
-      title: 'Rename segment',
-      description: 'Renames a segment.',
+      title: 'Update segment',
+      description:
+        'Renames a segment or changes its purpose or prefixes. Prefixes can only change while the segment has no peers; a network keeps at least one devices and one machines segment.',
       scope: 'write',
-      inputSchema: obj({ id: id('Segment'), name: name('Segment name') }, ['id', 'name']),
+      inputSchema: obj(
+        {
+          id: id('Segment'),
+          name: name('Segment name'),
+          purpose: oneOf(['devices', 'machines', 'custom'], 'What the segment is for'),
+          ipv4Cidr: str('New IPv4 CIDR inside the network, canonical (e.g. 100.64.3.0/24)'),
+          ipv6Cidr: str('New IPv6 CIDR inside the network, canonical (e.g. fd3a:12:34:103::/64)'),
+        },
+        ['id'],
+      ),
       run: async (a, c) => {
         const [sid, rest] = take(a);
         return s.networks.updateSegment(sid, await dto(UpdateSegmentDto, rest), c.actor);

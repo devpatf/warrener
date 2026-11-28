@@ -245,4 +245,37 @@ describe('agent API: enrollment → netmap long-poll (e2e)', () => {
     const audit = await admin.get(`/api/v1/audit?action=device.expire&targetId=${d.body.peerId}`).expect(200);
     expect(audit.body.total).toBe(1);
   });
+
+  it('edits segments: name, purpose and prefixes (only while empty)', async () => {
+    type Seg = { id: string; name: string; purpose: string; ipv4Cidr: string; ipv6Cidr: string };
+    const segs = (await admin.get(`/api/v1/networks/${net.id}/segments`).expect(200)).body.items as Seg[];
+    const devices = segs.find((s) => s.purpose === 'devices')!;
+    const machines = segs.find((s) => s.purpose === 'machines')!;
+    const v6base = net.ipv6Cidr.replace(/00::\/56$/, '');
+
+    // machines has peers: rename works, prefixes don't.
+    const renamed = await admin.patch(`/api/v1/segments/${machines.id}`).send({ name: 'servers' }).expect(200);
+    expect(renamed.body).toMatchObject({ name: 'servers', ipv4Cidr: machines.ipv4Cidr });
+    const busy = await admin.patch(`/api/v1/segments/${machines.id}`).send({ ipv4Cidr: '100.64.20.0/24' }).expect(409);
+    expect(busy.body.code).toBe('PEERS_EXIST');
+    // The only devices segment keeps its purpose.
+    const last = await admin.patch(`/api/v1/segments/${devices.id}`).send({ purpose: 'custom' }).expect(409);
+    expect(last.body.code).toBe('LAST_PURPOSE_SEGMENT');
+
+    const lab = (await admin.post(`/api/v1/networks/${net.id}/segments`).send({ name: 'lab', purpose: 'custom' }).expect(201)).body as Seg;
+    const moved = await admin
+      .patch(`/api/v1/segments/${lab.id}`)
+      .send({ name: 'lab2', purpose: 'machines', ipv4Cidr: '100.64.40.0/24', ipv6Cidr: `${v6base}28::/64` })
+      .expect(200);
+    expect(moved.body).toMatchObject({ name: 'lab2', purpose: 'machines', ipv4Cidr: '100.64.40.0/24', ipv6Cidr: `${v6base}28::/64` });
+    expect((await admin.patch(`/api/v1/segments/${lab.id}`).send({ ipv4Cidr: machines.ipv4Cidr }).expect(409)).body.code).toBe('PREFIX_OVERLAP');
+    expect((await admin.patch(`/api/v1/segments/${lab.id}`).send({ ipv4Cidr: '10.0.0.0/24' }).expect(400)).body.code).toBe('OUTSIDE_NETWORK');
+    await admin.patch(`/api/v1/segments/${lab.id}`).send({ ipv4Cidr: '100.64.40.1/24' }).expect(400);
+    // A second machines segment exists now, so the original one may become custom (and back).
+    await admin.patch(`/api/v1/segments/${machines.id}`).send({ purpose: 'custom' }).expect(200);
+    await admin.patch(`/api/v1/segments/${machines.id}`).send({ purpose: 'machines', name: 'machines' }).expect(200);
+    await admin.delete(`/api/v1/segments/${lab.id}`).expect(204);
+    const audit = await admin.get(`/api/v1/audit?action=segment.update&targetId=${lab.id}`).expect(200);
+    expect(audit.body.total).toBe(1);
+  });
 });

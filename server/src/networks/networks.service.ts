@@ -266,11 +266,68 @@ export class NetworksService {
   }
 
   async updateSegment(id: string, b: UpdateSegmentDto, actor: Actor) {
-    const s = await this.db.selectFrom('segments').selectAll().where('id', '=', id).executeTakeFirst();
-    if (!s) throw notFound('Segment not found');
-    if (b.name) await this.db.updateTable('segments').set({ name: b.name }).where('id', '=', id).execute();
-    await this.audit.record(null, actor, 'segment.update', { type: 'segment', id, name: b.name ?? s.name });
-    const list = await this.segments(s.network_id);
+    const networkId = await this.tx.run(async (ctx) => {
+      const { trx } = ctx;
+      const s0 = await trx.selectFrom('segments').select('network_id').where('id', '=', id).executeTakeFirst();
+      if (!s0) throw notFound('Segment not found');
+      // Lock the network first (same order as createSegment) so concurrent prefix edits cannot overlap.
+      const n = await trx.selectFrom('networks').selectAll().where('id', '=', s0.network_id).forUpdate().executeTakeFirstOrThrow();
+      const s = await trx.selectFrom('segments').selectAll().where('id', '=', id).forUpdate().executeTakeFirstOrThrow();
+      const patch: { name?: string; purpose?: SegmentRow['purpose']; ipv4_cidr?: string; ipv6_cidr?: string } = {};
+      if (b.name !== undefined && b.name !== s.name) patch.name = b.name;
+
+      if (b.purpose !== undefined && b.purpose !== s.purpose) {
+        if (s.purpose !== 'custom') {
+          // Devices and machines are placed into the network's first segment of that purpose; keep one.
+          const c = await trx
+            .selectFrom('segments')
+            .select((eb) => eb.fn.countAll<number>().as('c'))
+            .where('network_id', '=', s.network_id)
+            .where('purpose', '=', s.purpose)
+            .where('id', '!=', id)
+            .executeTakeFirstOrThrow();
+          if (Number(c.c) === 0) throw conflict(`The network needs at least one ${s.purpose} segment`, 'LAST_PURPOSE_SEGMENT', { purpose: s.purpose });
+        }
+        patch.purpose = b.purpose;
+      }
+
+      const v4 = b.ipv4Cidr !== undefined && b.ipv4Cidr !== s.ipv4_cidr ? b.ipv4Cidr : undefined;
+      const v6 = b.ipv6Cidr !== undefined && b.ipv6Cidr !== s.ipv6_cidr ? b.ipv6Cidr : undefined;
+      if (v4 || v6) {
+        const c = await trx.selectFrom('peers').select((eb) => eb.fn.countAll<number>().as('c')).where('segment_id', '=', id).executeTakeFirstOrThrow();
+        if (Number(c.c) > 0) throw conflict('Prefixes can only change while the segment has no peers', 'PEERS_EXIST', { peers: Number(c.c) });
+        if ((v4 && !within(n.ipv4_cidr, v4)) || (v6 && !within(n.ipv6_cidr, v6))) {
+          throw badRequest('Segment prefixes must lie inside the network', 'OUTSIDE_NETWORK');
+        }
+        const others = await trx.selectFrom('segments').selectAll().where('network_id', '=', s.network_id).where('id', '!=', id).execute();
+        for (const o of others) {
+          if ((v4 && cidrsOverlap(o.ipv4_cidr, v4)) || (v6 && cidrsOverlap(o.ipv6_cidr, v6))) {
+            throw conflict(`Overlaps segment ${o.name}`, 'PREFIX_OVERLAP', { kind: 'segment', id: o.id });
+          }
+        }
+        if (v4) patch.ipv4_cidr = v4;
+        if (v6) patch.ipv6_cidr = v6;
+      }
+
+      if (Object.keys(patch).length === 0) return s.network_id;
+      await trx.updateTable('segments').set(patch).where('id', '=', id).execute();
+      // Prefixes and purposes feed the netmap / policy compiler; a rename only changes labels.
+      if (patch.purpose || patch.ipv4_cidr || patch.ipv6_cidr) await ctx.bump();
+      await this.audit.record(
+        ctx,
+        actor,
+        'segment.update',
+        { type: 'segment', id, name: `${n.slug}/${patch.name ?? s.name}` },
+        {
+          fields: Object.keys(patch).map((k) => ({ ipv4_cidr: 'ipv4Cidr', ipv6_cidr: 'ipv6Cidr' })[k] ?? k),
+          ...(patch.purpose && { purpose: patch.purpose }),
+          ...(patch.ipv4_cidr && { ipv4Cidr: patch.ipv4_cidr }),
+          ...(patch.ipv6_cidr && { ipv6Cidr: patch.ipv6_cidr }),
+        },
+      );
+      return s.network_id;
+    });
+    const list = await this.segments(networkId);
     return list.items.find((x) => x.id === id)!;
   }
 

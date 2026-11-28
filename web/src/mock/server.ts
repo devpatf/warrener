@@ -389,7 +389,13 @@ on('POST', '/networks/:id/segments', (ctx) => {
 on('PATCH', '/segments/:id', (ctx) => {
   requireAdmin(ctx);
   const seg = find(db.segments, ctx.params.id, 'Segment');
-  Object.assign(seg, ctx.body);
+  const b = ctx.body as { name?: string; purpose?: typeof seg.purpose; ipv4Cidr?: string; ipv6Cidr?: string };
+  if ((b.ipv4Cidr || b.ipv6Cidr) && db.peers.some((x) => x.segmentId === seg.id)) throw new HttpError(409, 'Prefixes can only change while the segment has no peers', 'PEERS_EXIST');
+  if (b.purpose && b.purpose !== seg.purpose && seg.purpose !== 'custom' && !db.segments.some((x) => x.id !== seg.id && x.networkId === seg.networkId && x.purpose === seg.purpose)) {
+    throw new HttpError(409, `The network needs at least one ${seg.purpose} segment`, 'LAST_PURPOSE_SEGMENT');
+  }
+  Object.assign(seg, b);
+  bumpRevision();
   return seg;
 });
 on('DELETE', '/segments/:id', (ctx) => {

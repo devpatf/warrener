@@ -366,21 +366,24 @@ function GroupsTab({ createSignal }: { createSignal: number }) {
                         >
                           {g.editMembers}
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          icon="edit"
+                          onClick={() => {
+                            setForm({ name: x.name, description: x.description ?? '' });
+                            setEdit(x);
+                          }}
+                        >
+                          {g.editTitle}
+                        </Button>
                         <Menu
                           items={[
-                            {
-                              label: t.common.edit,
-                              icon: 'edit',
-                              onSelect: () => {
-                                setForm({ name: x.name, description: x.description ?? '' });
-                                setEdit(x);
-                              },
-                            },
                             {
                               label: t.common.delete,
                               icon: 'trash',
                               danger: true,
-                              separatorBefore: true,
                               onSelect: async () => {
                                 if (!(await confirm({ title: g.confirmDelete(x.name), message: g.confirmDeleteText, danger: true, confirmLabel: t.common.delete }))) return;
                                 del.mutate(x.id, { onSuccess: () => toast.ok(t.common.deleted), onError: (e) => toast.error(t.common.actionFailed, e) });
