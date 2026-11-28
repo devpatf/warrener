@@ -28,6 +28,12 @@ export const member: MemberMessages = {
     empty: 'Noch ist nichts für Sie freigegeben. Bitten Sie einen Administrator um Zugriff.',
     device: 'Für Device',
     allDevices: 'Beliebiges meiner Devices',
+    you: 'Sie',
+    view: 'Ansicht',
+    viewMap: 'Karte',
+    viewList: 'Liste',
+    mapLabel: (n: number) => `Karte der ${n} erreichbaren Hosts und Subnetze`,
+    mapHint: 'Wählen Sie einen Host, um seine Dienste zu sehen.',
   },
   connect: {
     title: 'Device verbinden',

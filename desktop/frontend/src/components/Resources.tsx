@@ -1,17 +1,11 @@
-import type { Resource, Service } from '../bridge/types';
+import type { Resource } from '../bridge/types';
 import { useCopy } from '../lib/hooks';
 import { t } from '../lib/i18n';
 import { Check, Host, Motif, Subnet } from './icons';
 
 export type ResourcesState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ok'; items: Resource[] };
 
-function svcLabel(s: Service): string {
-  if (s.protocol === 'any') return t('svc.any');
-  if (s.protocol === 'icmp') return 'ping';
-  return `${s.protocol} ${s.ports}`;
-}
-
-/** What policy lets this device reach. A click copies the DNS name (or address). */
+/** What policy lets this device reach (hosts only; the ports are in the dashboard's resource map). A click copies the DNS name (or address). */
 export function Resources({ state, live }: { state: ResourcesState; live: boolean }) {
   const { copied, copy } = useCopy();
   const count = state.kind === 'ok' ? state.items.length : null;
@@ -52,17 +46,11 @@ export function Resources({ state, live }: { state: ResourcesState; live: boolea
                     </span>
                     <span className="res-addr mono">{done ? t('copied') : r.dnsName ? `${r.dnsName}` : r.address}</span>
                   </span>
-                  <span className="res-svcs">
-                    {done ? (
+                  {done && (
+                    <span className="res-svcs">
                       <Check size={16} className="res-check" />
-                    ) : (
-                      r.services.slice(0, 2).map((s, j) => (
-                        <span key={j} className="svc mono">
-                          {svcLabel(s)}
-                        </span>
-                      ))
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </button>
               </li>
             );

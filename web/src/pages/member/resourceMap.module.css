@@ -1,0 +1,171 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.map {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  display: block;
+}
+
+.edge {
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
+  transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+.edge[data-via='route'] {
+  stroke-dasharray: 4 4;
+}
+.edge[data-active] {
+  stroke: var(--signal);
+  stroke-width: 2;
+}
+
+.me circle {
+  fill: var(--signal);
+}
+.meGlyph {
+  fill: none;
+  stroke: var(--text-inv);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.meLabel {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.node {
+  cursor: pointer;
+  outline: none;
+}
+.node circle,
+.node rect {
+  fill: var(--surface);
+  stroke: var(--signal-line);
+  stroke-width: 1.5;
+  transition: fill 160ms ease, stroke 160ms ease, transform 160ms ease;
+}
+.node[data-via='route'] rect {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 3;
+}
+.node:hover circle,
+.node:hover rect,
+.node:focus-visible circle,
+.node:focus-visible rect {
+  stroke: var(--signal);
+  fill: var(--signal-soft);
+}
+.node[data-active] circle,
+.node[data-active] rect {
+  fill: var(--signal);
+  stroke: var(--signal);
+}
+.glyph {
+  fill: none;
+  stroke: var(--signal-text);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.node[data-via='route'] .glyph {
+  stroke: var(--text-2);
+}
+.node[data-active] .glyph {
+  stroke: var(--text-inv);
+}
+.label {
+  fill: var(--text-2);
+  font-size: 12px;
+}
+.node[data-active] .label,
+.node:hover .label {
+  fill: var(--text);
+  font-weight: 560;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dotHost,
+.dotNet {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--signal-line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.dotNet {
+  border-radius: 4px;
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+.hint {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+.detailHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.detailName {
+  font-weight: 600;
+  color: var(--text);
+}
+.detailRow,
+.services {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+.servicesLabel {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  margin-right: 4px;
+}
+
+@media (max-width: 560px) {
+  .wrap {
+    padding: var(--sp-2);
+  }
+  .label {
+    font-size: 15px;
+  }
+  .hint {
+    margin-left: 0;
+  }
+}

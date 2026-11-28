@@ -26,6 +26,12 @@ export const member = {
     empty: 'Nothing is shared with you yet. Ask an administrator for access.',
     device: 'For device',
     allDevices: 'Any of my devices',
+    you: 'You',
+    view: 'View',
+    viewMap: 'Map',
+    viewList: 'List',
+    mapLabel: (n: number) => `Map of the ${n} hosts and subnets you can reach`,
+    mapHint: 'Select a host to see its services.',
   },
   connect: {
     title: 'Connect a device',

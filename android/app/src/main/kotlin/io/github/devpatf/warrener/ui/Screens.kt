@@ -478,19 +478,10 @@ private fun ResourceRow(r: Resource) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val target = r.dnsName?.ifEmpty { null } ?: r.address
-    val any = stringResource(R.string.svc_any)
-    val icmp = stringResource(R.string.svc_icmp)
-    val services = r.services.joinToString("  ") {
-        when (it.protocol) {
-            "any" -> any
-            "icmp" -> icmp
-            else -> "${it.protocol} ${it.ports.orEmpty()}".trim()
-        }
-    }
+    // Hosts only: the ports per host are in the dashboard's resource map.
     Column(Modifier.fillMaxWidth().clickable { copy(ctx, target) }) {
         Text(r.name, color = p.text, fontWeight = FontWeight.Medium)
         Text(target, color = p.text2, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-        if (services.isNotEmpty()) Text(services, color = p.text3, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
     }
 }
 

@@ -34,8 +34,6 @@
     <string name="resources_loading">Lade Ressourcen…</string>
     <string name="resources_off">Verbinden Sie sich, um zu sehen, was erreichbar ist.</string>
     <string name="resources_error">Ressourcen konnten nicht geladen werden.</string>
-    <string name="svc_any">alle</string>
-    <string name="svc_icmp">Ping</string>
     <string name="setup_title">Willkommen bei Warrener</string>
     <string name="setup_lead">Geben Sie die Adresse Ihres Warrener-Servers ein. Die Anmeldung erfolgt im Browser.</string>
     <string name="setup_label">Server-Adresse</string>

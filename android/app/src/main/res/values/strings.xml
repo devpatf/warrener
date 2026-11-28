@@ -35,8 +35,6 @@
     <string name="resources_loading">Loading resources…</string>
     <string name="resources_off">Connect to see what you can reach.</string>
     <string name="resources_error">Could not load resources.</string>
-    <string name="svc_any">all</string>
-    <string name="svc_icmp">ping</string>
     <string name="setup_title">Welcome to Warrener</string>
     <string name="setup_lead">Enter the address of your Warrener server. You will sign in through your browser.</string>
     <string name="setup_label">Server address</string>
