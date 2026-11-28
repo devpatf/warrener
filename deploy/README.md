@@ -16,6 +16,7 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 | `docker-compose.yml` | server + postgres, optional `gateway` profile — pulls the images from `ghcr.io/devpatf` |
 | `docker-compose.build.yml` | overlay that builds the images from the checkout instead |
 | `.env.example` | every setting, copy to `.env` |
+| `install-server.sh` | one-line server installer: fetches the compose files of a release, writes `.env` with fresh secrets, creates the first admin and the gateway key, starts the stack |
 | `setup.sh` | writes `.env` from `.env.example` with fresh secrets |
 | `server.Dockerfile` | server image: NestJS + dashboard + downloads (`wrn` binaries/packages, Warrener Desktop packages, `install.sh`); target `desktop-toolchain` = GTK4/WebKitGTK build image |
 | `wrn.Dockerfile` | agent image (used for the gateway) |
@@ -28,8 +29,46 @@ people / machines ──WireGuard UDP 51820──► gateway (wrn daemon --gatew
 
 Requirements: Docker with Compose v2, a DNS name (e.g. `warrener.example.org`), a TLS reverse proxy
 (Caddy, Traefik, nginx …) forwarding to `127.0.0.1:3300`. The images are public on GitHub Container Registry,
-no login needed. The host only needs four files from `deploy/`:
-`docker-compose.yml`, `.env.example`, `setup.sh` (and this README).
+no login needed.
+
+### Installer (one line)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/devpatf/warrener/main/deploy/install-server.sh | sh
+# non-interactive:
+curl -fsSL https://raw.githubusercontent.com/devpatf/warrener/main/deploy/install-server.sh | sh -s -- \
+  --url https://warrener.example.org --email admin@example.org --yes
+```
+
+It asks for the public URL, the admin email and password (hidden; empty = generate one) on the terminal, or
+takes them as flags. It then downloads `docker-compose.yml` and `.env.example` of the release (latest GitHub
+release by default) into `/opt/warrener`, writes `.env` (mode 600) with generated secrets
+(`POSTGRES_PASSWORD`, `MASTER_ENCRYPTION_KEY`, `JWT_SECRET`), pulls and starts the stack, checks that the
+admin can sign in, creates the gateway's enrollment key and starts the gateway (`COMPOSE_PROFILES=gateway`).
+The bootstrap credentials are removed from `.env` once the admin exists. It uses `sudo` when it is not run
+as root, never overwrites an existing `.env`, and only offers to install Docker (via get.docker.com) when
+asked interactively.
+
+| Flag | |
+|---|---|
+| `--url URL` | public https URL (`PUBLIC_URL`) |
+| `--email EMAIL` | first admin |
+| `--admin-password PW` | admin password (≥ 10 characters; better: env `WARRENER_ADMIN_PASSWORD`). Default: asked or generated and printed once |
+| `--dir DIR` | installation directory, default `/opt/warrener` |
+| `--version X.Y.Z` | release, default the latest (`WARRENER_TAG`) |
+| `--gateway` / `--no-gateway` | run the gateway on this host (default yes) |
+| `--gateway-endpoint HOST:PORT` | what peers dial, default `<url host>:51820` |
+| `--gateway-key wgk_…` | use this key instead of creating one |
+| `--upgrade` | existing installation: fetch the release's `docker-compose.yml`, set `WARRENER_TAG`, pull, restart |
+| `--no-start` | only write the files |
+| `--yes` | no questions (fails if `--url`/`--email` are missing) |
+
+Afterwards set up the TLS reverse proxy (below), open UDP 51820 for the gateway and back up
+`MASTER_ENCRYPTION_KEY`. Update later: `… | sh -s -- --upgrade [--version X.Y.Z]`.
+
+### By hand
+
+The host only needs four files from `deploy/`: `docker-compose.yml`, `.env.example`, `setup.sh` (and this README).
 
 ```bash
 mkdir -p /opt/warrener && cd /opt/warrener          # copy the files here (or clone the repo, cd deploy)

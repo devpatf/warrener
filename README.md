@@ -20,7 +20,17 @@ may reach what — enforced at the gateway, default deny.
 ## Quickstart (production)
 
 On a Linux host with Docker Compose v2, a DNS name for the dashboard (behind a TLS reverse proxy forwarding
-to `127.0.0.1:3300`) and UDP 51820 open for the gateway:
+to `127.0.0.1:3300`) and UDP 51820 open for the gateway, one line installs server, database and gateway
+(secrets generated, first admin and gateway key created):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/devpatf/warrener/main/deploy/install-server.sh | sh
+# or without questions:
+curl -fsSL https://raw.githubusercontent.com/devpatf/warrener/main/deploy/install-server.sh | sh -s -- \
+  --url https://warrener.example.org --email admin@example.org --yes
+```
+
+Options (`--help`): [deploy/README.md → Installer](deploy/README.md#installer-one-line). By hand, from a checkout:
 
 ```bash
 git clone https://github.com/devpatf/warrener.git && cd warrener/deploy
