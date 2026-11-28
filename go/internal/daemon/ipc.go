@@ -8,14 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"os/user"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/config"
@@ -27,35 +21,19 @@ import (
 
 type credKey struct{}
 
-// PeerCred is the SO_PEERCRED of an IPC connection.
+// PeerCred identifies the process on the other end of an IPC connection (SO_PEERCRED on Linux,
+// the client process token on Windows).
 type PeerCred struct {
 	UID, GID uint32
 	PID      int32
 	Known    bool
+	// Admin: uid 0, or on Windows an elevated administrator or SYSTEM.
+	Admin bool
 }
 
 func credFrom(ctx context.Context) PeerCred {
 	c, _ := ctx.Value(credKey{}).(PeerCred)
 	return c
-}
-
-func peerCred(c net.Conn) PeerCred {
-	uc, ok := c.(*net.UnixConn)
-	if !ok {
-		return PeerCred{}
-	}
-	raw, err := uc.SyscallConn()
-	if err != nil {
-		return PeerCred{}
-	}
-	var cred *unix.Ucred
-	var cerr error
-	if err := raw.Control(func(fd uintptr) {
-		cred, cerr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-	}); err != nil || cerr != nil || cred == nil {
-		return PeerCred{}
-	}
-	return PeerCred{UID: cred.Uid, GID: cred.Gid, PID: cred.Pid, Known: true}
 }
 
 type ipcError struct {
@@ -92,47 +70,18 @@ func badRequest(msg string) error {
 
 func requireRoot(ctx context.Context) error {
 	c := credFrom(ctx)
-	if !c.Known || c.UID != 0 {
-		return &ipcError{status: http.StatusForbidden, code: ipc.CodeForbidden, msg: "this operation requires root (run with sudo)"}
+	if !c.Known || !c.Admin {
+		return &ipcError{status: http.StatusForbidden, code: ipc.CodeForbidden, msg: "this operation requires " + adminHint}
 	}
 	return nil
 }
 
-// serveIPC listens on the unix socket.
+// serveIPC listens on the unix socket (Windows: named pipe) and serves the API.
 func (d *Daemon) serveIPC() (*http.Server, error) {
-	path := d.opt.Socket
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	ln, err := d.listenIPC()
+	if err != nil {
 		return nil, err
 	}
-	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSocket != 0 {
-		// Stale socket from a previous run (we hold no lock; refuse if alive).
-		if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
-			c.Close()
-			return nil, fmt.Errorf("another daemon is listening on %s", path)
-		}
-		_ = os.Remove(path)
-	}
-	old := unix.Umask(0o117)
-	ln, err := net.Listen("unix", path)
-	unix.Umask(old)
-	if err != nil {
-		return nil, fmt.Errorf("listen %s: %w", path, err)
-	}
-	gid := -1
-	if g, err := user.LookupGroup(d.opt.SocketGroup); err == nil {
-		gid, _ = strconv.Atoi(g.Gid)
-	} else {
-		d.log.Warn("socket group missing; only root can use the daemon socket", "group", d.opt.SocketGroup)
-	}
-	if gid >= 0 {
-		if err := os.Chown(path, 0, gid); err != nil {
-			d.log.Warn("chown socket", "err", err)
-		}
-	}
-	if err := os.Chmod(path, 0o660); err != nil {
-		d.log.Warn("chmod socket", "err", err)
-	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, d.Status()) })
 	mux.HandleFunc("GET /v1/watch", d.handleWatch)
@@ -159,7 +108,7 @@ func (d *Daemon) serveIPC() (*http.Server, error) {
 			d.log.Error("ipc server", "err", err)
 		}
 	}()
-	d.log.Info("ipc listening", "socket", path)
+	d.log.Info("ipc listening", "socket", d.opt.Socket)
 	return srv, nil
 }
 

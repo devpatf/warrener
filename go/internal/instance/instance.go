@@ -7,7 +7,6 @@ package instance
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -15,12 +14,9 @@ import (
 // Env selects the instance for the CLI and the daemon when --instance is not given.
 const Env = "WARRENER_INSTANCE"
 
-// Default names of the default instance.
+// Default names of the default instance (the OS-specific ones are in paths_*.go).
 const (
 	DefaultInterface = "wrn0"
-	DefaultStateDir  = "/var/lib/warrener"
-	DefaultSocket    = "/run/warrener/wrn.sock"
-	DefaultUnit      = "wrn.service"
 	gatewayTable     = "warrener"
 	routerTable      = "warrener_router"
 	comment          = "warrener"
@@ -78,16 +74,17 @@ func (i Instance) Interface() string {
 func (i Instance) StateDir() string {
 	base := os.Getenv("WARRENER_STATE_DIR")
 	if base == "" {
-		base = DefaultStateDir
+		base = DefaultStateDir()
 	}
 	if i.IsDefault() {
 		return base
 	}
-	return strings.TrimRight(base, "/") + "-" + i.Name
+	return strings.TrimRight(base, `/\`) + "-" + i.Name
 }
 
-// Socket is the IPC socket: $WARRENER_SOCKET (or the default) for the default instance,
-// /run/warrener-<name>/wrn.sock for a named one (its own systemd RuntimeDirectory).
+// Socket is the IPC endpoint: $WARRENER_SOCKET (or the default) for the default instance,
+// /run/warrener-<name>/wrn.sock for a named one (its own systemd RuntimeDirectory). On Windows it is
+// the named pipe \\.\pipe\warrener (\\.\pipe\warrener-<name>).
 func (i Instance) Socket() string {
 	if i.IsDefault() {
 		if s := os.Getenv("WARRENER_SOCKET"); s != "" {
@@ -95,7 +92,7 @@ func (i Instance) Socket() string {
 		}
 		return DefaultSocket
 	}
-	return filepath.Join("/run", "warrener-"+i.Name, "wrn.sock")
+	return namedSocket(i.Name)
 }
 
 func (i Instance) suffix() string {
@@ -127,12 +124,13 @@ func (i Instance) CredentialsFile() string {
 	return "credentials-" + i.Name + ".json"
 }
 
-// Unit is the systemd unit running this instance.
+// Unit is the service running this instance: the systemd unit (wrn.service, wrn@<name>.service) or,
+// on Windows, the service name (Warrener, Warrener-<name>).
 func (i Instance) Unit() string {
 	if i.IsDefault() {
 		return DefaultUnit
 	}
-	return "wrn@" + i.Name + ".service"
+	return namedUnit(i.Name)
 }
 
 // IsWarrenerInterface reports whether name looks like a wrn interface (any instance).

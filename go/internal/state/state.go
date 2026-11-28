@@ -78,6 +78,9 @@ func (s *Store) Path() string { return s.path }
 func (s *Store) Load() (*State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := SecureDir(filepath.Dir(s.path)); err != nil {
+		return nil, fmt.Errorf("secure state directory: %w", err)
+	}
 	b, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		st := &State{}

@@ -33,7 +33,7 @@ func IsCode(err error, code string) bool {
 	return errors.As(err, &e) && e.Code == code
 }
 
-// Client talks to the daemon over its unix socket.
+// Client talks to the daemon over its unix socket (Windows: named pipe).
 type Client struct {
 	socket string
 	http   *http.Client
@@ -45,10 +45,7 @@ func NewClient(socket string) *Client {
 	if socket == "" {
 		socket = SocketPath()
 	}
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", socket)
-	}
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) { return Dial(ctx, socket) }
 	tr := &http.Transport{DialContext: dial, MaxIdleConns: 2}
 	return &Client{
 		socket: socket,

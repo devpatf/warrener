@@ -16,7 +16,7 @@ import (
 
 // LoopbackOptions configures LoginLoopback.
 type LoopbackOptions struct {
-	// OpenBrowser opens the URL; nil uses xdg-open/open. An error is not
+	// OpenBrowser opens the URL; nil uses xdg-open/open/the Windows URL handler. An error is not
 	// fatal: the URL is also reported through ShowURL.
 	OpenBrowser func(url string) error
 	// ShowURL is called with the authorization URL before waiting (e.g. to
@@ -48,6 +48,8 @@ func DefaultOpenBrowser(u string) error {
 	switch runtime.GOOS {
 	case "darwin":
 		cmd = exec.Command("open", u)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
 	default:
 		if _, err := exec.LookPath("xdg-open"); err != nil {
 			return ErrNoBrowser

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/netip"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +22,7 @@ func (r *rig) sibling(t *testing.T, name string) *Daemon {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := New(Options{Instance: in, StateDir: t.TempDir(), Socket: filepath.Join(t.TempDir(), "wrn.sock")}, quietLog(),
+	d := New(Options{Instance: in, StateDir: t.TempDir(), Socket: testSocket(t, t.TempDir())}, quietLog(),
 		Deps{Host: r.host, NFT: r.nft, Sysctl: r.sys, DNS: r.dns, Now: func() time.Time { return r.now }})
 	st, err := d.store.Load()
 	if err != nil {

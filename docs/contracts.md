@@ -401,6 +401,20 @@ gone. Teardown never resets `ip_forward` while another wrn instance has a tunnel
 must use different overlay ranges (`ipv4Cidr` when creating the network).
 The CLI's own admin credentials (from `wrn login`) live in `~/.config/warrener/credentials.json` (0600).
 
+**Windows** (devices; machines without subnet routing; no gateway). The agent is the Windows service `Warrener`
+(instance `work`: `Warrener-work`, `wrn --instance work service install`), LocalSystem, registered by
+`wrn service install|uninstall|start|stop` (the installer runs `install`). The API is the same HTTP/1.1, over the
+named pipe `\\.\pipe\warrener` (instance: `\\.\pipe\warrener-<name>`; `$WARRENER_SOCKET`), owned by
+Administrators, read/write for interactive users (`O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`), remote clients
+rejected. Clients refuse a pipe not owned by Administrators. "root" in this section means an elevated
+administrator or SYSTEM (client process token). State: `%ProgramData%\Warrener` (`…\Warrener-<name>`; DACL
+SYSTEM + Administrators only), log `wrn.log` there. The interface is a Wintun adapter named like on Linux (`wrn0`,
+`wrn-<name>`) driven by wireguard-go inside the service (it disappears when the service stops); addresses and
+routes via the IP Helper API (Warrener's routes are the static ones, protocol NetMgmt). Split DNS: NRPT rules
+(`.zone` → the map's DNS servers, comment `Warrener <interface>`), also written below the group policy key while
+group policy distributes NRPT rules; removed when the tunnel goes down or the service stops.
+`advertiseRoutes` are refused (`subnet routing is not supported on Windows`).
+
 ## 6. Server clarifications (v1)
 
 Decisions the server made where the sections above were open; clients can rely on them.
@@ -438,6 +452,7 @@ The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
 | `wrn-linux-amd64`, `wrn-linux-arm64` | static `wrn` binaries |
 | `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
 | `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm`, `warrener-desktop-linux-amd64.tar.gz` | Warrener Desktop (absent when built with `DESKTOP=none`; the tarball is not in `manifest.json`). GitHub releases carry the same files for amd64 and arm64 |
+| `warrener-desktop-windows-amd64-setup.exe`, `warrener-desktop-windows-arm64-setup.exe` | Windows installer: Warrener Desktop + `wrn.exe` (service) + Wintun (absent with `DESKTOP_WINDOWS=none`) |
 | `install.sh`, `wrn.service`, `wrn@.service` | installer, unit and instance template unit (`install.sh --instance NAME`) |
 | `SHA256SUMS` | `sha256sum` of every file above |
 | `manifest.json` | what the dashboard offers (*Connect a device*) |
@@ -456,7 +471,8 @@ install command):
 ```
 
 `version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`
-or `cli`; `format` is `deb`, `rpm` or `binary`; `name` is relative to `/downloads/`.
+or `cli`; `os` is `linux` or `windows`; `format` is `deb`, `rpm`, `binary` or `exe` (Windows installer); `name`
+is relative to `/downloads/`.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
 so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).
 

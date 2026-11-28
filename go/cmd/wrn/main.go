@@ -75,6 +75,10 @@ func newRoot() *cobra.Command {
 		root.AddCommand(c)
 	}
 	root.AddCommand(newVersion())
+	for _, c := range platformCommands() {
+		c.GroupID = "conn"
+		root.AddCommand(c)
+	}
 	return root
 }
 

@@ -58,13 +58,20 @@ type DNSServer interface {
 	Close()
 }
 
+// SplitDNS sends the overlay's DNS zones to the network's resolvers on a device or machine:
+// systemd-resolved routing domains on Linux (resolved.Manager), NRPT rules on Windows (nrpt.Manager).
+type SplitDNS interface {
+	Apply(ctx context.Context, iface string, cfg resolved.Config) error
+	Revert(ctx context.Context, iface string) error
+}
+
 // Deps are the OS-facing dependencies (replaced by fakes in tests).
 type Deps struct {
 	Host     wg.Host
 	NFT      nft.Runner
 	Sysctl   router.Sysctl
 	DNS      DNSServer
-	Resolved *resolved.Manager
+	Resolved SplitDNS
 	IPTables fwcompat.Runner // nil: never touch iptables (tests)
 	Now      func() time.Time
 }

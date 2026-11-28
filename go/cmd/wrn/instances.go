@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -17,8 +18,7 @@ import (
 
 // daemonDown explains how to start the selected instance's daemon.
 func daemonDown(err error) error {
-	unit := g.inst.Unit()
-	return fmt.Errorf("%w\n(is the daemon running? `systemctl status %s`; start it with `sudo systemctl enable --now %s`)", err, unit, unit)
+	return fmt.Errorf("%w\n(%s)", err, daemonDownHint(g.inst.Unit()))
 }
 
 type instanceRow struct {
@@ -33,13 +33,20 @@ type instanceRow struct {
 }
 
 // knownInstances finds the instances on this host: the default socket, the runtime directories
-// /run/warrener-<name>/ and the state directories /var/lib/warrener-<name>/ (stopped instances).
+// /run/warrener-<name>/ and the state directories /var/lib/warrener-<name>/ (stopped instances;
+// on Windows %ProgramData%\Warrener-<name>).
 func knownInstances() []instance.Instance {
 	seen := map[string]instance.Instance{"": {}}
-	for _, pat := range []string{"/run/warrener-*", filepath.Dir(instance.Instance{}.StateDir()) + "/warrener-*"} {
+	def := instance.Instance{}.StateDir()
+	prefix := filepath.Base(def) + "-"
+	pats := []string{filepath.Join(filepath.Dir(def), prefix+"*")}
+	if runtime.GOOS != "windows" {
+		pats = append(pats, "/run/warrener-*")
+	}
+	for _, pat := range pats {
 		dirs, _ := filepath.Glob(pat)
 		for _, d := range dirs {
-			name := strings.TrimPrefix(filepath.Base(d), "warrener-")
+			name := strings.TrimPrefix(strings.TrimPrefix(filepath.Base(d), prefix), "warrener-")
 			if in, err := instance.Parse(name); err == nil && !in.IsDefault() {
 				seen[in.Name] = in
 			}

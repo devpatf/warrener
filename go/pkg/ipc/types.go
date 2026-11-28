@@ -1,15 +1,12 @@
 // Package ipc contains the types and the client of the local daemon API
-// (docs/contracts.md §5): HTTP/1.1 over the unix socket /run/warrener/wrn.sock.
-// It is imported by Warrener Desktop.
+// (docs/contracts.md §5): HTTP/1.1 over the unix socket /run/warrener/wrn.sock
+// (Windows: the named pipe \\.\pipe\warrener).
 package ipc
 
 import (
 	"os"
 	"time"
 )
-
-// DefaultSocket is the daemon socket path; override with $WARRENER_SOCKET.
-const DefaultSocket = "/run/warrener/wrn.sock"
 
 // SocketPath returns $WARRENER_SOCKET or DefaultSocket.
 func SocketPath() string {

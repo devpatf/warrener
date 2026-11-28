@@ -149,3 +149,32 @@ firewall compat.
 Cleanup check after each run: `docker ps -a --filter label=com.docker.compose.project=warrener-go-dev` and
 `docker network ls --filter name=warrener-go-dev` are empty. The images `warrener-go-dev:latest` and
 `warrener-go-dev-server:latest` stay cached on labhub for reruns.
+
+## Windows
+
+Built without a Windows machine. What runs automatically:
+
+- `go test ./...` on Linux covers the shared logic, including the UAPI codec the Windows host uses
+  (`internal/wg/uapi_test.go`, against a real wireguard-go device) and the NRPT rule builder (`internal/nrpt`).
+- The Windows test binaries run under Wine (`GOOS=windows go test -c ./internal/daemon` etc., then
+  `wine daemon.test.exe`): everything passes except the two IPC tests, which skip themselves because Wine cannot
+  create named pipes the way wireguard-go does.
+- CI cross-compiles and vets `wrn.exe` and Warrener Desktop for windows/amd64 + arm64.
+
+First run on a real Windows 10/11 PC (a VM is fine; the tunnel needs a reachable gateway):
+
+1. Install `warrener-desktop-windows-amd64-setup.exe` (arm64 on Windows on ARM). Expect: service *Warrener*
+   running (`sc query Warrener`), `wrn version` in a new terminal, Start menu entry, `%ProgramData%\Warrener`
+   readable only by administrators.
+2. Start Warrener Desktop, enter the server, sign in. Expect: adapter `wrn0` (*Warrener Tunnel*) with the overlay
+   address (`ipconfig`), routes to the overlay (`route print`), `wrn status` = connected with a handshake.
+3. DNS: `Get-DnsClientNrptPolicy` lists `.<zone>` → the gateway; `Resolve-DnsName <peer>.<zone>` answers;
+   other names still use the normal resolver.
+4. `wrn status` from a non-elevated terminal works; `wrn up --key …` there is refused (needs elevation).
+5. Disconnect / connect / switch network in the app and the tray; sleep and resume; reboot (service starts,
+   tunnel comes back, app autostarts when enabled in its settings).
+6. `wrn service stop`: adapter and NRPT rules are gone. Uninstall: service, files, PATH entry and Start menu
+   entry removed; `%ProgramData%\Warrener` stays.
+7. Notifications (session ending) appear as Windows toasts.
+
+Logs: `%ProgramData%\Warrener\wrn.log`; the app logs to stderr (`WARRENER_DEBUG=1`).

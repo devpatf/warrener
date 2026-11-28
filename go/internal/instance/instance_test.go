@@ -23,7 +23,7 @@ func TestDefaultKeepsHistoricNames(t *testing.T) {
 	t.Setenv("WARRENER_SOCKET", "")
 	var d Instance
 	got := []string{d.Interface(), d.StateDir(), d.Socket(), d.GatewayTable(), d.RouterTable(), d.Comment(), d.CredentialsFile(), d.Unit(), d.String()}
-	want := []string{"wrn0", "/var/lib/warrener", "/run/warrener/wrn.sock", "warrener", "warrener_router", "warrener", "credentials.json", "wrn.service", "default"}
+	want := []string{"wrn0", wantDefault.stateDir, wantDefault.socket, "warrener", "warrener_router", "warrener", "credentials.json", wantDefault.unit, "default"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("default instance:\n got %v\nwant %v", got, want)
 	}
@@ -37,8 +37,8 @@ func TestNamedInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := []string{in.Interface(), in.StateDir(), in.Socket(), in.GatewayTable(), in.RouterTable(), in.Comment(), in.CredentialsFile(), in.Unit()}
-	want := []string{"wrn-home-2", "/var/lib/warrener-home-2", "/run/warrener-home-2/wrn.sock", "warrener_home_2", "warrener_router_home_2",
-		"warrener:home-2", "credentials-home-2.json", "wrn@home-2.service"}
+	want := []string{"wrn-home-2", wantNamed.stateDir, wantNamed.socket, "warrener_home_2", "warrener_router_home_2",
+		"warrener:home-2", "credentials-home-2.json", wantNamed.unit}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("named instance:\n got %v\nwant %v", got, want)
 	}
@@ -46,8 +46,8 @@ func TestNamedInstance(t *testing.T) {
 	if n := len(long.Interface()); n > 15 {
 		t.Fatalf("interface name %q has %d chars", long.Interface(), n)
 	}
-	t.Setenv("WARRENER_STATE_DIR", "/data/wrn/")
-	if got := in.StateDir(); got != "/data/wrn-home-2" {
+	t.Setenv("WARRENER_STATE_DIR", overrideEnv)
+	if got := in.StateDir(); got != overrideStateDir {
 		t.Fatalf("state dir with WARRENER_STATE_DIR: %s", got)
 	}
 }

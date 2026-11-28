@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -115,7 +116,7 @@ func newRig(t *testing.T, opt Options) *rig {
 		opt.StateDir = t.TempDir()
 	}
 	if opt.Socket == "" {
-		opt.Socket = filepath.Join(t.TempDir(), "wrn.sock")
+		opt.Socket = testSocket(t, t.TempDir())
 	}
 	r.d = New(opt, quietLog(), Deps{Host: r.host, NFT: r.nft, Sysctl: r.sys, DNS: r.dns, Now: func() time.Time { return r.now }})
 	st, err := r.d.store.Load()
@@ -401,6 +402,7 @@ func TestHandleAuthDevice(t *testing.T) {
 // ---- IPC ----
 
 func TestIPCNetmapFile(t *testing.T) {
+	requirePipes(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "peer.json")
 	m := peerMap(t)
@@ -409,7 +411,7 @@ func TestIPCNetmapFile(t *testing.T) {
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sock := filepath.Join(dir, "wrn.sock")
+	sock := testSocket(t, dir)
 	r := newRig(t, Options{NetmapFile: file, Socket: sock, StateDir: dir})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -437,11 +439,13 @@ func TestIPCNetmapFile(t *testing.T) {
 	if st.State != ipc.StateConnecting || st.Peer.IPv4 != "100.64.1.7" || st.Peer.DNSName != "cobalt.home.warrener.internal" || st.Mode != ipc.ModeMachine {
 		t.Errorf("status = %+v", st)
 	}
-	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o660 {
-		t.Errorf("socket mode = %v %v", fi.Mode(), err)
-	}
-	if fi, err := os.Stat(filepath.Join(dir, "state.json")); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("state mode = %v %v", fi, err)
+	if runtime.GOOS != "windows" { // Windows: pipe and state directory are protected by ACLs
+		if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o660 {
+			t.Errorf("socket mode = %v %v", fi.Mode(), err)
+		}
+		if fi, err := os.Stat(filepath.Join(dir, "state.json")); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("state mode = %v %v", fi, err)
+		}
 	}
 
 	// Watch delivers the current status immediately.
@@ -453,7 +457,7 @@ func TestIPCNetmapFile(t *testing.T) {
 		t.Errorf("watch delivered %d", got)
 	}
 
-	if os.Geteuid() != 0 {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		_, err := c.MachineEnroll(context.Background(), ipc.MachineEnrollRequest{ServerURL: "http://x", EnrollmentKey: "wek_x"})
 		if !ipc.IsCode(err, ipc.CodeForbidden) {
 			t.Errorf("non-root enroll: %v", err)
@@ -497,6 +501,7 @@ func mustKey(s string) wgtypes.Key {
 // ---- device session over IPC against a fake server ----
 
 func TestDeviceSession(t *testing.T) {
+	requirePipes(t)
 	var devicesCalls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/agent/v1/devices", func(w http.ResponseWriter, r *http.Request) {
@@ -529,7 +534,7 @@ func TestDeviceSession(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "wrn.sock")
+	sock := testSocket(t, dir)
 	r := newRig(t, Options{Socket: sock, StateDir: dir})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -665,7 +670,7 @@ func TestReenrollAfterTokenRevoked(t *testing.T) {
 		t.Errorf("state after revocation: token=%q key kept=%v", r.d.st.AgentToken, r.d.st.PrivateKey != "")
 	}
 
-	root := context.WithValue(context.Background(), credKey{}, PeerCred{Known: true, UID: 0})
+	root := context.WithValue(context.Background(), credKey{}, PeerCred{Known: true, UID: 0, Admin: true})
 	body, _ := json.Marshal(ipc.MachineEnrollRequest{ServerURL: srv.URL, EnrollmentKey: "wek_x", Name: "raven"})
 	if err := r.d.machineEnroll(root, body); err != nil {
 		t.Fatal(err)

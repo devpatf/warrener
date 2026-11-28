@@ -17,19 +17,11 @@ import (
 	"github.com/devpatf/warrener/go/pkg/oauthclient"
 )
 
-// Default paths of the daemon.
-const (
-	DefaultStateDir = "/var/lib/warrener"
-	StateFileName   = "state.json"
-)
+// StateFileName is the daemon state file in its state directory.
+const StateFileName = "state.json"
 
-// StateDir returns $WARRENER_STATE_DIR or the default.
-func StateDir() string {
-	if s := os.Getenv("WARRENER_STATE_DIR"); s != "" {
-		return s
-	}
-	return DefaultStateDir
-}
+// StateDir returns the default instance's state directory ($WARRENER_STATE_DIR or the OS default).
+func StateDir() string { return instance.Instance{}.StateDir() }
 
 // Credentials is the CLI's own admin login.
 type Credentials struct {

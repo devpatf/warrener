@@ -14,12 +14,6 @@ import (
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/config"
 	"github.com/devpatf/warrener/go/internal/daemon"
-	"github.com/devpatf/warrener/go/internal/dns"
-	"github.com/devpatf/warrener/go/internal/fwcompat"
-	"github.com/devpatf/warrener/go/internal/nft"
-	"github.com/devpatf/warrener/go/internal/resolved"
-	"github.com/devpatf/warrener/go/internal/router"
-	"github.com/devpatf/warrener/go/internal/wg"
 	"github.com/devpatf/warrener/go/pkg/ipc"
 )
 
@@ -53,8 +47,8 @@ func newUp() *cobra.Command {
 				if key != "" && server == "" {
 					return errors.New("--server is required with --key")
 				}
-				if os.Geteuid() != 0 {
-					return errors.New("enrolling a machine requires root (sudo wrn up --key …)")
+				if !isAdmin() {
+					return errors.New("enrolling a machine requires " + adminHint)
 				}
 				req := ipc.MachineEnrollRequest{ServerURL: server, EnrollmentKey: key, Name: name, Tags: tags,
 					AdvertiseRoutes: routes, RouteMode: routeMode, Force: reenroll}
@@ -302,43 +296,31 @@ func newDaemon() *cobra.Command {
 	var dnsUpstream string
 	cmd := &cobra.Command{
 		Use:   "daemon",
-		Short: "Run the agent (root; systemd service) — add --gateway for the hub",
+		Short: "Run the agent (root; systemd service / Windows service) — add --gateway for the hub",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var lvl slog.Level
 			if err := lvl.UnmarshalText([]byte(logLevel)); err != nil {
 				return err
 			}
-			log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
-			slog.SetDefault(log)
-			if os.Geteuid() != 0 {
-				log.Warn("wrn daemon normally runs as root")
-			}
 			opt.ServerURL = config.NormalizeServerURL(g.server)
 			opt.Socket = g.socket
 			opt.Instance = g.inst
-			host := wg.NewLinuxHost(log)
-			defer host.Close()
-			deps := daemon.Deps{
-				Host:     host,
-				NFT:      nft.Exec{},
-				Sysctl:   router.ProcSysctl{},
-				Resolved: resolved.NewManager(),
-				IPTables: fwcompat.Exec{},
+			if opt.StateDir == "" {
+				opt.StateDir = g.inst.StateDir()
 			}
-			if opt.Gateway {
-				srv := dns.NewServer(log)
-				if opt.DNSPort != 0 {
-					srv.Port = opt.DNSPort
+			return runDaemon(cmd.Context(), lvl, func(ctx context.Context, log *slog.Logger) error {
+				slog.SetDefault(log)
+				if !isAdmin() {
+					log.Warn("wrn daemon normally runs as " + adminHint)
 				}
-				if dnsUpstream != "" {
-					srv.ResolvConf = dnsUpstream
+				deps, cleanup, err := platformDeps(log, &opt, dnsUpstream)
+				if err != nil {
+					return err
 				}
-				deps.DNS = srv
-				deps.Resolved = nil
-			}
-			host.ForceUserspace = opt.ForceUserspace
-			return daemon.New(opt, log, deps).Run(cmd.Context())
+				defer cleanup()
+				return daemon.New(opt, log, deps).Run(ctx)
+			}, opt.StateDir)
 		},
 	}
 	f := cmd.Flags()
