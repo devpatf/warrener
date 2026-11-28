@@ -1,14 +1,12 @@
 // Package ipc is a small client for the local `wrn daemon` API (docs/contracts.md §5):
-// HTTP/1.1 with JSON bodies over the unix socket /run/warrener/wrn.sock.
+// HTTP/1.1 with JSON bodies over the unix socket /run/warrener/wrn.sock (Windows: the named pipe
+// \\.\pipe\warrener).
 //
 // It deliberately mirrors the contract instead of importing go/pkg/ipc so the desktop app
 // can be built independently; the types are wire-compatible and can be swapped later.
 package ipc
 
 import "time"
-
-// DefaultSocket is the daemon socket path. WARRENER_SOCKET overrides it.
-const DefaultSocket = "/run/warrener/wrn.sock"
 
 // State is the daemon's connection state.
 type State string

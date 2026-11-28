@@ -19,7 +19,8 @@ export function ConnectPage() {
   const first = list[0];
   const dl = useDownloads();
   const files = dl.data?.files ?? [];
-  const desktop = files.filter((f) => f.kind === 'desktop');
+  const desktop = files.filter((f) => f.kind === 'desktop' && f.os !== 'windows');
+  const windows = files.filter((f) => f.kind === 'desktop' && f.os === 'windows');
   const cli = files.filter((f) => f.kind === 'cli');
   const archs = [...new Set(cli.map((f) => f.arch))];
   const [phone, setPhone] = useState(false);
@@ -83,8 +84,9 @@ export function ConnectPage() {
             <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <p className={L.secondary}>{c.desktopText}</p>
               {dl.isPending && <Skeleton w="70%" h={36} />}
-              {desktop.length > 0 ? (
+              {desktop.length > 0 && (
                 <>
+                  {windows.length > 0 && <span className={s.stepTitle}>{c.linux}</span>}
                   <div className={s.dlRow}>
                     {desktop.map((f, i) => (
                       <DownloadLink
@@ -99,12 +101,22 @@ export function ConnectPage() {
                   <Command value={`sudo apt install ./${desktop.find((f) => f.format === 'deb')?.name ?? desktop[0].name}`} />
                   <span className={s.formats}>{c.desktopNeedsAgent}</span>
                 </>
-              ) : (
-                !dl.isPending && (
-                  <span className={s.formats}>
-                    {c.desktopFormats} · {c.noDownloads}
-                  </span>
-                )
+              )}
+              {windows.length > 0 && (
+                <>
+                  {desktop.length > 0 && <span className={s.stepTitle}>{c.windows}</span>}
+                  <div className={s.dlRow}>
+                    {windows.map((f, i) => (
+                      <DownloadLink key={f.name} file={f} variant={i === 0 ? 'primary' : 'secondary'} label={`${c.windowsSetup} · ${f.arch}`} />
+                    ))}
+                  </div>
+                  <span className={s.formats}>{c.windowsText}</span>
+                </>
+              )}
+              {desktop.length + windows.length === 0 && !dl.isPending && (
+                <span className={s.formats}>
+                  {c.desktopFormats} · {c.noDownloads}
+                </span>
               )}
             </div>
           </Card>

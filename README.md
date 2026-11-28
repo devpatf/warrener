@@ -57,7 +57,7 @@ dashboard). People connect with Warrener Desktop or `wrn up`. Details, TLS proxy
 | `server/` | NestJS API, auth, OAuth authorization server, policy compiler |
 | `web/` | React dashboard |
 | `go/` | `wrn` — admin CLI, machine/device daemon and gateway |
-| `desktop/` | Warrener Desktop for Linux |
+| `desktop/` | Warrener Desktop for Linux and Windows (the Windows installer bundles the `wrn` agent as a service) |
 
 Documentation: [design spec](docs/superpowers/specs/2026-11-21-warrener-v1-design.md) · [interface contracts](docs/contracts.md)
 

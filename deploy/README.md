@@ -136,6 +136,14 @@ Nothing is reachable until a **policy** allows it (default deny): Dashboard → 
 
 CLI alternative: `wrn login --server https://warrener.example.org && wrn up`.
 
+**Windows** (10 or newer, amd64 or arm64): `<PUBLIC_URL>/downloads/warrener-desktop-windows-<arch>-setup.exe`
+(also on *Connect a device* and in the GitHub release). One installer for Warrener Desktop, the agent `wrn.exe`
+(installed and started as the Windows service *Warrener*, LocalSystem) and Wintun; `wrn` is put on the PATH.
+Windows devices sign in like Linux devices (device mode). Gateways and subnet routers stay on Linux. The installer
+is not code-signed yet: SmartScreen asks once (*More info → Run anyway*). Silent: `…-setup.exe /S`,
+uninstall `"C:\Program Files\Warrener\uninstall.exe" /S` (keeps `%ProgramData%\Warrener`, the device key).
+Agent log: `%ProgramData%\Warrener\wrn.log` (administrators only).
+
 ## 6. One host in several Warrener installations
 
 A host can belong to more than one Warrener installation (e.g. your own and a friend's). Each installation gets
@@ -169,7 +177,11 @@ V="--build-arg VERSION=$(git describe --tags --always --dirty) --build-arg COMMI
 scripts/with-go-lock sudo docker build -f deploy/server.Dockerfile $V -t warrener/server .
 scripts/with-go-lock sudo docker build -f deploy/wrn.Dockerfile $V -t warrener/wrn .
 desktop/scripts/build-in-docker.sh      # → desktop/build/packages/*.deb, *.rpm
+desktop/scripts/build-windows-in-docker.sh   # → desktop/build/windows/*-setup.exe (amd64 + arm64)
 ```
+
+The server image also builds the Windows installers (cross-compiled, NSIS); `--build-arg DESKTOP_WINDOWS=none`
+skips them.
 
 Without `VERSION` the binaries report `dev`. To run the stack from a checkout:
 `scripts/with-go-lock docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
@@ -188,13 +200,14 @@ nothing. Images go to GitHub Container Registry (`ghcr.io/devpatf/warrener-*`).
 | `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint. Nothing is published if it fails |
 | `release.yml` → `images` | after `checks` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64: `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`) |
 | `release.yml` → `desktop` | after `checks` | Warrener Desktop `.deb`, `.rpm` and binary tarball, natively on amd64 and arm64 runners |
-| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `SHA256SUMS` |
+| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `SHA256SUMS` |
 | `ci.yml` | by hand (*Actions → ci → Run workflow*) | the checks alone, e.g. before tagging |
 
 No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). The packages are
 public, hosts pull without logging in. Builds use the GitHub Actions cache (BuildKit `type=gha`); Go is
 cross-compiled on the build platform, only the Node production dependencies of the arm64 server image run
-under QEMU; the desktop app (cgo, GTK4/WebKitGTK) builds natively per architecture.
+under QEMU; the desktop app (cgo, GTK4/WebKitGTK) builds natively per architecture. The Windows build needs no
+cgo and is cross-compiled inside the server image (stage `desktop-windows`).
 
 ### Releases
 

@@ -1,6 +1,7 @@
-// Warrener Desktop: the Linux GUI client for people. It runs as the logged-in user and never
-// touches network configuration itself; the root `wrn daemon` does that, driven over the
-// unix socket /run/warrener/wrn.sock (docs/contracts.md §5).
+// Warrener Desktop: the GUI client for people on Linux and Windows. It runs as the logged-in user and
+// never touches network configuration itself; the privileged `wrn daemon` does that (root on Linux,
+// the Windows service "Warrener"), driven over the unix socket /run/warrener/wrn.sock or the named
+// pipe \\.\pipe\warrener (docs/contracts.md §5).
 package main
 
 import (
@@ -8,6 +9,8 @@ import (
 	"embed"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 
@@ -70,6 +73,10 @@ func main() {
 			ApplicationID:                 appID,
 			DisableQuitOnLastWindowClosed: true, // keep running in the tray
 		},
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+			WebviewUserDataPath:           webviewDataDir(), // not the roaming %APPDATA%
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               appID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { application.InvokeAsync(showWindow) },
@@ -117,6 +124,18 @@ func main() {
 		log.Error("application failed", "err", err)
 		os.Exit(1)
 	}
+}
+
+// webviewDataDir is where WebView2 keeps its profile on Windows (%LOCALAPPDATA%\Warrener\WebView2).
+func webviewDataDir() string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	dir, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "Warrener", "WebView2")
 }
 
 func logLevel() slog.Level {

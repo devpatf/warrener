@@ -42,9 +42,13 @@ function connectedStatus(left: number, total: number): { status: Status; started
   };
 }
 
+const os = params.get('os') ?? 'linux';
+const socket = os === 'windows' ? '\\\\.\\pipe\\warrener' : '/run/warrener/wrn.sock';
+
 function initial(): View {
   const base: View = {
-    daemon: { reachable: true, socket: '/run/warrener/wrn.sock' },
+    os,
+    daemon: { reachable: true, socket },
     status: { state: 'logged_out', mode: 'device', serverUrl: SERVER, version: '0.1.0' },
     config: { serverUrl: SERVER, networkId: 'n-home', theme: (params.get('theme') as Theme) ?? 'system' },
     version: '0.1.0',
@@ -53,9 +57,9 @@ function initial(): View {
     case 'setup':
       return { ...base, status: { state: 'unconfigured', version: '0.1.0' }, config: { theme: base.config.theme } };
     case 'daemon':
-      return { ...base, status: null, daemon: { reachable: false, problem: 'not_running', message: 'The Warrener service (wrn daemon) is not running.', socket: '/run/warrener/wrn.sock' } };
+      return { ...base, status: null, daemon: { reachable: false, problem: 'not_running', message: 'The Warrener service (wrn daemon) is not running.', socket } };
     case 'permission':
-      return { ...base, status: null, daemon: { reachable: false, problem: 'permission', message: 'No permission to talk to the Warrener service.', socket: '/run/warrener/wrn.sock' } };
+      return { ...base, status: null, daemon: { reachable: false, problem: 'permission', message: 'No permission to talk to the Warrener service.', socket } };
     case 'off':
       return base;
     case 'disconnected':

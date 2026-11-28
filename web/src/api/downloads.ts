@@ -6,7 +6,7 @@ export interface DownloadFile {
   kind: 'desktop' | 'cli';
   os: string;
   arch: string;
-  format: 'deb' | 'rpm' | 'binary';
+  format: 'deb' | 'rpm' | 'binary' | 'exe';
   size: number;
   sha256: string;
 }

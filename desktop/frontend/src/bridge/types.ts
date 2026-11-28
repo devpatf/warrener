@@ -25,6 +25,8 @@ export interface View {
   busy?: 'connect' | 'disconnect' | 'login' | 'logout' | '' | null;
   error?: string | null;
   version: string;
+  /** runtime.GOOS of the backend ("linux", "windows"). */
+  os?: string;
   sessionStartedAt?: string | null;
 }
 

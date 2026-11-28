@@ -10,10 +10,13 @@
 # --target desktop-toolchain is the toolchain image desktop/scripts/build-in-docker.sh uses.
 # --target desktop-dist --build-arg DESKTOP_ARCH=arm64 -o type=local,dest=dist exports only the Warrener Desktop
 # packages + binary tarball for that architecture (release workflow; build natively, cgo does not cross-compile).
+# --build-arg DESKTOP_WINDOWS=none skips the Windows installers (cross-compiled, NSIS; desktop/scripts/build-windows.sh);
+# --target desktop-windows-dist -o type=local,dest=dist exports only them.
 ARG NODE_IMAGE=node:24-trixie-slim
 ARG GO_IMAGE=golang:1.27-alpine
 ARG DESKTOP=build
 ARG DESKTOP_ARCH=amd64
+ARG DESKTOP_WINDOWS=build
 # Build stages run on the build platform (dashboard/TypeScript output is platform-independent, wrn is
 # cross-compiled); only prod-deps (native modules) and the runtime use the target platform.
 
@@ -114,6 +117,44 @@ RUN mkdir -p /out
 
 FROM desktop-${DESKTOP} AS desktop
 
+# ── Warrener for Windows: installers for amd64 + arm64 (cross-compiled, no cgo; NSIS) ─
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS windows-node
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS desktop-windows-toolchain
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nsis unzip file \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=windows-node /usr/local/bin/node /usr/local/bin/node
+COPY --from=windows-node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && makensis -VERSION
+RUN mkdir -p /cache && chmod 1777 /cache
+ENV GOTOOLCHAIN=local \
+    GOCACHE=/cache/go-build \
+    GOMODCACHE=/cache/gomod \
+    npm_config_cache=/cache/npm \
+    HOME=/tmp
+WORKDIR /src
+
+FROM desktop-windows-toolchain AS desktop-windows-build
+ARG VERSION=""
+ARG COMMIT=""
+COPY go /src/go
+COPY desktop /src/desktop
+COPY package.json LICENSE /src/
+RUN --mount=type=cache,target=/cache \
+    . /src/desktop/scripts/pkg-version.sh && export VERSION="$PKG_VERSION" COMMIT \
+ && GOFLAGS=-p=4 /src/desktop/scripts/build-windows.sh \
+ && mkdir -p /out && cp /src/desktop/build/windows/*-setup.exe /out/ && ls -la /out
+
+FROM scratch AS desktop-windows-dist
+COPY --from=desktop-windows-build /out/ /
+
+FROM ${GO_IMAGE} AS desktop-windows-none
+RUN mkdir -p /out
+
+FROM desktop-windows-${DESKTOP_WINDOWS} AS desktop-windows
+
 # ── downloads: wrn .deb/.rpm, install.sh, SHA256SUMS, manifest.json ──────────
 FROM --platform=$BUILDPLATFORM goreleaser/nfpm:v2.49.0 AS nfpm
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS downloads
@@ -125,6 +166,7 @@ COPY deploy /src/deploy
 COPY desktop/scripts/pkg-version.sh /src/desktop/scripts/pkg-version.sh
 COPY --from=wrn /out/ /out/
 COPY --from=desktop /out/ /out/
+COPY --from=desktop-windows /out/ /out/
 RUN rm -f /out/SHA256SUMS && . /src/desktop/scripts/pkg-version.sh && OUT=/out PKG_VERSION="$PKG_VERSION" sh /src/deploy/build-downloads.sh
 
 # ── runtime ──────────────────────────────────────────────────────────────────

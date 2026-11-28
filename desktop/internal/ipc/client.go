@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-// Client talks to the daemon over its unix socket.
+// Client talks to the daemon over its unix socket (Windows: named pipe).
 type Client struct {
 	socket string
 	http   *http.Client // short requests
@@ -35,10 +36,7 @@ func New(socket string) *Client {
 	if socket == "" {
 		socket = SocketPath()
 	}
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", socket)
-	}
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) { return dialDaemon(ctx, socket) }
 	return &Client{
 		socket: socket,
 		http: &http.Client{
@@ -90,7 +88,8 @@ func NeedsLogin(err error) bool {
 }
 
 // UnavailableReason classifies errors reaching the socket:
-// "not_running" (missing socket / refused), "permission" (not in group warrener) or "" (reachable / other error).
+// "not_running" (missing socket or pipe / refused), "permission" (Linux: not in group warrener;
+// Windows: the pipe denied access or is not owned by Administrators) or "" (reachable / other error).
 func UnavailableReason(err error) string {
 	if err == nil {
 		return ""
@@ -100,9 +99,10 @@ func UnavailableReason(err error) string {
 		return ""
 	}
 	switch {
-	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
 		return "permission"
-	case errors.Is(err, syscall.ENOENT), errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.ENOTSOCK):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOENT), errors.Is(err, syscall.ECONNREFUSED),
+		errors.Is(err, syscall.ENOTSOCK):
 		return "not_running"
 	}
 	var ne *net.OpError

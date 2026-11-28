@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 
@@ -18,6 +19,16 @@ import (
 	"github.com/devpatf/warrener/desktop/internal/ipc"
 	"github.com/devpatf/warrener/desktop/internal/oauth"
 )
+
+// What the UI says when the daemon socket refuses us.
+var permissionMessage, permissionError = func() (string, string) {
+	if runtime.GOOS == "windows" {
+		return "Windows denied access to the Warrener service. Reinstall Warrener, or sign in to Windows interactively.",
+			"Windows denied access to the Warrener service"
+	}
+	return "No permission to talk to the Warrener service. Add your user to the group \"warrener\" and log in again.",
+		"no permission to talk to the Warrener service (group \"warrener\")"
+}()
 
 // EventState is emitted to the frontend with a View whenever anything changes.
 const EventState = "warrener:state"
@@ -48,9 +59,11 @@ type View struct {
 	Daemon  DaemonInfo    `json:"daemon"`
 	Status  *ipc.Status   `json:"status,omitempty"`
 	Config  config.Config `json:"config"`
-	Busy    string        `json:"busy,omitempty"` // connect | disconnect | login | logout
+	Busy    string        `json:"busy,omitempty"`  // connect | disconnect | login | logout
 	Error   string        `json:"error,omitempty"` // last action error, cleared by the next action
 	Version string        `json:"version"`
+	// OS is runtime.GOOS ("linux", "windows"): the UI shows the matching service instructions.
+	OS string `json:"os"`
 	// SessionStartedAt is when the current device session (Status.ExpiresAt) began, if known.
 	SessionStartedAt *time.Time `json:"sessionStartedAt,omitempty"`
 }
@@ -132,7 +145,7 @@ func (c *Core) View() View {
 }
 
 func (c *Core) viewLocked() View {
-	v := View{Daemon: c.daemon, Config: c.cfg, Busy: c.busy, Error: c.lastErr, Version: c.version}
+	v := View{Daemon: c.daemon, Config: c.cfg, Busy: c.busy, Error: c.lastErr, Version: c.version, OS: runtime.GOOS}
 	if c.status != nil {
 		st := *c.status
 		v.Status = &st
@@ -202,7 +215,7 @@ func (c *Core) setDaemonError(err error) {
 	info := DaemonInfo{Socket: c.ipc.Socket()}
 	switch reason {
 	case "permission":
-		info.Problem, info.Message = "permission", "No permission to talk to the Warrener service. Add your user to the group \"warrener\" and log in again."
+		info.Problem, info.Message = "permission", permissionMessage
 	case "not_running":
 		info.Problem, info.Message = "not_running", "The Warrener service (wrn daemon) is not running."
 	default:
@@ -585,7 +598,7 @@ func humanize(err error) error {
 	case "not_running":
 		return errors.New("the Warrener service is not running")
 	case "permission":
-		return errors.New("no permission to talk to the Warrener service (group \"warrener\")")
+		return errors.New(permissionError)
 	}
 	var ae *ipc.APIError
 	if errors.As(err, &ae) && ae.Message != "" {

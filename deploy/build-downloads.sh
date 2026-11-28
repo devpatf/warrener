@@ -3,6 +3,7 @@
 # `downloads`) with the repo's deploy/ and go/bin at /src and the prebuilt files in $OUT:
 #   wrn-linux-<arch>                     static wrn binaries (stage wrn)
 #   warrener-desktop-<arch>.{deb,rpm}    Warrener Desktop packages (stage desktop, may be absent)
+#   warrener-desktop-windows-<arch>-setup.exe  Windows installers (stage desktop-windows, may be absent)
 # Adds wrn-<arch>.{deb,rpm}, install.sh, wrn.service, wrn@.service, SHA256SUMS and manifest.json.
 #   OUT=/out PKG_VERSION=0.1.0 sh deploy/build-downloads.sh
 set -eu
@@ -26,25 +27,27 @@ rm -f SHA256SUMS manifest.json
 sha256sum -- * > SHA256SUMS
 
 # manifest.json: what the dashboard offers for download. File names are fixed ASCII, no escaping needed.
-entry() { # name kind arch format
-  printf '    {"name": "%s", "kind": "%s", "os": "linux", "arch": "%s", "format": "%s", "size": %s, "sha256": "%s"}' \
-    "$1" "$2" "$3" "$4" "$(wc -c < "$1" | tr -d ' ')" "$(sha256sum "$1" | cut -d' ' -f1)"
+entry() { # name kind os arch format
+  printf '    {"name": "%s", "kind": "%s", "os": "%s", "arch": "%s", "format": "%s", "size": %s, "sha256": "%s"}' \
+    "$1" "$2" "$3" "$4" "$5" "$(wc -c < "$1" | tr -d ' ')" "$(sha256sum "$1" | cut -d' ' -f1)"
 }
 {
   printf '{\n  "version": "%s",\n  "files": [\n' "$PKG_VERSION"
   sep=''
-  for f in warrener-desktop-*.deb warrener-desktop-*.rpm wrn-*.deb wrn-*.rpm wrn-linux-*; do
+  for f in warrener-desktop-*.deb warrener-desktop-*.rpm warrener-desktop-windows-*-setup.exe wrn-*.deb wrn-*.rpm wrn-linux-*; do
     [ -e "$f" ] || continue
     case $f in
       warrener-desktop-*) kind=desktop ;;
       *) kind=cli ;;
     esac
+    os=linux
     case $f in
       *.deb) format=deb; a=${f%.deb} ;;
       *.rpm) format=rpm; a=${f%.rpm} ;;
+      *-setup.exe) format=exe; os=windows; a=${f%-setup.exe} ;;
       *) format=binary; a=$f ;;
     esac
-    printf '%s' "$sep"; entry "$f" "$kind" "${a##*-}" "$format"; sep=',
+    printf '%s' "$sep"; entry "$f" "$kind" "$os" "${a##*-}" "$format"; sep=',
 '
   done
   printf '\n  ]\n}\n'

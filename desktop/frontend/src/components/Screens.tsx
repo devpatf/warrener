@@ -46,11 +46,11 @@ export function Setup() {
   );
 }
 
-function CommandLine({ cmd }: { cmd: string }) {
+function CommandLine({ cmd, prompt = '$' }: { cmd: string; prompt?: string }) {
   const { copied, copy } = useCopy();
   return (
     <button type="button" className="cmd mono" onClick={() => copy(cmd)} title={t('addr.copy', { what: '' }).trim()}>
-      <span className="cmd-prompt" aria-hidden="true">$</span>
+      <span className="cmd-prompt" aria-hidden="true">{prompt}</span>
       <span className="cmd-text">{cmd}</span>
       <span className={`copy-ico ${copied ? 'is-done' : ''}`} aria-hidden="true">
         <Copy size={14} className="i-copy" />
@@ -63,15 +63,17 @@ function CommandLine({ cmd }: { cmd: string }) {
 /** The daemon socket is missing or not accessible. */
 export function DaemonHelp({ view }: { view: View }) {
   const p = view.daemon.problem ?? 'error';
+  const windows = view.os === 'windows';
+  const lead = windows && p !== 'error' ? (`daemon.${p}.lead.windows` as const) : (`daemon.${p}.lead` as 'daemon.error.lead');
   return (
     <main className="screen daemon">
       <div className="setup-art is-muted" aria-hidden="true">
         <Motif size={72} />
       </div>
       <h1>{t(`daemon.${p}.title` as 'daemon.error.title')}</h1>
-      <p className="lead">{t(`daemon.${p}.lead` as 'daemon.error.lead')}</p>
-      {p === 'not_running' && <CommandLine cmd="sudo systemctl enable --now wrn" />}
-      {p === 'permission' && <CommandLine cmd="sudo usermod -aG warrener $USER" />}
+      <p className="lead">{t(lead)}</p>
+      {p === 'not_running' && (windows ? <CommandLine prompt=">" cmd="sc.exe start Warrener" /> : <CommandLine cmd="sudo systemctl enable --now wrn" />)}
+      {p === 'permission' && !windows && <CommandLine cmd="sudo usermod -aG warrener $USER" />}
       {p === 'error' && view.daemon.message && <p className="mono small muted">{view.daemon.message}</p>}
       <p className="retrying">
         <span className="dot-spin" aria-hidden="true" />

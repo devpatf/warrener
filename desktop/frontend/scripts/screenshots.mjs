@@ -19,6 +19,8 @@ const lang = opt('lang', 'en');
 const scenarios = [
   { name: 'setup', s: 'setup' },
   { name: 'daemon', s: 'daemon' },
+  { name: 'daemon-windows', s: 'daemon', os: 'windows' },
+  { name: 'permission-windows', s: 'permission', os: 'windows' },
   { name: 'off', s: 'off' },
   { name: 'disconnected', s: 'disconnected' },
   { name: 'signin', s: 'signin' },
@@ -41,7 +43,7 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error(`[${theme}] page error:`, e.message));
     for (const sc of scenarios) {
-      await page.goto(`${base}?s=${sc.s}&still=1&lang=${lang}`);
+      await page.goto(`${base}?s=${sc.s}&still=1&lang=${lang}${sc.os ? `&os=${sc.os}` : ''}`);
       await page.waitForSelector('#root > *');
       await page.evaluate(() => document.fonts.ready);
       if (sc.click) await page.click(sc.click);
