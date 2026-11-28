@@ -26,5 +26,6 @@ export const bridge: Bridge = {
   openDashboard: () => call('OpenDashboard'),
   autostart: () => call<boolean>('Autostart'),
   setAutostart: (on) => call('SetAutostart', on),
+  installUpdate: () => call('InstallUpdate'),
   copy: (text) => Clipboard.SetText(text),
 };

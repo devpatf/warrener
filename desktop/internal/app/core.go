@@ -18,6 +18,7 @@ import (
 	"github.com/devpatf/warrener/desktop/internal/config"
 	"github.com/devpatf/warrener/desktop/internal/ipc"
 	"github.com/devpatf/warrener/desktop/internal/oauth"
+	"github.com/devpatf/warrener/desktop/internal/update"
 )
 
 // What the UI says when the daemon socket refuses us.
@@ -64,6 +65,8 @@ type View struct {
 	Version string        `json:"version"`
 	// OS is runtime.GOOS ("linux", "windows"): the UI shows the matching service instructions.
 	OS string `json:"os"`
+	// Update is a newer Warrener Desktop the server offers (nil: up to date or unknown).
+	Update *UpdateInfo `json:"update,omitempty"`
 	// SessionStartedAt is when the current device session (Status.ExpiresAt) began, if known.
 	SessionStartedAt *time.Time `json:"sessionStartedAt,omitempty"`
 }
@@ -77,6 +80,10 @@ type Options struct {
 	HTTPClient *http.Client
 	Logger     *slog.Logger
 	Now        func() time.Time
+	// Updates turns on the periodic update check against the server's /downloads/manifest.json.
+	Updates bool
+	// Quit ends the app (after an update was handed to the installer).
+	Quit func()
 }
 
 // Core is the backend state machine.
@@ -89,17 +96,22 @@ type Core struct {
 	log      *slog.Logger
 	now      func() time.Time
 
-	mu          sync.Mutex
-	cfg         config.Config
-	status      *ipc.Status
-	daemon      DaemonInfo
-	busy        string
-	lastErr     string
-	loginCancel context.CancelFunc
-	listeners   []func(View)
-	expiryTimer *time.Timer
-	warnedFor   time.Time // expiresAt we already warned about
-	endedFor    time.Time // expiresAt we already announced as ended
+	mu             sync.Mutex
+	cfg            config.Config
+	status         *ipc.Status
+	daemon         DaemonInfo
+	busy           string
+	lastErr        string
+	loginCancel    context.CancelFunc
+	listeners      []func(View)
+	expiryTimer    *time.Timer
+	warnedFor      time.Time // expiresAt we already warned about
+	updates        bool
+	quit           func()
+	update         *UpdateInfo
+	updateFile     *update.File
+	updateNotified string    // version already announced
+	endedFor       time.Time // expiresAt we already announced as ended
 }
 
 // New creates a Core and loads the config (a broken config file is logged and replaced).
@@ -120,7 +132,7 @@ func New(o Options) *Core {
 		o.Now = time.Now
 	}
 	c := &Core{ipc: o.Client, platform: o.Platform, cfgPath: o.ConfigPath, version: o.Version,
-		hc: o.HTTPClient, log: o.Logger, now: o.Now}
+		hc: o.HTTPClient, log: o.Logger, now: o.Now, updates: o.Updates, quit: o.Quit}
 	cfg, err := config.Load(o.ConfigPath)
 	if err != nil {
 		c.log.Warn("ignoring unreadable config", "err", err)
@@ -146,6 +158,10 @@ func (c *Core) View() View {
 
 func (c *Core) viewLocked() View {
 	v := View{Daemon: c.daemon, Config: c.cfg, Busy: c.busy, Error: c.lastErr, Version: c.version, OS: runtime.GOOS}
+	if c.update != nil {
+		u := *c.update
+		v.Update = &u
+	}
 	if c.status != nil {
 		st := *c.status
 		v.Status = &st
@@ -174,6 +190,9 @@ func (c *Core) changed() {
 
 // Run keeps a /v1/watch stream open (reconnecting with backoff) until ctx ends.
 func (c *Core) Run(ctx context.Context) {
+	if c.updates {
+		go c.runUpdates(ctx)
+	}
 	backoff := time.Second
 	for ctx.Err() == nil {
 		// Prime with a plain status call so an unreachable daemon is reported immediately.
@@ -538,6 +557,9 @@ func (c *Core) SetServerURL(ctx context.Context, raw string) (string, error) {
 	c.saveLocked()
 	c.mu.Unlock()
 	c.changed()
+	if c.updates {
+		go func() { _ = c.CheckUpdate(context.WithoutCancel(ctx)) }()
+	}
 	return u, nil
 }
 

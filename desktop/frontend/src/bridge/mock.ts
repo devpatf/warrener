@@ -53,6 +53,7 @@ function initial(): View {
     config: { serverUrl: SERVER, networkId: 'n-home', theme: (params.get('theme') as Theme) ?? 'system' },
     version: '0.1.0',
   };
+  if (params.has('update')) base.update = { version: '0.4.0', size: 6_084_762, canInstall: true };
   switch (scenario) {
     case 'setup':
       return { ...base, status: { state: 'unconfigured', version: '0.1.0' }, config: { theme: base.config.theme } };
@@ -192,6 +193,9 @@ export const bridge: Bridge = {
   },
   async setAutostart(on) {
     localStorage.setItem('mock-autostart', on ? '1' : '0');
+  },
+  async installUpdate() {
+    if (view.update) set({ update: { ...view.update, installing: true } });
   },
   async copy(text) {
     try {

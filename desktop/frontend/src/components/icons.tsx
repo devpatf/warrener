@@ -48,6 +48,14 @@ export const Gear = (p: P) => (
   </svg>
 );
 
+export const Download = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 4v11" />
+    <path d="M7 10.5l5 5 5-5" />
+    <path d="M5 19.5h14" />
+  </svg>
+);
+
 export const Copy = (p: P) => (
   <svg {...base(p)}>
     <rect x="8.5" y="8.5" width="11" height="11" rx="2" />

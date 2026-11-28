@@ -93,6 +93,16 @@ Function StartDesktop
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\Warrener.exe"'
 FunctionEnd
 
+; In-app updates run the installer as `setup.exe /S /RUN`: start Warrener again when done.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RUN" $R1
+  ${IfNot} ${Errors}
+    Call StartDesktop
+  ${EndIf}
+FunctionEnd
+
 !macro StopAll
   ; Warrener Desktop (any user) and the service hold files open during an upgrade or uninstall.
   nsExec::ExecToLog 'taskkill.exe /F /IM Warrener.exe'

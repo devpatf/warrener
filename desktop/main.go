@@ -49,7 +49,13 @@ func main() {
 
 	notifier := notifications.New()
 	plat := &platform{notifier: notifier, log: log}
-	core := app.New(app.Options{Client: ipc.New(""), Platform: plat, Version: version, Logger: log})
+	var quit func()
+	core := app.New(app.Options{Client: ipc.New(""), Platform: plat, Version: version, Logger: log,
+		Updates: true, Quit: func() {
+			if quit != nil {
+				quit()
+			}
+		}})
 	bridge := app.NewBridge(ctx, core)
 
 	var window *application.WebviewWindow
@@ -83,6 +89,7 @@ func main() {
 		},
 	})
 	plat.app = wapp
+	quit = wapp.Quit
 
 	startHidden := false
 	for _, a := range os.Args[1:] {

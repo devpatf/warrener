@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -112,6 +113,9 @@ func (t *tray) render(v app.View) {
 	t.mu.Lock()
 	networks := append([]ipc.Network{}, t.networks...)
 	key := label + "|" + string(state) + "|" + v.Busy + "|" + v.Config.NetworkID
+	if v.Update != nil {
+		key += "|update:" + v.Update.Version + fmt.Sprint(v.Update.Installing)
+	}
 	for _, n := range networks {
 		key += "|" + n.ID
 	}
@@ -160,6 +164,15 @@ func (t *tray) render(v app.View) {
 		}
 	}
 	m.AddSeparator()
+	if u := v.Update; u != nil {
+		text := "Update to Warrener " + u.Version
+		if u.Installing {
+			text = "Updating to Warrener " + u.Version + "…"
+		}
+		m.Add(text).SetEnabled(!u.Installing).OnClick(func(*application.Context) {
+			go func() { _ = t.core.InstallUpdate(t.ctx) }()
+		})
+	}
 	m.Add("Open Warrener").OnClick(func(*application.Context) { t.show() })
 	m.Add("Open dashboard").SetEnabled(v.Config.ServerURL != "").OnClick(func(*application.Context) {
 		_ = t.core.OpenDashboard()

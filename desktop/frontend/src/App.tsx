@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { bridge, errorMessage, type Network, type View } from './bridge';
 import { AddressCard } from './components/AddressCard';
 import { ConnectToggle } from './components/ConnectToggle';
-import { Alert, Close, Gear, LogoMark } from './components/icons';
+import { Alert, Close, Download, Gear, LogoMark } from './components/icons';
 import { NetworkPicker } from './components/NetworkPicker';
 import { Resources, type ResourcesState } from './components/Resources';
 import { DaemonHelp, Settings, Setup } from './components/Screens';
@@ -141,6 +141,19 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {view.update && (
+        <div className="banner update" role="status">
+          <Download size={16} />
+          <span className="banner-text">
+            {t('update.available', { version: view.update.version })}
+            {view.update.error ? <span className="banner-sub">{view.update.error}</span> : null}
+          </span>
+          <button type="button" className="btn btn-primary banner-btn" disabled={!!view.update.installing} onClick={() => run(() => bridge.installUpdate())}>
+            {view.update.installing ? t('update.installing') : view.update.canInstall ? t('update.install') : t('update.download')}
+          </button>
+        </div>
+      )}
 
       {banner && (
         <div className="banner" role="alert">

@@ -253,6 +253,31 @@ p {
   overflow-wrap: anywhere;
 }
 
+/* Update offered by the server: signal-tinted, with an inline action. */
+.banner.update {
+  align-items: center;
+  border-color: var(--signal-line);
+  background: var(--signal-soft);
+}
+
+.banner.update > svg {
+  color: var(--signal-text);
+  margin-top: 0;
+}
+
+.banner-sub {
+  display: block;
+  color: var(--error);
+  margin-top: 2px;
+}
+
+.banner-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 /* ── main ──────────────────────────────────────────────── */
 
 .main {

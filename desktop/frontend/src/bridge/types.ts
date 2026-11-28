@@ -27,7 +27,18 @@ export interface View {
   version: string;
   /** runtime.GOOS of the backend ("linux", "windows"). */
   os?: string;
+  /** A newer Warrener Desktop offered by the server (/downloads/manifest.json). */
+  update?: UpdateInfo | null;
   sessionStartedAt?: string | null;
+}
+
+export interface UpdateInfo {
+  version: string;
+  size: number;
+  /** One click (Windows installer, Linux via pkexec); otherwise the package is downloaded and opened. */
+  canInstall: boolean;
+  installing?: boolean;
+  error?: string | null;
 }
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -69,6 +80,7 @@ export interface Bridge {
   openDashboard(): Promise<void>;
   autostart(): Promise<boolean>;
   setAutostart(enabled: boolean): Promise<void>;
+  installUpdate(): Promise<void>;
   copy(text: string): Promise<void>;
 }
 

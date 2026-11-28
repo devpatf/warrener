@@ -34,7 +34,11 @@ func (p *fakePlatform) OpenURL(u string) error {
 	}()
 	return nil
 }
-func (p *fakePlatform) Notify(id, _, _ string) { p.mu.Lock(); p.notified = append(p.notified, id); p.mu.Unlock() }
+func (p *fakePlatform) Notify(id, _, _ string) {
+	p.mu.Lock()
+	p.notified = append(p.notified, id)
+	p.mu.Unlock()
+}
 func (p *fakePlatform) AutostartEnabled() (bool, error) { return false, nil }
 func (p *fakePlatform) SetAutostart(bool) error         { return nil }
 func (p *fakePlatform) notes() []string {

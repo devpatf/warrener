@@ -62,5 +62,11 @@ func (b *Bridge) OpenDashboard() error { return b.core.OpenDashboard() }
 // Autostart reports whether the app starts at login.
 func (b *Bridge) Autostart() (bool, error) { return b.core.Autostart() }
 
+// CheckUpdate asks the server for a newer version now.
+func (b *Bridge) CheckUpdate() error { return b.core.CheckUpdate(b.ctx) }
+
+// InstallUpdate downloads and installs the offered update (the app restarts).
+func (b *Bridge) InstallUpdate() error { return b.core.InstallUpdate(b.ctx) }
+
 // SetAutostart toggles start at login.
 func (b *Bridge) SetAutostart(enabled bool) error { return b.core.SetAutostart(enabled) }
