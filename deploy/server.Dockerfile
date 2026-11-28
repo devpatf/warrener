@@ -167,7 +167,10 @@ COPY desktop/scripts/pkg-version.sh /src/desktop/scripts/pkg-version.sh
 COPY --from=wrn /out/ /out/
 COPY --from=desktop /out/ /out/
 COPY --from=desktop-windows /out/ /out/
-RUN rm -f /out/SHA256SUMS && . /src/desktop/scripts/pkg-version.sh && OUT=/out PKG_VERSION="$PKG_VERSION" sh /src/deploy/build-downloads.sh
+# Warrener for Android: the signed APK the release workflow puts into deploy/android-dist (absent in local builds).
+COPY deploy/android-dist/ /tmp/android-dist/
+RUN cp /tmp/android-dist/*.apk /out/ 2>/dev/null || true; rm -rf /tmp/android-dist \
+ && rm -f /out/SHA256SUMS && . /src/desktop/scripts/pkg-version.sh && OUT=/out PKG_VERSION="$PKG_VERSION" sh /src/deploy/build-downloads.sh
 
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE}

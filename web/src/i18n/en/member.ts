@@ -59,6 +59,8 @@ export const member = {
     phone: 'Phone & tablet',
     phoneText: 'With the official WireGuard app: scan a QR code and the phone is in the network. No Warrener sign-in on the phone.',
     phoneButton: 'Create QR code',
+    androidApp: 'Warrener for Android (.apk)',
+    androidText: 'Android 10 or newer: sign in with your Warrener account, the session renews itself. Without the app (iPhone and others): the WireGuard QR code below.',
   },
 };
 export type MemberMessages = typeof member;

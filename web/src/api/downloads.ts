@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 /** `/downloads/manifest.json` (contracts §7). */
 export interface DownloadFile {
   name: string;
-  kind: 'desktop' | 'cli';
+  kind: 'desktop' | 'cli' | 'mobile';
   os: string;
   arch: string;
-  format: 'deb' | 'rpm' | 'binary' | 'exe';
+  format: 'deb' | 'rpm' | 'binary' | 'exe' | 'apk';
   size: number;
   sha256: string;
 }

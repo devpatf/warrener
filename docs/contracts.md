@@ -455,6 +455,7 @@ The server image fills it (`deploy/build-downloads.sh`) with fixed file names:
 | `wrn-amd64.deb`, `wrn-amd64.rpm`, `wrn-arm64.deb`, `wrn-arm64.rpm` | `wrn` packages (agent + CLI, systemd unit) |
 | `warrener-desktop-amd64.deb`, `warrener-desktop-amd64.rpm`, `warrener-desktop-linux-amd64.tar.gz` | Warrener Desktop (absent when built with `DESKTOP=none`; the tarball is not in `manifest.json`). GitHub releases carry the same files for amd64 and arm64 |
 | `warrener-desktop-windows-amd64-setup.exe`, `warrener-desktop-windows-arm64-setup.exe` | Windows installer: Warrener Desktop + `wrn.exe` (service) + Wintun (absent with `DESKTOP_WINDOWS=none`) |
+| `warrener-android.apk` | Warrener for Android, signed (only in release images built with the signing secrets) |
 | `install.sh`, `wrn.service`, `wrn@.service` | installer, unit and instance template unit (`install.sh --instance NAME`) |
 | `SHA256SUMS` | `sha256sum` of every file above |
 | `manifest.json` | what the dashboard offers (*Connect a device*) |
@@ -472,9 +473,9 @@ install command):
 }
 ```
 
-`version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`
-or `cli`; `os` is `linux` or `windows`; `format` is `deb`, `rpm`, `binary` or `exe` (Windows installer); `name`
-is relative to `/downloads/`.
+`version` is the package version (Debian/RPM-safe, see `desktop/scripts/pkg-version.sh`); `kind` is `desktop`,
+`cli` or `mobile`; `os` is `linux`, `windows` or `android` (`arch` `universal`); `format` is `deb`, `rpm`, `binary`,
+`exe` (Windows installer) or `apk`; `name` is relative to `/downloads/`.
 When serving `/install.sh` the server replaces the literal placeholder `__WARRENER_URL__` with `PUBLIC_URL`,
 so `curl -fsSL <PUBLIC_URL>/install.sh | sudo sh` works without arguments (the script also accepts `--url`).
 

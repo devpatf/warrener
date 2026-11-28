@@ -61,5 +61,7 @@ export const member: MemberMessages = {
     phone: 'Smartphone & Tablet',
     phoneText: 'Mit der offiziellen WireGuard-App: QR-Code scannen, und das Smartphone ist im Network. Keine Warrener-Anmeldung auf dem Gerät nötig.',
     phoneButton: 'QR-Code erstellen',
+    androidApp: 'Warrener für Android (.apk)',
+    androidText: 'Ab Android 10: mit dem Warrener-Konto anmelden, die Sitzung verlängert sich selbst. Ohne App (iPhone und andere): der WireGuard-QR-Code unten.',
   },
 };

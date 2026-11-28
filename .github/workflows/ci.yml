@@ -106,6 +106,20 @@ jobs:
       - working-directory: desktop
         run: GOOS=windows go vet . ./internal/... ./tools/... && GOOS=windows go build -tags production -o /dev/null .
 
+  android:
+    name: android (core tests + lint + release build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # JVM unit tests (session engine, API client, mapping); no emulator. The release build runs R8.
+      - working-directory: android
+        run: ./gradlew --no-daemon --console=plain :core:test :app:lintRelease :app:assembleRelease
+
   deploy-lint:
     name: deploy (compose + shell lint)
     runs-on: ubuntu-latest

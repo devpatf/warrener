@@ -144,6 +144,9 @@ is not code-signed yet: SmartScreen asks once (*More info → Run anyway*). Sile
 uninstall `"C:\Program Files\Warrener\uninstall.exe" /S` (keeps `%ProgramData%\Warrener`, the device key).
 Agent log: `%ProgramData%\Warrener\wrn.log` (administrators only).
 
+**Android** (10 or newer): `<PUBLIC_URL>/downloads/warrener-android.apk` (also on *Connect a device*). Enter the
+server, sign in, done; the app renews its session itself. Phones without the app keep using the WireGuard QR code.
+
 ## 6. One host in several Warrener installations
 
 A host can belong to more than one Warrener installation (e.g. your own and a friend's). Each installation gets
@@ -200,7 +203,8 @@ nothing. Images go to GitHub Container Registry (`ghcr.io/devpatf/warrener-*`).
 | `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint. Nothing is published if it fails |
 | `release.yml` → `images` | after `checks` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64: `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`) |
 | `release.yml` → `desktop` | after `checks` | Warrener Desktop `.deb`, `.rpm` and binary tarball, natively on amd64 and arm64 runners |
-| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `SHA256SUMS` |
+| `release.yml` → `android` | after `checks` | Warrener for Android APK, signed with the `ANDROID_*` repository secrets (`android/README.md`); without them no APK |
+| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `warrener-android.apk`, `SHA256SUMS` |
 | `ci.yml` | by hand (*Actions → ci → Run workflow*) | the checks alone, e.g. before tagging |
 
 No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). The packages are

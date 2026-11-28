@@ -21,6 +21,7 @@ export function ConnectPage() {
   const files = dl.data?.files ?? [];
   const desktop = files.filter((f) => f.kind === 'desktop' && f.os !== 'windows');
   const windows = files.filter((f) => f.kind === 'desktop' && f.os === 'windows');
+  const android = files.find((f) => f.os === 'android');
   const cli = files.filter((f) => f.kind === 'cli');
   const archs = [...new Set(cli.map((f) => f.arch))];
   const [phone, setPhone] = useState(false);
@@ -123,8 +124,14 @@ export function ConnectPage() {
           <Card>
             <CardHeader title={c.phone} icon="phone" />
             <div className={L.cardBody} style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
+              {android && (
+                <>
+                  <DownloadLink file={android} variant="primary" label={c.androidApp} />
+                  <span className={s.formats}>{c.androidText}</span>
+                </>
+              )}
               <p className={L.secondary}>{c.phoneText}</p>
-              <Button variant="primary" icon="qr" disabled={!nets.isPending && list.length === 0} onClick={() => setPhone(true)}>
+              <Button variant={android ? 'secondary' : 'primary'} icon="qr" disabled={!nets.isPending && list.length === 0} onClick={() => setPhone(true)}>
                 {c.phoneButton}
               </Button>
             </div>
