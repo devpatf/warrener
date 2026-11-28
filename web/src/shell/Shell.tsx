@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLiveEvents, useLiveState } from '../api/events';
 import { api } from '../api/client';
-import { useList } from '../api/queries';
+import { useApi, useList } from '../api/queries';
 import type { Route } from '../api/types';
 import { useAuth } from '../core/auth';
 import { useTheme } from '../core/theme';
@@ -28,6 +28,8 @@ export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(
 
 export function Shell() {
   const { t, locale, setLocale } = useI18n();
+  // The server's version (WARRENER_VERSION of the image), not the dashboard build's.
+  const version = useApi<{ version: string }>('/health', undefined, { staleTime: 30 * 60_000 }).data?.version;
   const { user, isAdmin, logout } = useAuth();
   const { theme, toggle } = useTheme();
   const live = useLiveState();
@@ -122,7 +124,7 @@ export function Shell() {
           ))}
         </nav>
         <div className={s.sideFoot}>
-          <span>v0.1.0</span>
+          {version && <span>v{version}</span>}
           {import.meta.env.VITE_MOCK === '1' && <span title={t.common.demoMode}>demo</span>}
         </div>
       </aside>
