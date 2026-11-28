@@ -114,6 +114,35 @@ describe('OAuth authorization server (e2e)', () => {
     });
   });
 
+  describe('Warrener for Android (custom URI scheme redirect)', () => {
+    const { verifier, challenge } = pkce();
+    const redirect = 'io.github.devpatf.warrener:/oauth/callback';
+    const q = (extra: Record<string, string> = {}) =>
+      new URLSearchParams({ response_type: 'code', client_id: 'warrener-android', redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state: 'st', hostname: 'Pixel-8', ...extra }).toString();
+
+    it('accepts only its own redirect URI', async () => {
+      const r = await admin.get(`/oauth/authorize?${q({ redirect_uri: 'http://127.0.0.1:1/callback' })}`).expect(400);
+      expect(r.body.code).toBe('INVALID_REDIRECT_URI');
+      await admin.get(`/oauth/authorize?${q({ client_id: 'warrener-desktop' })}`).expect(400);
+    });
+
+    it('consent → app redirect → tokens', async () => {
+      const r = await admin.get(`/oauth/authorize?${q()}`).expect(302);
+      const id = r.headers.location.split('request=')[1];
+      const info = await admin.get(`/api/v1/oauth/consent/${id}`).expect(200);
+      expect(info.body).toMatchObject({ clientId: 'warrener-android', clientName: 'Warrener for Android', hostname: 'Pixel-8' });
+      const c = await admin.post(`/api/v1/oauth/consent/${id}`).send({ approve: true }).expect(200);
+      expect(c.body.redirectTo).toMatch(/^io\.github\.devpatf\.warrener:\/oauth\/callback\?code=[^&]+&state=st$/);
+      const code = new URL(c.body.redirectTo).searchParams.get('code')!;
+      const t = await http()
+        .post('/oauth/token')
+        .type('form')
+        .send({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: 'warrener-android', code_verifier: verifier })
+        .expect(200);
+      expect(t.body.refresh_token).toBeTruthy();
+    });
+  });
+
   describe('device authorization grant', () => {
     it('pending → slow_down → approved → tokens; single use', async () => {
       const dc = await http().post('/oauth/device/code').type('form').send({ client_id: 'warrener-desktop' }).expect(200);

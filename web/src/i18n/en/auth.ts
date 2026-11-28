@@ -47,6 +47,7 @@ export const auth = {
     deny: 'Deny',
     approvedTitle: 'Access granted',
     approvedText: 'You can return to the application. This window can be closed.',
+    returnToApp: 'Return to the Warrener app',
     deniedTitle: 'Access denied',
     deniedText: 'The application did not get access. You can close this window.',
     missing: 'This authorization request is missing or has expired. Start the sign-in again from the application.',

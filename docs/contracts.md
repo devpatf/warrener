@@ -227,8 +227,10 @@ Metadata at `GET /.well-known/oauth-authorization-server` (RFC 8414): `issuer`, 
 `token_endpoint`, `device_authorization_endpoint`, `revocation_endpoint`, `code_challenge_methods_supported: ["S256"]`,
 `grant_types_supported: ["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:device_code"]`.
 
-Public clients (seeded): `wrn-cli`, `warrener-desktop`. Redirect URIs: any `http://127.0.0.1:<port>/callback`
-or `http://[::1]:<port>/callback` (RFC 8252 §7.3, port ignored when matching). Scopes: `openid profile offline_access warrener`.
+Public clients (seeded): `wrn-cli`, `warrener-desktop`, `warrener-android`. Redirect URIs: for `wrn-cli` and
+`warrener-desktop` any `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback` (RFC 8252 §7.3, port
+ignored when matching); for `warrener-android` exactly `io.github.devpatf.warrener:/oauth/callback` (private-use
+scheme, RFC 8252 §7.1). Scopes: `openid profile offline_access warrener`.
 
 ```
 GET  /oauth/authorize?response_type=code&client_id=&redirect_uri=&code_challenge=&code_challenge_method=S256&state=&scope=&hostname=

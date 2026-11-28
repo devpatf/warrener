@@ -1,5 +1,6 @@
 import {
   isAllowedLoopbackRedirect,
+  isAllowedRedirect,
   normalizeScope,
   normalizeUserCode,
   generateUserCode,
@@ -41,6 +42,27 @@ describe('loopback redirect (RFC 8252)', () => {
     [42, false],
   ])('%p → %p', (uri, ok) => {
     expect(isAllowedLoopbackRedirect(uri)).toBe(ok);
+  });
+});
+
+describe('isAllowedRedirect', () => {
+  it.each([
+    ['warrener-android', 'io.github.devpatf.warrener:/oauth/callback', true],
+    ['warrener-android', 'io.github.devpatf.warrener:/oauth/callback?x=1', false],
+    ['warrener-android', 'io.github.devpatf.warrener://oauth/callback', false],
+    ['warrener-android', 'http://127.0.0.1:8080/callback', false],
+    ['warrener-desktop', 'io.github.devpatf.warrener:/oauth/callback', false],
+    ['warrener-desktop', 'http://127.0.0.1:8080/callback', true],
+    ['wrn-cli', 'http://[::1]:1/callback', true],
+  ])('%p %p → %p', (client, uri, ok) => {
+    expect(isAllowedRedirect(client, uri)).toBe(ok);
+  });
+
+  it('builds the Android redirect with code and state', () => {
+    const u = new URL('io.github.devpatf.warrener:/oauth/callback');
+    u.searchParams.set('code', 'abc');
+    u.searchParams.set('state', 's1');
+    expect(u.href).toBe('io.github.devpatf.warrener:/oauth/callback?code=abc&state=s1');
   });
 });
 

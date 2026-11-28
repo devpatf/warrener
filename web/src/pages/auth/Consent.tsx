@@ -5,7 +5,7 @@ import { useApi } from '../../api/queries';
 import type { ConsentRequest } from '../../api/types';
 import { useAuth } from '../../core/auth';
 import { useT } from '../../i18n';
-import { Button } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Callout } from '../../ui/layout';
 import { Skeleton } from '../../ui/bits';
@@ -22,6 +22,8 @@ export function ConsentPage() {
   const [busy, setBusy] = useState<'approve' | 'deny' | null>(null);
   const [done, setDone] = useState<'approved' | 'denied' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An app redirect (Warrener for Android: custom URI scheme) instead of a loopback listener.
+  const [appReturn, setAppReturn] = useState<string | null>(null);
 
   async function answer(approve: boolean) {
     if (!request) return;
@@ -33,8 +35,16 @@ export function ConsentPage() {
         hostname: info.data?.hostname ?? undefined,
       });
       setDone(approve ? 'approved' : 'denied');
-      // The redirect goes to the client's loopback listener (127.0.0.1), which completes the flow.
-      if (res.redirectTo && !res.redirectTo.startsWith('mock:')) window.setTimeout(() => window.location.assign(res.redirectTo), 600);
+      // The redirect goes to the client's loopback listener (127.0.0.1), which completes the flow, or (Android)
+      // to the app's URI scheme: navigate at once while the click still counts as a user gesture (browsers block
+      // external protocols otherwise) and keep a link for when they did anyway.
+      if (res.redirectTo && !res.redirectTo.startsWith('mock:')) {
+        if (/^https?:/.test(res.redirectTo)) window.setTimeout(() => window.location.assign(res.redirectTo), 600);
+        else {
+          setAppReturn(res.redirectTo);
+          window.location.assign(res.redirectTo);
+        }
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -53,6 +63,11 @@ export function ConsentPage() {
             </span>
             <h1 className={s.title}>{done === 'approved' ? l.approvedTitle : l.deniedTitle}</h1>
             <p className={s.sub}>{done === 'approved' ? l.approvedText : l.deniedText}</p>
+            {appReturn && (
+              <ButtonLink href={appReturn} variant="primary" icon="external">
+                {l.returnToApp}
+              </ButtonLink>
+            )}
           </div>
         ) : !request || info.isError ? (
           <>
@@ -71,7 +86,7 @@ export function ConsentPage() {
             <div className={s.facts}>
               {(info.isPending || info.data?.hostname) && (
                 <div className={s.fact}>
-                  <Icon name="monitor" size={16} />
+                  <Icon name={info.data?.clientId === 'warrener-android' ? 'phone' : 'monitor'} size={16} />
                   <span className={s.factLabel}>{l.host}</span>
                   <span className={s.factValue}>{info.isPending ? <Skeleton w={120} /> : <code>{info.data?.hostname}</code>}</span>
                 </div>

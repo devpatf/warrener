@@ -49,6 +49,7 @@ export const auth: AuthMessages = {
     deny: 'Ablehnen',
     approvedTitle: 'Zugriff gewährt',
     approvedText: 'Sie können zur Anwendung zurückkehren. Dieses Fenster kann geschlossen werden.',
+    returnToApp: 'Zurück zur Warrener-App',
     deniedTitle: 'Zugriff abgelehnt',
     deniedText: 'Die Anwendung hat keinen Zugriff erhalten. Sie können dieses Fenster schließen.',
     missing: 'Diese Autorisierungsanfrage fehlt oder ist abgelaufen. Starten Sie die Anmeldung in der Anwendung erneut.',

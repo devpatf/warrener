@@ -17,7 +17,8 @@ import {
   REFRESH_TTL_SECONDS,
   REQUEST_TTL_SECONDS,
   generateUserCode,
-  isAllowedLoopbackRedirect,
+  isAllowedRedirect,
+  redirectRule,
   normalizeScope,
   normalizeUserCode,
   pollTooFast,
@@ -78,8 +79,8 @@ export class OAuthService {
   ): Promise<{ redirect: string } | { error: ApiError }> {
     const client = await this.client(q.client_id);
     if (!client) return { error: new ApiError(400, 'Unknown client_id', 'INVALID_CLIENT') };
-    if (!isAllowedLoopbackRedirect(q.redirect_uri)) {
-      return { error: new ApiError(400, 'redirect_uri must be http://127.0.0.1:<port>/callback or http://[::1]:<port>/callback', 'INVALID_REDIRECT_URI') };
+    if (!isAllowedRedirect(client.id, q.redirect_uri)) {
+      return { error: new ApiError(400, redirectRule(client.id), 'INVALID_REDIRECT_URI') };
     }
     const redirectUri = q.redirect_uri as string;
     const state = typeof q.state === 'string' ? q.state : undefined;

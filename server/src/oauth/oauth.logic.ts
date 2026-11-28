@@ -45,6 +45,22 @@ export function isAllowedLoopbackRedirect(uri: unknown): boolean {
   return true;
 }
 
+/** Warrener for Android: private-use URI scheme redirect (RFC 8252 §7.1), matched exactly. */
+export const ANDROID_CLIENT_ID = 'warrener-android';
+export const ANDROID_REDIRECT_URI = 'io.github.devpatf.warrener:/oauth/callback';
+
+/** Whether uri is a valid redirect for clientId: Android's fixed scheme URI, loopback for the rest. */
+export function isAllowedRedirect(clientId: string, uri: unknown): boolean {
+  if (clientId === ANDROID_CLIENT_ID) return uri === ANDROID_REDIRECT_URI;
+  return isAllowedLoopbackRedirect(uri);
+}
+
+/** The redirect rule of clientId, for the INVALID_REDIRECT_URI message. */
+export function redirectRule(clientId: string): string {
+  if (clientId === ANDROID_CLIENT_ID) return `redirect_uri must be ${ANDROID_REDIRECT_URI}`;
+  return 'redirect_uri must be http://127.0.0.1:<port>/callback or http://[::1]:<port>/callback';
+}
+
 /** Normalizes requested scopes; returns null when an unsupported scope is asked for. */
 export function normalizeScope(scope: unknown): string | null {
   if (scope === undefined || scope === null || scope === '') return DEFAULT_SCOPE;
