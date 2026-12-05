@@ -775,8 +775,13 @@ function ipInCidr(ip: string, cidr: string): boolean {
   const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
   return (toN(ip) & mask) === (toN(base) & mask);
 }
+const NON_INTERNET_V4 = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/4', '240.0.0.0/4'];
 function matchCidr(sel: Selector, addr: string): boolean {
   if (sel.type === 'any') return true;
+  if (sel.type === 'internet') {
+    const ip = addr.split('/')[0];
+    return /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? !NON_INTERNET_V4.some((c) => ipInCidr(ip, c)) : /^[23]/i.test(ip);
+  }
   if (sel.type === 'cidr') return ipInCidr(addr.split('/')[0], sel.value);
   if (sel.type === 'route') {
     const rt = db.routes.find((x) => x.id === sel.id);

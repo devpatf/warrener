@@ -17,7 +17,7 @@ import { SelectorChip, SelectorPicker, ServiceChip, ServicePicker, useLookup } f
 import s from './access.module.css';
 
 const SRC_TYPES: SelectorType[] = ['group', 'user', 'tag', 'peer', 'segment', 'network', 'route', 'cidr', 'any'];
-const DST_TYPES: SelectorType[] = ['tag', 'peer', 'segment', 'network', 'route', 'cidr', 'group', 'user', 'any'];
+const DST_TYPES: SelectorType[] = ['tag', 'peer', 'segment', 'network', 'route', 'cidr', 'group', 'user', 'any', 'internet'];
 
 const empty: PolicyInput = { name: '', description: '', enabled: true, sources: [], destinations: [], services: [] };
 
@@ -79,9 +79,10 @@ export function PolicyEditorPage() {
   const set = <K extends keyof PolicyInput>(k: K, v: PolicyInput[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const addSel = (k: 'sources' | 'destinations') => (sel: Selector) => {
     const list = draft[k];
-    if (sel.type === 'any') return set(k, [sel]);
+    // 'any' covers every peer and route but not the internet, so the two can stand together.
+    if (sel.type === 'any') return set(k, [...list.filter((x) => x.type === 'internet'), sel]);
     if (list.some((x) => JSON.stringify(x) === JSON.stringify(sel))) return;
-    set(k, [...list.filter((x) => x.type !== 'any'), sel]);
+    set(k, [...list.filter((x) => x.type !== 'any' || sel.type === 'internet'), sel]);
   };
   const addSvc = (svc: Service) => {
     if (svc.protocol === 'any') return set('services', [svc]);

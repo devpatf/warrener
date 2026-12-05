@@ -36,6 +36,8 @@ export function useLookup(): Lookup {
         switch (sel.type) {
           case 'any':
             return t.access.selector.anyLabel;
+          case 'internet':
+            return t.access.selector.internetLabel;
           case 'user':
             return users.map.get(sel.id)?.displayName ?? unknown;
           case 'group':
@@ -84,7 +86,7 @@ export function SelectorChip({ sel, lookup, onRemove }: { sel: Selector; lookup:
   const label = lookup.label(sel);
   return (
     <span className={s.sel} data-type={sel.type}>
-      {sel.type !== 'any' && <span className={s.selType}>{t.access.selector.types[sel.type]}</span>}
+      {sel.type !== 'any' && sel.type !== 'internet' && <span className={s.selType}>{t.access.selector.types[sel.type]}</span>}
       <span className={[s.selValue, MONO.includes(sel.type) && s.mono].filter(Boolean).join(' ')}>{sel.type === 'tag' ? `#${label}` : label}</span>
       {onRemove && (
         <button type="button" className={s.selRemove} onClick={onRemove} aria-label={t.access.selector.remove(label)}>
@@ -145,6 +147,7 @@ export function SelectorPicker({ lookup, onAdd, allowed }: { lookup: Lookup; onA
   const add = () => {
     let sel: Selector | null = null;
     if (type === 'any') sel = { type: 'any' };
+    else if (type === 'internet') sel = { type: 'internet' };
     else if (type === 'tag' && value.trim()) sel = { type: 'tag', value: value.trim().toLowerCase() };
     else if (type === 'cidr' && value.trim()) sel = { type: 'cidr', value: value.trim() };
     else if (value) sel = { type, id: value } as Selector;
@@ -177,7 +180,7 @@ export function SelectorPicker({ lookup, onAdd, allowed }: { lookup: Lookup; onA
               </button>
             ))}
           </div>
-          {type !== 'any' && (
+          {type !== 'any' && type !== 'internet' && (
             <div className={s.pickRow}>
               {free ? (
                 <>
@@ -218,11 +221,12 @@ export function SelectorPicker({ lookup, onAdd, allowed }: { lookup: Lookup; onA
               </Button>
             </div>
           )}
-          {type === 'any' && (
+          {(type === 'any' || type === 'internet') && (
             <Button size="sm" variant="primary" onClick={add}>
-              {st.add}: {st.types.any}
+              {st.add}: {st.types[type]}
             </Button>
           )}
+          {type === 'internet' && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>{st.internetHint}</div>}
           {type === 'cidr' && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>{st.cidrHint}</div>}
         </div>
       )}

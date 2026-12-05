@@ -354,6 +354,7 @@ pol('admins-ssh', 'Admins may SSH into every server', [{ type: 'group', id: gAdm
 pol('monitoring-scrape', 'Prometheus scrapes node exporters', [{ type: 'tag', value: 'monitoring' }], [{ type: 'tag', value: 'server' }], [{ protocol: 'tcp', ports: '9100' }, { protocol: 'icmp' }], 48211);
 pol('family-files', 'SMB shares in the home LAN for the household', [{ type: 'group', id: gFamily.id }], [{ type: 'cidr', value: '192.168.88.20/32' }], [{ protocol: 'tcp', ports: '445' }], 3310);
 pol('office-web', 'HTTP(S) to the web tier from the office', [{ type: 'network', id: office.net.id }], [{ type: 'tag', value: 'web' }], [{ protocol: 'tcp', ports: '80,443' }], 129004);
+pol('admins-internet', 'Admins may route all their traffic through the gateway', [{ type: 'group', id: gAdmins.id }], [{ type: 'internet' }], [{ protocol: 'any' }], 77120);
 pol('eng-k8s-api', 'Engineers reach the Kubernetes API', [{ type: 'group', id: gEng.id }], [{ type: 'segment', id: k8s.id }], [{ protocol: 'tcp', ports: '6443' }], 512);
 pol('home-lan-dns', 'Home LAN devices may use the DNS on labedge', [{ type: 'route', id: homeLan.id }], [{ type: 'tag', value: 'dns' }], [{ protocol: 'udp', ports: '53' }, { protocol: 'tcp', ports: '53' }], 90211);
 pol('office-to-lab', 'Temporary: office network reaches the lab', [{ type: 'network', id: office.net.id }], [{ type: 'network', id: lab.net.id }], [{ protocol: 'any' }], 0, false);

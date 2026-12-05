@@ -184,7 +184,9 @@ export type Selector =
   | { type: 'segment'; id: string }
   | { type: 'network'; id: string }
   | { type: 'route'; id: string }
-  | { type: 'cidr'; value: string };
+  | { type: 'cidr'; value: string }
+  /** Destinations only: the public internet through the gateway; devices may then route all traffic there. */
+  | { type: 'internet' };
 export type SelectorType = Selector['type'];
 
 export type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
