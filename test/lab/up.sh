@@ -64,7 +64,7 @@ MK=$(adm key create --network lab --name lab-machines --tags client,server,route
 echo "$MK" > "$STATE/machine-key"
 
 log "gateway on labhub (enrolls with the wgk_ key)"
-on_labhub "cd $REMOTE_DIR/labhub && echo GW_KEY=$GWK >> .env && $DC --profile gateway up -d gateway"
+on_labhub "cd $REMOTE_DIR/labhub && echo GW_KEY=$GWK >> .env && $DC --profile gateway up -d gateway inet"
 retry 30 bash -c "curl -fsS -H 'Authorization: Bearer $(cat "$STATE/api-key")' $SRV/api/v1/gateways | jq -e '.items[0].online'"
 
 log "machines on labedge"

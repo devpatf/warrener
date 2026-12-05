@@ -52,11 +52,29 @@ services:
     ports: ["51820:51820/udp"]
     volumes: [gateway-state:/var/lib/warrener]
     mem_limit: 128m
-    networks: [lab]
+    networks:
+      lab: {}
+      inet: { ipv4_address: 198.51.100.2, ipv6_address: "2001:db8:100::2" }
+
+  # "The internet" for peers that route all traffic: a web server at public-style (documentation) addresses,
+  # reachable only from the gateway (internal network, no route back to the overlay: replies need the masquerade).
+  inet:
+    image: warrener-lab/node:latest
+    profiles: [gateway]
+    hostname: inet
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /srv && echo inet-ok > /srv/index.html && httpd -f -p 80 -h /srv"]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: "0" }
+    mem_limit: 32m
+    networks:
+      inet: { ipv4_address: 198.51.100.10, ipv6_address: "2001:db8:100::10" }
 
 networks:
   lab:
     ipam: { config: [{ subnet: 10.200.1.0/24 }] }
+  inet:
+    internal: true
+    enable_ipv6: true
+    ipam: { config: [{ subnet: 198.51.100.0/24 }, { subnet: "2001:db8:100::/64" }] }
 
 volumes:
   pgdata:

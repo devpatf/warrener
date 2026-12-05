@@ -91,6 +91,48 @@ blocked "m2 (tag:server) → LAN blocked" x labedge m2 curl -fsS -m 3 http://10.
 blocked "laptop → LAN blocked" x labedge laptop curl -fsS -m 3 http://10.201.2.10/
 once    "router: nft table inet warrener_router" x labedge router nft list table inet warrener_router
 
+section "route all traffic (policy client-internet: tag:client + network:office → internet : tcp 80, icmp)"
+INET4=198.51.100.10; INET6=2001:db8:100::10   # labhub "internet" host behind the gateway (no route to the overlay)
+ra() { x labedge "$1" wrn status --json | jq -e "$2"; }
+once    "m1: wrn route-all off (clean start)" x labedge m1 wrn route-all off
+blocked "m1 → internet host without route-all (not routed)" x labedge m1 curl -fsS -m 3 "http://$INET4/"
+check   "m1: internet allowed by policy, not active yet" ra m1 '.routeAllAllowed==true and (.routeAllActive//false)==false'
+once    "m1: wrn route-all on" x labedge m1 wrn route-all on
+check   "m1: status routeAllActive" ra m1 '.routeAllActive==true'
+check   "m1 → internet host tcp/80 v4 (via gateway, masquerade)" body m1 "http://$INET4/" inet-ok
+check   "m1 → internet host tcp/80 v6 (via gateway, NAT66)" body m1 "http://[$INET6]/" inet-ok
+check   "m1 → internet host icmp v4" ping4 m1 "$INET4"
+dropped "m1 → internet host tcp/8080 dropped (policy: tcp 80 only)" m1 "http://$INET4:8080/"
+check   "m1 → m2 tcp/8080 still through the overlay" body m1 "http://$M2_4:8080/" m2-ok
+check   "m1 → LAN 10.201.2.10 still via the subnet router" body m1 "http://10.201.2.10/" lan-ok
+once    "m1: policy routing (suppress_prefixlength 0, not fwmark → own table)" \
+        bash -c "r=\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 ip rule'); grep -q 'suppress_prefixlength 0' <<<\"\$r\" && grep -q 'not from all fwmark' <<<\"\$r\""
+once    "m1: nft table inet warrener_exit" x labedge m1 nft list table inet warrener_exit
+once    "m1: WireGuard peer allows 0.0.0.0/0 and ::/0" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 wg show wrn0 allowed-ips' | grep -q '0.0.0.0/0 ::/0'"
+check   "m1: agent keeps talking to the server (state connected, no error)" ra m1 '.state=="connected" and (.error//"")==""'
+once    "m1: wrn down removes the full tunnel" x labedge m1 wrn down
+check   "m1: no fwmark rule while down" bash -c "! ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 ip rule' | grep -q fwmark"
+once    "m1: wrn up brings it back" x labedge m1 wrn up --wait 30s
+check   "m1 → internet host again after wrn up" body m1 "http://$INET4/" inet-ok
+once    "m2: wrn route-all on (tag:server, not allowed)" x labedge m2 wrn route-all on
+check   "m2: routeAllAllowed false, not active" ra m2 '.routeAll==true and (.routeAllAllowed//false)==false and (.routeAllActive//false)==false'
+blocked "m2 → internet host blocked" x labedge m2 curl -fsS -m 3 "http://$INET4/"
+once    "m2: wrn route-all off" x labedge m2 wrn route-all off
+once    "v4only: wrn route-all on" x labedge v4only wrn route-all on
+check   "v4only → internet host tcp/80 v4 (IPv4-only full tunnel)" body v4only "http://$INET4/" inet-ok
+once    "v4only: wrn route-all off" x labedge v4only wrn route-all off
+once    "laptop (device): wrn route-all on" x labedge laptop wrn route-all on
+check   "laptop → internet host tcp/80 v4" body laptop "http://$INET4/" inet-ok
+check   "laptop → m2 tcp/8080 still allowed" body laptop "http://$M2_4:8080/" m2-ok
+once    "laptop: wrn route-all off" x labedge laptop wrn route-all off
+check   "laptop → internet host no longer routed" bash -c "! ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T laptop curl -fsS -m 3 http://$INET4/'"
+once    "gateway: masquerade for the internet (nft postrouting)" bash -c "ssh -o BatchMode=yes $LABHUB 'cd $REMOTE_DIR/labhub && $DC exec -T gateway nft list chain inet warrener postrouting' | grep -q masquerade"
+once    "gateway: egress accept in DOCKER-USER (v4)" bash -c "ssh -o BatchMode=yes $LABHUB 'cd $REMOTE_DIR/labhub && $DC exec -T gateway iptables -S DOCKER-USER' | grep -q -- '-i wrn0 ! -o wrn0 .*warrener.* -j ACCEPT'"
+once    "policy tester: m1 → 198.51.100.10:80 allowed (internet)" bash -c "WARRENER_API_KEY=\$(cat $STATE/api-key) $WRN --server $SRV policy test --from peer:m1 --to cidr:$INET4:80 | grep -q allowed"
+once    "m1: wrn route-all off" x labedge m1 wrn route-all off
+check   "m1: policy routing removed" bash -c "! ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 ip rule' | grep -q fwmark"
+blocked "m1 → internet host not routed any more" x labedge m1 curl -fsS -m 3 "http://$INET4/"
+
 section "DNS (gateway resolver)"
 check "A    m2.lab.warrener.internal @$GW4" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 m2.lab.warrener.internal A')\" = $M2_4 ]"
 check "A    m2.lab.warrener.internal @$GW6 (v6 resolver)" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW6 m2.lab.warrener.internal A')\" = $M2_4 ]"
@@ -119,7 +161,7 @@ section "dashboard API"
 check "overview: ≥5 peers online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '.counts.peersOnline>=5'"
 check "overview: topology shows them online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '[.topology.peers[]|select(.online)]|length>=5'"
 check "overview: gateway online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '.gateway.online'"
-for p in client-to-server office-to-lab client-to-lan; do
+for p in client-to-server office-to-lab client-to-lan client-internet; do
   check "policy $p has hits (nft counters → /status → /policies)" bash -c "curl -fsS -b $STATE/cookies '$SRV/api/v1/policies' | jq -e '.items[]|select(.name==\"$p\")|(.hits//0)>0'"
 done
 once "policy tester: m1 → m2:8080 allowed" bash -c "adm(){ WARRENER_API_KEY=\$(cat $STATE/api-key) $WRN --server $SRV \"\$@\"; }; adm policy test --from peer:m1 --to m2:8080 | grep -q allowed"

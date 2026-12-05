@@ -28,6 +28,7 @@ real LAN.
 | labedge `m1`, `m2`, `router`, `laptop` | `warrener-lab/node` | `wrn daemon`; machines enrolled with `wrn up --key`, the laptop via device code |
 | labedge `v4only` | `warrener-lab/node` | machine with `disable_ipv6=1` (all + default): must run IPv4-only |
 | labedge `lan` | `warrener-lab/node` | busybox httpd on the router's LAN (`internal` network, no route to the overlay) |
+| labhub `inet` | `warrener-lab/node` | "the internet": busybox httpd at 198.51.100.10 / 2001:db8:100::10 on an `internal` network only the gateway is attached to; reached by peers that route all traffic (policy `client-internet`), replies only work through the gateway's masquerade |
 
 `LAB_DOCKER_FORWARD_DROP=1` (gateway and router) recreates a bare Docker host's firewall inside the
 container's own netns — iptables `FORWARD` policy `DROP` plus an empty `DOCKER-USER` chain — so the lab

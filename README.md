@@ -16,6 +16,8 @@ may reach what — enforced at the gateway, default deny.
   dashboard generates the key pair in the browser and hands out a `.conf` file and a QR code. No agent needed.
 - **Route** — a subnet (e.g. a home LAN) that a machine advertises and an admin approves.
 - **Policy** — `source → destination : services`. Sources/destinations can be users, groups, peers, tags, segments, networks or routes.
+  The destination `internet` lets the sources use the gateway as their way to the internet: people can then switch on
+  *Route all traffic through Warrener* in Warrener Desktop, on Android or with `wrn route-all on`.
 
 ## Quickstart (production)
 
