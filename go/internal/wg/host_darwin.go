@@ -28,6 +28,8 @@ type DarwinHost struct {
 	Log *slog.Logger
 	// Run executes a command (ifconfig, route); replaced in tests.
 	Run func(args ...string) error
+	// Output runs a command from /usr/sbin (netstat) and returns its output; replaced in tests.
+	Output func(args ...string) (string, error)
 
 	mu   sync.Mutex
 	devs map[string]*darwinDev
@@ -38,6 +40,7 @@ type darwinDev struct {
 	ifname string
 	mtu    int
 	routes []netip.Prefix
+	ft     *darwinFT // set while all traffic goes through the utun
 }
 
 // NewDarwinHost returns the real OS layer.
@@ -45,7 +48,7 @@ func NewDarwinHost(log *slog.Logger) *DarwinHost {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &DarwinHost{Log: log, Run: runCmd, devs: map[string]*darwinDev{}}
+	return &DarwinHost{Log: log, Run: runCmd, Output: runOutput, devs: map[string]*darwinDev{}}
 }
 
 func runCmd(args ...string) error {
@@ -63,6 +66,12 @@ func (h *DarwinHost) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for name, d := range h.devs {
+		if ft := d.ft; ft != nil {
+			close(ft.stop)
+			if ft.added {
+				_ = h.Run(macHostRouteArgs("delete", ft.endpoint, ft.via)...)
+			}
+		}
 		d.dev.Close()
 		delete(h.devs, name)
 	}
@@ -139,7 +148,15 @@ func (h *DarwinHost) DeleteLink(name string) error {
 	h.mu.Lock()
 	d, ok := h.devs[name]
 	delete(h.devs, name)
+	var ft *darwinFT
+	if ok {
+		ft, d.ft = d.ft, nil
+	}
 	h.mu.Unlock()
+	if ft != nil {
+		close(ft.stop)
+		h.delHostRoute(ft) // the endpoint route is on the uplink, not on the utun
+	}
 	if ok {
 		d.dev.Close() // the utun and its addresses and routes disappear with it
 	}

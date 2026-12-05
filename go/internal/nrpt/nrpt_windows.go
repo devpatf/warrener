@@ -49,7 +49,7 @@ func NewManager(log *slog.Logger) *Manager {
 
 // Apply points cfg.Domains of iface at cfg.Servers.
 func (m *Manager) Apply(_ context.Context, iface string, cfg resolved.Config) error {
-	rules := Rules(iface, cfg.Servers, cfg.Domains)
+	rules := Rules(iface, cfg.Servers, cfg.Domains, cfg.Default)
 	if len(rules) == 0 {
 		return m.Revert(context.Background(), iface)
 	}

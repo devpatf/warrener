@@ -26,8 +26,9 @@ type Rule struct {
 // Comment tags every rule of the tunnel iface.
 func Comment(iface string) string { return "Warrener " + iface }
 
-// Rules builds the rules sending domains to servers (none without servers or domains).
-func Rules(iface string, servers, domains []string) []Rule {
+// Rules builds the rules sending domains to servers (none without servers or domains). all adds the
+// namespace "." (every name), for a tunnel that carries all traffic.
+func Rules(iface string, servers, domains []string, all bool) []Rule {
 	if len(servers) == 0 {
 		return nil
 	}
@@ -40,6 +41,9 @@ func Rules(iface string, servers, domains []string) []Rule {
 		if n := "." + d; !slices.Contains(names, n) {
 			names = append(names, n)
 		}
+	}
+	if all {
+		names = append(names, ".")
 	}
 	var out []Rule
 	for i := 0; len(names) > 0; i++ {

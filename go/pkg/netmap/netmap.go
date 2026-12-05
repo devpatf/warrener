@@ -38,6 +38,9 @@ type PeerMap struct {
 	DNS       *PeerDNS      `json:"dns"`
 	Routes    *PeerRoutes   `json:"routes,omitempty"`
 	ExpiresAt *time.Time    `json:"expiresAt"`
+	// Internet: a policy lets this peer reach the internet through the gateway, so it may route all
+	// its traffic there when the user asks for it (contracts §4, Routing all traffic).
+	Internet bool `json:"internet,omitempty"`
 }
 
 // PeerInfo describes the peer itself.
@@ -123,6 +126,9 @@ type GatewayPeerCfg struct {
 // Firewall is the compiled rule set.
 type Firewall struct {
 	Rules []Rule `json:"rules"`
+	// Internet: some rule lets peers out to the internet; the gateway masquerades what leaves
+	// through other interfaces and accepts the replies.
+	Internet bool `json:"internet,omitempty"`
 }
 
 // Rule is one compiled policy.

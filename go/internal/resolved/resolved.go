@@ -51,12 +51,14 @@ func Available() bool {
 type Config struct {
 	Servers []string
 	Domains []string // routing domains, "~" prefix added automatically
+	// Default sends every name to Servers, not just Domains (the tunnel carries all traffic).
+	Default bool
 }
 
 // Equal compares configs.
 func (c Config) Equal(o Config) bool {
 	return strings.Join(c.Servers, ",") == strings.Join(o.Servers, ",") &&
-		strings.Join(c.Domains, ",") == strings.Join(o.Domains, ",")
+		strings.Join(c.Domains, ",") == strings.Join(o.Domains, ",") && c.Default == o.Default
 }
 
 // Manager applies split DNS idempotently.
@@ -92,13 +94,22 @@ func (m *Manager) Apply(ctx context.Context, iface string, cfg Config) error {
 			doms = append(doms, "~"+d)
 		}
 	}
+	if cfg.Default {
+		doms = append(doms, "~.") // every name, ahead of the other links' DNS
+	}
 	if len(doms) > 0 {
 		if err := m.Runner.Run(ctx, append([]string{"domain", iface}, doms...)...); err != nil {
 			return err
 		}
 	}
-	// Never become the default route for DNS: only the routing domains.
-	_ = m.Runner.Run(ctx, "default-route", iface, "false")
+	// Split tunnel: never become the default route for DNS, only the routing domains. Full tunnel: be it.
+	if cfg.Default {
+		if err := m.Runner.Run(ctx, "default-route", iface, "true"); err != nil {
+			return err
+		}
+	} else {
+		_ = m.Runner.Run(ctx, "default-route", iface, "false")
+	}
 	m.applied[iface] = cfg
 	return nil
 }

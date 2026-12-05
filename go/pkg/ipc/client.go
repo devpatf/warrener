@@ -133,6 +133,15 @@ func (c *Client) Down(ctx context.Context) (*Status, error) {
 	return &s, nil
 }
 
+// RouteAll turns routing all traffic through Warrener on or off.
+func (c *Client) RouteAll(ctx context.Context, enabled bool) (*Status, error) {
+	var s Status
+	if err := c.do(ctx, http.MethodPost, "/v1/route-all", RouteAllRequest{Enabled: enabled}, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 // Logout ends the device session.
 func (c *Client) Logout(ctx context.Context) (*Status, error) {
 	var s Status

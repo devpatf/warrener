@@ -35,6 +35,7 @@ type winDev struct {
 	dev  *device.Device
 	luid winipcfg.LUID
 	mtu  int
+	ft   *winFullTunnel // set while all traffic goes through the adapter
 }
 
 func init() {
@@ -61,6 +62,12 @@ func (h *WindowsHost) Close() {
 }
 
 func (d *winDev) close() {
+	if d.ft != nil {
+		for _, c := range d.ft.cbs {
+			_ = c.Unregister()
+		}
+		d.ft = nil
+	}
 	d.dev.Close() // closes the TUN device, which deletes the Wintun adapter
 }
 
@@ -380,7 +387,11 @@ func (h *WindowsHost) Tunnels(exclude string) ([]Tunnel, error) {
 		}
 		t := Tunnel{Name: a.FriendlyName(), Prefixes: adapterPrefixes(a, true)}
 		if rs, err := luidRoutes(a.LUID, true); err == nil {
-			t.Prefixes = append(t.Prefixes, rs...)
+			for _, r := range rs {
+				if !IsFullTunnelRoute(r) { // a tunnel routing all traffic does not own the whole address space
+					t.Prefixes = append(t.Prefixes, r)
+				}
+			}
 		}
 		if len(t.Prefixes) > 0 {
 			out = append(out, t)

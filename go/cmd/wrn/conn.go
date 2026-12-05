@@ -224,6 +224,58 @@ func newDown() *cobra.Command {
 	}
 }
 
+func newRouteAll() *cobra.Command {
+	return &cobra.Command{
+		Use:   "route-all [on|off]",
+		Short: "Route all traffic through Warrener (if a policy allows internet access)",
+		Long: "Sends all traffic of this device through the gateway, not only the overlay. It takes effect while a policy\n" +
+			"lets this device reach the internet; the local network stays reachable. The choice is kept across\n" +
+			"restarts and sessions. Without an argument it shows the current state.",
+		Example:   "  wrn route-all on\n  wrn route-all off",
+		Args:      cobra.MaximumNArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c := ipc.NewClient(g.socket)
+			var s *ipc.Status
+			var err error
+			if len(args) == 0 {
+				s, err = c.Status(cmd.Context())
+			} else {
+				switch args[0] {
+				case "on", "true", "yes":
+					s, err = c.RouteAll(cmd.Context(), true)
+				case "off", "false", "no":
+					s, err = c.RouteAll(cmd.Context(), false)
+				default:
+					return fmt.Errorf("expected on or off, got %q", args[0])
+				}
+			}
+			if err != nil {
+				return err
+			}
+			if g.json {
+				return printJSON(s)
+			}
+			fmt.Fprintln(out, routeAllLine(s))
+			return nil
+		},
+	}
+}
+
+// routeAllLine describes the route-all state for humans.
+func routeAllLine(s *ipc.Status) string {
+	switch {
+	case !s.RouteAll:
+		return dim("○") + " Only Warrener networks go through the tunnel"
+	case s.RouteAllActive:
+		return green("✓") + " All traffic goes through Warrener"
+	case !s.RouteAllAllowed && s.Peer != nil:
+		return amber("◌") + " Route all traffic is on, but no policy lets this device reach the internet"
+	default:
+		return amber("◌") + " Route all traffic is on; it takes effect once connected"
+	}
+}
+
 func newStatus() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
@@ -273,6 +325,18 @@ func printStatus(ctx context.Context, c *ipc.Client) error {
 		}
 		pairs = append(pairs, "Gateway", gw.Endpoint, "Handshake", hs,
 			"Traffic", fmt.Sprintf("↓ %s  ↑ %s", bytesHuman(gw.RxBytes), bytesHuman(gw.TxBytes)))
+	}
+	if s.Mode != ipc.ModeGateway && (s.RouteAll || s.RouteAllAllowed) {
+		v := "off" + dim(" (internet allowed: wrn route-all on)")
+		switch {
+		case s.RouteAllActive:
+			v = green("all traffic")
+		case s.RouteAll && !s.RouteAllAllowed:
+			v = amber("on, not allowed by policy")
+		case s.RouteAll:
+			v = amber("on, not active")
+		}
+		pairs = append(pairs, "Route all", v)
 	}
 	if s.ExpiresAt != nil {
 		left := time.Until(*s.ExpiresAt)

@@ -67,12 +67,21 @@ func accept(v6 bool, args ...string) Rule {
 	return Rule{V6: v6, Args: append(args, "-m", "comment", "--comment", Comment, "-j", "ACCEPT")}
 }
 
-// GatewayRules: the hub only forwards between tunnels, wrn0 → wrn0.
-func GatewayRules(iface string) []Rule {
-	return []Rule{
+// GatewayRules: the hub forwards between tunnels, wrn0 → wrn0; with internet it also lets
+// tunnel traffic out through the host's other interfaces and the replies back in.
+func GatewayRules(iface string, internet bool) []Rule {
+	out := []Rule{
 		accept(false, "-i", iface, "-o", iface),
 		accept(true, "-i", iface, "-o", iface),
 	}
+	if internet {
+		for _, v6 := range []bool{false, true} {
+			out = append(out,
+				accept(v6, "-i", iface, "!", "-o", iface),
+				accept(v6, "-o", iface, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"))
+		}
+	}
+	return out
 }
 
 // RouterRules: a subnet router forwards from the tunnel into its approved routes, and the

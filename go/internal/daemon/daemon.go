@@ -96,6 +96,8 @@ type Daemon struct {
 	st       *state.State
 	rt       rtState
 	notifyCh chan struct{}
+	// reapply asks the running session to apply the current map again (a local setting changed).
+	reapply chan struct{}
 
 	session *session // written with ctl and mu held; read under either
 	started time.Time
@@ -126,6 +128,12 @@ type rtState struct {
 	// Retrying a failed netmap apply (e.g. the host changed underneath us).
 	applyRetryAt time.Time
 	applyBackoff Backoff
+
+	// Routing all traffic (contracts §4): fullTunnel = the default route goes through the tunnel;
+	// fullTunnelChecked = leftovers of a previous run were cleaned up; exitTable = inet warrener_exit is set.
+	fullTunnel        bool
+	fullTunnelChecked bool
+	exitTable         bool
 }
 
 type session struct {
@@ -163,6 +171,7 @@ func New(opt Options, log *slog.Logger, deps Deps) *Daemon {
 		router:   &router.Router{NFT: deps.NFT, Fwd: fwd, Table: opt.Instance.RouterTable()},
 		compat:   &fwcompat.Manager{Run: deps.IPTables, Log: log, Comment: opt.Instance.Comment()},
 		notifyCh: make(chan struct{}),
+		reapply:  make(chan struct{}, 1),
 		started:  deps.Now(),
 	}
 	fwd.KeepIf = d.otherInstancesUp
@@ -300,6 +309,14 @@ func (d *Daemon) setFatal(msg string) {
 	d.rt.fatal = msg
 	d.mu.Unlock()
 	d.notify()
+}
+
+// requestReapply makes the running session apply the current map again (no-op without one).
+func (d *Daemon) requestReapply() {
+	select {
+	case d.reapply <- struct{}{}:
+	default:
+	}
 }
 
 // notify wakes /v1/watch streams.
@@ -480,6 +497,9 @@ func (d *Daemon) Status() ipc.Status {
 		s.ExpiresAt = &t
 	}
 	s.AutoRenew = d.renewable(&st, &rt)
+	s.RouteAll = st.RouteAll
+	s.RouteAllAllowed = rt.peerMap != nil && rt.peerMap.Internet
+	s.RouteAllActive = rt.fullTunnel && running
 	if st.PeerID != "" || rt.peerMap != nil {
 		p := &ipc.PeerInfo{ID: st.PeerID, Name: st.Name, IPv4: st.IPv4, IPv6: st.IPv6}
 		if pm := rt.peerMap; pm != nil {

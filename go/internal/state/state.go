@@ -55,6 +55,8 @@ type State struct {
 	Down bool `json:"down,omitempty"`
 	// Expired marks a device session that ended (needs a new login).
 	Expired bool `json:"expired,omitempty"`
+	// RouteAll: the user wants all traffic through the tunnel (used while the map allows it).
+	RouteAll bool `json:"routeAll,omitempty"`
 
 	LastMap *netmap.Envelope `json:"lastMap,omitempty"`
 }

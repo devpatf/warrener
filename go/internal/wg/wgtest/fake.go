@@ -28,6 +28,43 @@ type Host struct {
 	AddrErr error
 	// Foreign are WireGuard tunnels the daemon does not manage (wg-quick, other hosts' tools).
 	Foreign []wg.Tunnel
+	// FullTunnel is the last full-tunnel state per interface (wg.FullTunnel); HalfRoutes makes
+	// FullTunnelRoutes return the macOS-style halves instead of none (Linux style).
+	FullTunnel map[string]wg.FullTunnelConfig
+	HalfRoutes bool
+}
+
+// FullTunnelRoutes implements wg.FullTunnel.
+func (h *Host) FullTunnelRoutes(ipv6 bool) []netip.Prefix {
+	if h.HalfRoutes {
+		return wg.HalfRoutes(ipv6)
+	}
+	return nil
+}
+
+// SetFullTunnel implements wg.FullTunnel.
+func (h *Host) SetFullTunnel(name string, cfg wg.FullTunnelConfig) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.FullTunnel == nil {
+		h.FullTunnel = map[string]wg.FullTunnelConfig{}
+	}
+	prev, had := h.FullTunnel[name]
+	if !cfg.On {
+		if had && prev.On {
+			h.rec("fulltunnel %s off", name)
+		}
+		delete(h.FullTunnel, name)
+		return nil
+	}
+	if _, ok := h.Links[name]; !ok {
+		return fmt.Errorf("link %s not found", name)
+	}
+	if !had || prev != cfg {
+		h.rec("fulltunnel %s on endpoint=%s v6=%v", name, cfg.Endpoint, cfg.IPv6)
+	}
+	h.FullTunnel[name] = cfg
+	return nil
 }
 
 // IPv6Disabled implements wg.IPv6Prober.

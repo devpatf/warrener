@@ -81,6 +81,9 @@ func ParseSelector(ctx context.Context, r selectorResolver, s string) (api.Selec
 	if s == "any" || s == "*" {
 		return api.Selector{Type: "any"}, nil
 	}
+	if s == "internet" {
+		return api.Selector{Type: "internet"}, nil
+	}
 	typ, val, ok := strings.Cut(s, ":")
 	if !ok || val == "" {
 		// bare CIDR/IP → cidr selector
@@ -90,7 +93,7 @@ func ParseSelector(ctx context.Context, r selectorResolver, s string) (api.Selec
 		if a, err := netip.ParseAddr(s); err == nil {
 			return api.Selector{Type: "cidr", Value: netip.PrefixFrom(a, a.BitLen()).String()}, nil
 		}
-		return api.Selector{}, fmt.Errorf("selector %q: expected type:value (user, group, peer, tag, segment, network, route, cidr) or any", s)
+		return api.Selector{}, fmt.Errorf("selector %q: expected type:value (user, group, peer, tag, segment, network, route, cidr), any or internet", s)
 	}
 	var id string
 	var err error
@@ -333,8 +336,8 @@ func (d *describer) load(ctx context.Context) {
 func (d *describer) selector(ctx context.Context, s api.Selector) string {
 	name := s.ID
 	switch s.Type {
-	case "any":
-		return "any"
+	case "any", "internet":
+		return s.Type
 	case "tag", "cidr":
 		return s.Type + ":" + s.Value
 	case "user":
@@ -440,7 +443,8 @@ File format:
       services: [any]
 
 Selectors: any, user:<email>, group:<name>, peer:<name|network/name>, tag:<tag>,
-segment:<network>/<segment>, network:<slug>, route:<cidr|router/cidr>, cidr:<cidr>.
+segment:<network>/<segment>, network:<slug>, route:<cidr|router/cidr>, cidr:<cidr>,
+internet (destinations only: devices may then route all traffic through the gateway).
 Services: tcp:22, tcp:80,443, udp:8000-8100, icmp, any.`,
 		Args: cobra.NoArgs,
 		RunE: withAdmin(func(ctx context.Context, a *api.Admin, r *resolver) error {

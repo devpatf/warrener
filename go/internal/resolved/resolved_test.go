@@ -41,3 +41,26 @@ func TestUnavailable(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestApplyDefaultRouteForFullTunnel(t *testing.T) {
+	r := &rec{}
+	m := &Manager{Runner: r, Available: func() bool { return true }, applied: map[string]Config{}}
+	split := Config{Servers: []string{"100.64.0.1"}, Domains: []string{"home.warrener.internal"}}
+	full := split
+	full.Default = true
+	if err := m.Apply(context.Background(), "wrn0", full); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"dns wrn0 100.64.0.1", "domain wrn0 ~home.warrener.internal ~.", "default-route wrn0 true"}
+	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
+		t.Errorf("calls = %q", r.calls)
+	}
+	r.calls = nil
+	if err := m.Apply(context.Background(), "wrn0", split); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"dns wrn0 100.64.0.1", "domain wrn0 ~home.warrener.internal", "default-route wrn0 false"}
+	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
+		t.Errorf("back to split: calls = %q", r.calls)
+	}
+}

@@ -243,6 +243,14 @@ func (d *Daemon) runSession(ctx context.Context) {
 			return
 		case env := <-envs:
 			d.applyEnvelope(ctx, env)
+		case <-d.reapply:
+			d.mu.Lock()
+			applied := d.rt.applied
+			d.mu.Unlock()
+			if applied != nil {
+				d.applyEnvelope(ctx, applied)
+				d.notify()
+			}
 		case err := <-srcErr:
 			var ae authError
 			if errors.As(err, &ae) && d.authStale() {

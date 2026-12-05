@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"runtime"
 	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -19,6 +20,7 @@ import (
 	"github.com/devpatf/warrener/go/internal/state"
 	"github.com/devpatf/warrener/go/internal/version"
 	"github.com/devpatf/warrener/go/internal/wg"
+	"github.com/devpatf/warrener/go/pkg/ipc"
 	"github.com/devpatf/warrener/go/pkg/netmap"
 )
 
@@ -137,9 +139,19 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		}
 		return errNoGateway
 	}
+	// Routing all traffic: the user's choice, while a policy allows it (contracts §4).
+	d.mu.Lock()
+	full := d.st.RouteAll && m.Internet
+	d.mu.Unlock()
+	ft, canFull := d.deps.Host.(wg.FullTunnel)
 	var errs []error
+	if full && !canFull {
+		errs = append(errs, errors.New("routing all traffic is not supported on this platform"))
+		full = false
+	}
 	var peers []wg.PeerSpec
 	var allowed []netip.Prefix
+	var endpoint netip.Addr
 	if gw := m.Gateway; gw != nil {
 		gwKey, err := wgtypes.ParseKey(gw.PublicKey)
 		if err != nil {
@@ -160,8 +172,17 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 				ep = nil
 			}
 		}
+		if ep != nil {
+			if a, ok := netip.AddrFromSlice(ep.IP); ok {
+				endpoint = a.Unmap()
+			}
+		}
 		ka := time.Duration(gw.KeepaliveSeconds) * time.Second
-		peers = []wg.PeerSpec{{PublicKey: gwKey, Endpoint: ep, Keepalive: ka, AllowedIPs: allowed}}
+		peerAllowed := allowed
+		if full {
+			peerAllowed = wg.DefaultRoutes(true) // the gateway answers for every address now
+		}
+		peers = []wg.PeerSpec{{PublicKey: gwKey, Endpoint: ep, Keepalive: ka, AllowedIPs: peerAllowed}}
 	}
 	routes := allowed
 	if !d.opt.AcceptLocalOverlap {
@@ -183,6 +204,10 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	if routeErr != nil {
 		errs = append(errs, routeErr)
 	}
+	if full {
+		// After the filters: the default (or half) routes overlap every LAN and every other tunnel by design.
+		routes = append(routes, ft.FullTunnelRoutes(true)...)
+	}
 	spec := wg.Spec{
 		Name: iface, MTU: m.Interface.MTU, PrivateKey: key, Addresses: addrs, Routes: routes, Peers: peers,
 	}
@@ -199,11 +224,17 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 			"routesAdded", res.AddedRoutes, "routesRemoved", res.RemovedRoutes, "peerChanges", res.PeerChanges, "userspace", res.Userspace)
 	}
 
-	// Split DNS.
+	if canFull {
+		if err := d.applyFullTunnel(ctx, ft, iface, full, endpoint, addrs, res.IPv4Only); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// Split DNS (full tunnel: every name).
 	if d.deps.Resolved != nil {
 		cfg := resolved.Config{}
 		if m.DNS != nil {
-			cfg = resolved.Config{Servers: m.DNS.Servers, Domains: m.DNS.SearchDomains}
+			cfg = resolved.Config{Servers: m.DNS.Servers, Domains: m.DNS.SearchDomains, Default: full}
 			if res.IPv4Only {
 				cfg.Servers = only4Addrs(cfg.Servers)
 			}
@@ -232,6 +263,75 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		d.log.Warn("forwarding may be blocked by the host firewall", "err", err)
 	}
 	return errors.Join(errs...)
+}
+
+// applyFullTunnel puts the default route through the tunnel (on) or takes it away (off); on Linux also the nft
+// table that keeps strict reverse-path filtering happy and net.ipv4.conf.all.src_valid_mark (like wg-quick).
+func (d *Daemon) applyFullTunnel(ctx context.Context, ft wg.FullTunnel, iface string, on bool, endpoint netip.Addr,
+	addrs []netip.Prefix, v4only bool) error {
+	d.mu.Lock()
+	was, checked, hadTable := d.rt.fullTunnel, d.rt.fullTunnelChecked, d.rt.exitTable
+	d.mu.Unlock()
+	if !on && !was && checked {
+		return nil // nothing to undo; don't list rules on every map
+	}
+	var errs []error
+	if err := ft.SetFullTunnel(iface, wg.FullTunnelConfig{On: on, Endpoint: endpoint, IPv6: !v4only}); err != nil {
+		errs = append(errs, fmt.Errorf("route all traffic: %w", err))
+	}
+	table := hadTable
+	if runtime.GOOS == "linux" {
+		name := d.opt.Instance.ExitTable()
+		if on {
+			if v, err := d.deps.Sysctl.Get(srcValidMark); err == nil && v != "1" {
+				if err := d.deps.Sysctl.Set(srcValidMark, "1"); err != nil {
+					d.log.Warn("strict reverse-path filtering may drop the tunnel's replies", "sysctl", srcValidMark, "err", err)
+				}
+			}
+			own := addrs
+			if v4only {
+				own = only4Prefixes(addrs)
+			}
+			if err := d.deps.NFT.Apply(ctx, nft.RenderExit(name, iface, wg.FullTunnelMark(iface), own)); err != nil {
+				errs = append(errs, fmt.Errorf("route all traffic: %w", err))
+			} else {
+				table = true
+			}
+		} else if hadTable || !checked {
+			if err := d.deps.NFT.Apply(ctx, nft.RenderDelete(name)); err != nil && hadTable {
+				errs = append(errs, err)
+			} else {
+				table = false
+			}
+		}
+	}
+	err := errors.Join(errs...)
+	d.mu.Lock()
+	d.rt.fullTunnel = on && err == nil
+	d.rt.fullTunnelChecked = true
+	d.rt.exitTable = table
+	d.mu.Unlock()
+	if on != was && err == nil {
+		if on {
+			d.log.Info("routing all traffic through the tunnel", "iface", iface, "endpoint", endpoint)
+		} else {
+			d.log.Info("routing only the overlay through the tunnel", "iface", iface)
+		}
+	}
+	return err
+}
+
+// srcValidMark lets reverse-path filtering see the fwmark of the tunnel's replies.
+const srcValidMark = "net.ipv4.conf.all.src_valid_mark"
+
+func only4Prefixes(in []netip.Prefix) []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range in {
+		if p.Addr().Is4() {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // applyGateway configures the hub from its GatewayMap.
@@ -291,7 +391,7 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	d.noteIPv4Only(res.IPv4Only)
 	// A host FORWARD chain with policy DROP (Docker, ufw) would drop wrn0 → wrn0 traffic
 	// before `inet warrener` can accept it.
-	if err := d.compat.Ensure(ctx, fwcompat.GatewayRules(iface)); err != nil {
+	if err := d.compat.Ensure(ctx, fwcompat.GatewayRules(iface, m.Firewall.Internet)); err != nil {
 		d.log.Warn("forwarding may be blocked by the host firewall", "err", err)
 	}
 	if res.Changed() {
@@ -301,7 +401,8 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 
 	// Firewall: only replace the table when the rendered rules change.
 	table := d.opt.Instance.GatewayTable()
-	key0, err := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules})
+	key0, err := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules,
+		Internet: m.Firewall.Internet, Addresses: addrs})
 	if err != nil {
 		errs = append(errs, err)
 	} else {
@@ -313,7 +414,8 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 			if err != nil {
 				d.log.Warn("read nft counters", "err", err)
 			}
-			script, _ := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules, Seed: seed})
+			script, _ := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules,
+				Internet: m.Firewall.Internet, Addresses: addrs, Seed: seed})
 			if err := d.deps.NFT.Apply(ctx, script); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -348,10 +450,21 @@ func (d *Daemon) teardown(ctx context.Context) {
 	d.mu.Lock()
 	pm, gm := d.rt.peerMap, d.rt.gwMap
 	mode := d.st.Mode
+	full, exitTable := d.rt.fullTunnel || !d.rt.fullTunnelChecked, d.rt.exitTable
 	d.rt = rtState{dnsWarned: d.rt.dnsWarned, v4OnlyWarned: d.rt.v4OnlyWarned}
 	d.mu.Unlock()
 
 	iface := d.iface()
+	if ft, ok := d.deps.Host.(wg.FullTunnel); ok && full && mode != ipc.ModeGateway && !d.opt.Gateway {
+		if err := ft.SetFullTunnel(iface, wg.FullTunnelConfig{}); err != nil {
+			d.log.Warn("remove full-tunnel routing", "err", err)
+		}
+	}
+	if exitTable {
+		if err := d.deps.NFT.Apply(ctx, nft.RenderDelete(d.opt.Instance.ExitTable())); err != nil {
+			d.log.Warn("remove nft table", "err", err)
+		}
+	}
 	if d.deps.Resolved != nil {
 		_ = d.deps.Resolved.Revert(ctx, iface)
 	}

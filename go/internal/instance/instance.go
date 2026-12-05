@@ -19,6 +19,7 @@ const (
 	DefaultInterface = "wrn0"
 	gatewayTable     = "warrener"
 	routerTable      = "warrener_router"
+	exitTable        = "warrener_exit"
 	comment          = "warrener"
 )
 
@@ -107,6 +108,9 @@ func (i Instance) GatewayTable() string { return gatewayTable + i.suffix() }
 
 // RouterTable is the nftables table (family inet) of the subnet router's masquerade.
 func (i Instance) RouterTable() string { return routerTable + i.suffix() }
+
+// ExitTable is the nftables table (family inet) of a peer routing all traffic through the tunnel (Linux).
+func (i Instance) ExitTable() string { return exitTable + i.suffix() }
 
 // Comment tags the iptables compat rules, so an instance only ever removes its own.
 func (i Instance) Comment() string {

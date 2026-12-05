@@ -54,6 +54,10 @@ func platformDeps(log *slog.Logger, opt *daemon.Options, dnsUpstream string) (da
 		}
 		deps.DNS = srv
 		deps.Resolved = nil
+	} else {
+		// The daemon's own connections to the server never go through its tunnel: with all traffic routed through
+		// it they would otherwise depend on the gateway (and fail where the server is not reachable from there).
+		wg.MarkDefaultTransport(wg.FullTunnelMark(opt.Instance.Interface()))
 	}
 	return deps, host.Close, nil
 }

@@ -94,7 +94,7 @@ func TestGatewayOnDockerHostUsesDockerUser(t *testing.T) {
 	m := newManager(f)
 	ctx := context.Background()
 	for i := 0; i < 2; i++ { // idempotent
-		if err := m.Ensure(ctx, GatewayRules("wrn0")); err != nil {
+		if err := m.Ensure(ctx, GatewayRules("wrn0", false)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -120,7 +120,7 @@ func TestPolicyDropWithoutDockerUsesForward(t *testing.T) {
 	f.chains["iptables"] = map[string][]string{"FORWARD": {"-j ufw-before-forward"}}
 	f.missing["ip6tables"] = true
 	m := newManager(f)
-	if err := m.Ensure(context.Background(), GatewayRules("wrn0")); err != nil {
+	if err := m.Ensure(context.Background(), GatewayRules("wrn0", false)); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.chains["iptables"]["FORWARD"]; got[0] != gwRule || len(got) != 2 {
@@ -131,7 +131,7 @@ func TestPolicyDropWithoutDockerUsesForward(t *testing.T) {
 func TestAcceptPolicyOrNoIptablesIsLeftAlone(t *testing.T) {
 	f := newFake() // policy ACCEPT, no DOCKER-USER (e.g. inside a container netns)
 	m := newManager(f)
-	if err := m.Ensure(context.Background(), GatewayRules("wrn0")); err != nil {
+	if err := m.Ensure(context.Background(), GatewayRules("wrn0", false)); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.chains["iptables"]["FORWARD"]; len(got) != 0 {
@@ -139,7 +139,7 @@ func TestAcceptPolicyOrNoIptablesIsLeftAlone(t *testing.T) {
 	}
 	g := newFake()
 	g.missing["iptables"], g.missing["ip6tables"] = true, true
-	if err := newManager(g).Ensure(context.Background(), GatewayRules("wrn0")); err != nil {
+	if err := newManager(g).Ensure(context.Background(), GatewayRules("wrn0", false)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -154,7 +154,7 @@ func TestNothingWantedNeverExecs(t *testing.T) {
 		t.Errorf("plain device ran iptables: %q", f.calls)
 	}
 	var nilMgr *Manager
-	if err := nilMgr.Ensure(context.Background(), GatewayRules("wrn0")); err != nil {
+	if err := nilMgr.Ensure(context.Background(), GatewayRules("wrn0", false)); err != nil {
 		t.Fatal(err)
 	}
 	nilMgr.Remove(context.Background())
@@ -203,7 +203,7 @@ func TestAdoptsRuleLeftByPreviousRun(t *testing.T) {
 	f.missing["ip6tables"] = true
 	f.chains["iptables"]["DOCKER-USER"] = []string{gwRule}
 	m := newManager(f)
-	if err := m.Ensure(context.Background(), GatewayRules("wrn0")); err != nil {
+	if err := m.Ensure(context.Background(), GatewayRules("wrn0", false)); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.chains["iptables"]["DOCKER-USER"]; len(got) != 1 {
@@ -212,5 +212,35 @@ func TestAdoptsRuleLeftByPreviousRun(t *testing.T) {
 	m.Remove(context.Background())
 	if got := f.chains["iptables"]["DOCKER-USER"]; len(got) != 0 {
 		t.Errorf("not removed: %q", got)
+	}
+}
+
+func TestGatewayInternetAddsEgressAndRepliesAndDropsThemAgain(t *testing.T) {
+	f := newFake()
+	f.docker("iptables")
+	f.docker("ip6tables")
+	m := newManager(f)
+	ctx := context.Background()
+	if err := m.Ensure(ctx, GatewayRules("wrn0", true)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"-o wrn0 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment warrener -j ACCEPT",
+		"-i wrn0 ! -o wrn0 -m comment --comment warrener -j ACCEPT",
+		gwRule,
+	}
+	for _, b := range []string{"iptables", "ip6tables"} {
+		if got := f.chains[b]["DOCKER-USER"]; !slices.Equal(got, want) {
+			t.Errorf("%s DOCKER-USER = %q", b, got)
+		}
+	}
+	// The last internet policy is gone: back to tunnel-to-tunnel only.
+	if err := m.Ensure(ctx, GatewayRules("wrn0", false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []string{"iptables", "ip6tables"} {
+		if got := f.chains[b]["DOCKER-USER"]; !slices.Equal(got, []string{gwRule}) {
+			t.Errorf("%s DOCKER-USER = %q", b, got)
+		}
 	}
 }

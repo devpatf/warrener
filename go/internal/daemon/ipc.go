@@ -90,6 +90,7 @@ func (d *Daemon) serveIPC() (*http.Server, error) {
 	mux.HandleFunc("POST /v1/down", d.handle(d.down))
 	mux.HandleFunc("POST /v1/logout", d.handle(d.logout))
 	mux.HandleFunc("POST /v1/machine/enroll", d.handle(d.machineEnroll))
+	mux.HandleFunc("POST /v1/route-all", d.handle(d.routeAll))
 	mux.HandleFunc("GET /v1/networks", d.handleNetworks)
 	mux.HandleFunc("GET /v1/resources", d.handleResources)
 	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +314,34 @@ func (d *Daemon) up(ctx context.Context, body []byte) error {
 		return err
 	}
 	d.restartSessionLocked()
+	return nil
+}
+
+// routeAll stores the user's choice to route all traffic through the tunnel and re-applies the current map.
+func (d *Daemon) routeAll(ctx context.Context, body []byte) error {
+	var req ipc.RouteAllRequest
+	if err := decodeBody(body, &req); err != nil {
+		return err
+	}
+	mode := d.currentMode()
+	if d.opt.Gateway {
+		mode = ipc.ModeGateway
+	}
+	switch mode {
+	case ipc.ModeGateway:
+		return &ipcError{status: 409, code: ipc.CodeWrongMode, msg: "the gateway does not route its own traffic through a tunnel"}
+	case ipc.ModeMachine:
+		if err := requireRoot(ctx); err != nil {
+			return err
+		}
+	}
+	d.ctl.Lock()
+	defer d.ctl.Unlock()
+	if err := d.withState(func(s *state.State) { s.RouteAll = req.Enabled }); err != nil {
+		return err
+	}
+	d.log.Info("route all traffic", "enabled", req.Enabled)
+	d.requestReapply()
 	return nil
 }
 

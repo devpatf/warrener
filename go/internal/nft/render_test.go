@@ -61,6 +61,24 @@ func TestRenderGatewayGolden(t *testing.T) {
 	golden(t, "gateway.nft", got)
 }
 
+func TestRenderGatewayInternetGolden(t *testing.T) {
+	rules := []netmap.Rule{{PolicyID: "5e5e0000-5555-4c2b-9d1e-eeeeeeeeeeee", Name: "devices-internet",
+		Src4: []string{"100.64.1.0/24"}, Src6: []string{"fd3a:12:34:101::/64"},
+		Dst4: []string{"1.0.0.0/8", "2.0.0.0/7", "203.0.113.0/24"}, Dst6: []string{"2000::/3"},
+		Services: []netmap.Service{{Protocol: "any"}}}}
+	got, err := RenderGateway(GatewayInput{Interface: "wrn0", Rules: rules, Internet: true,
+		Addresses: []netip.Prefix{netip.MustParsePrefix("100.64.0.1/16"), netip.MustParsePrefix("100.65.0.1/16"), netip.MustParsePrefix("fd3a:12:34:100::1/56")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "gateway-internet.nft", got)
+}
+
+func TestRenderExitGolden(t *testing.T) {
+	addrs := []netip.Prefix{netip.MustParsePrefix("100.64.1.7/32"), netip.MustParsePrefix("fd3a:12:34:101::7/128")}
+	golden(t, "exit.nft", RenderExit("", "wrn0", 0x5752abcd, addrs))
+}
+
 func TestRenderGatewayEmpty(t *testing.T) {
 	got, err := RenderGateway(GatewayInput{})
 	if err != nil {

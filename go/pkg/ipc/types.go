@@ -52,6 +52,12 @@ type Status struct {
 	// Instance ("default" or the name) and its WireGuard interface (several daemons per host).
 	Instance  string `json:"instance,omitempty"`
 	Interface string `json:"interface,omitempty"`
+	// RouteAll is the user's choice to send all traffic through Warrener (POST /v1/route-all).
+	RouteAll bool `json:"routeAll,omitempty"`
+	// RouteAllAllowed: the current map allows it (a policy lets this peer reach the internet).
+	RouteAllAllowed bool `json:"routeAllAllowed,omitempty"`
+	// RouteAllActive: both, and the default route through the tunnel is in place.
+	RouteAllActive bool `json:"routeAllActive,omitempty"`
 }
 
 // PeerInfo describes the local peer.
@@ -88,6 +94,11 @@ type DeviceSessionRequest struct {
 // UpRequest is the body of POST /v1/up.
 type UpRequest struct {
 	NetworkID string `json:"networkId,omitempty"`
+}
+
+// RouteAllRequest is the body of POST /v1/route-all.
+type RouteAllRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 // MachineEnrollRequest is the body of POST /v1/machine/enroll (root only).

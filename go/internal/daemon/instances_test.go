@@ -162,7 +162,7 @@ func TestInstanceIptablesComment(t *testing.T) {
 	var calls []string
 	run := fakeIPT(func(args []string) { calls = append(calls, strings.Join(args, " ")) })
 	m := &fwcompat.Manager{Run: run, Log: quietLog(), Comment: "warrener:work"}
-	if err := m.Ensure(context.Background(), fwcompat.GatewayRules("wrn-work")); err != nil {
+	if err := m.Ensure(context.Background(), fwcompat.GatewayRules("wrn-work", false)); err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(calls, "\n")

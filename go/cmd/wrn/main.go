@@ -66,7 +66,7 @@ func newRoot() *cobra.Command {
 	root.SetVersionTemplate("wrn {{.Version}}\n")
 
 	root.AddGroup(&cobra.Group{ID: "conn", Title: "Connection:"}, &cobra.Group{ID: "admin", Title: "Administration:"})
-	for _, c := range []*cobra.Command{newLogin(), newLogout(), newUp(), newDown(), newStatus(), newInstances(), newDaemon()} {
+	for _, c := range []*cobra.Command{newLogin(), newLogout(), newUp(), newDown(), newStatus(), newRouteAll(), newInstances(), newDaemon()} {
 		c.GroupID = "conn"
 		root.AddCommand(c)
 	}

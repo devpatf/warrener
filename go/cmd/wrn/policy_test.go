@@ -42,6 +42,9 @@ policies:
   - name: default-any
     from: [peer:grafana]
     to: [100.64.2.0/24]
+  - name: devices-internet
+    from: [group:Family]
+    to: [internet]
 `
 
 func TestPolicyFile(t *testing.T) {
@@ -57,7 +60,8 @@ func TestPolicyFile(t *testing.T) {
 	want := `[{"name":"admins-ssh","description":"Admins may SSH into servers","enabled":true,"sources":[{"type":"group","id":"g-Admins"},{"type":"user","id":"u-alice@example.org"}],"destinations":[{"type":"tag","value":"server"}],"services":[{"protocol":"tcp","ports":"22"},{"protocol":"icmp"}]},` +
 		`{"name":"office-to-lab","enabled":false,"sources":[{"type":"network","id":"n-office"}],"destinations":[{"type":"network","id":"n-lab"}],"services":[{"protocol":"any"}]},` +
 		`{"name":"nas","enabled":true,"sources":[{"type":"group","id":"g-Family"}],"destinations":[{"type":"cidr","value":"192.168.1.20/32"},{"type":"segment","id":"s-home/servers"},{"type":"route","id":"r-home-lan/192.168.1.0/24"}],"services":[{"protocol":"tcp","ports":"445,139"},{"protocol":"udp","ports":"8000-8100"}]},` +
-		`{"name":"default-any","enabled":true,"sources":[{"type":"peer","id":"p-grafana"}],"destinations":[{"type":"cidr","value":"100.64.2.0/24"}],"services":[{"protocol":"any"}]}]`
+		`{"name":"default-any","enabled":true,"sources":[{"type":"peer","id":"p-grafana"}],"destinations":[{"type":"cidr","value":"100.64.2.0/24"}],"services":[{"protocol":"any"}]},` +
+		`{"name":"devices-internet","enabled":true,"sources":[{"type":"group","id":"g-Family"}],"destinations":[{"type":"internet"}],"services":[{"protocol":"any"}]}]`
 	if string(b) != want {
 		t.Errorf("got\n%s\nwant\n%s", b, want)
 	}
