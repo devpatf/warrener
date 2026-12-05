@@ -44,6 +44,10 @@
     <string name="settings_server_change_hint">Ein Serverwechsel meldet dieses Gerät ab.</string>
     <string name="settings_dns">Warrener-DNS verwenden</string>
     <string name="settings_dns_hint">Namen im Network werden aufgelöst, solange Sie verbunden sind. Android schickt dann alle DNS-Anfragen über das Gateway.</string>
+    <string name="settings_route_all">Gesamten Datenverkehr über Warrener leiten</string>
+    <string name="settings_route_all_hint">Auch der Internetverkehr läuft über das Gateway, sofern Ihr Administrator das erlaubt. Das lokale Netz bleibt lokal.</string>
+    <string name="route_all_not_allowed">Ihr Administrator hat den Internetzugang über Warrener nicht freigegeben.</string>
+    <string name="route_all_active">Gesamter Datenverkehr über Warrener</string>
     <string name="settings_local">Subnetze des lokalen Netzes routen</string>
     <string name="settings_local_hint">Aus: Subnetze, die sich mit dem aktuellen WLAN überschneiden, bleiben lokal.</string>
     <string name="settings_always_on">Durchgehend aktives VPN</string>
@@ -61,6 +65,7 @@
     <string name="channel_status">Verbindungsstatus</string>
     <string name="channel_alerts">Sitzungshinweise</string>
     <string name="notif_connected">Verbunden · %1$s</string>
+    <string name="notif_connected_all">Verbunden · %1$s · gesamter Datenverkehr</string>
     <string name="notif_connecting">Verbinde · %1$s</string>
     <string name="notif_ended">Ihre Warrener-Sitzung wurde beendet</string>
     <string name="notif_ended_body">Melden Sie sich erneut an, um sich zu verbinden.</string>

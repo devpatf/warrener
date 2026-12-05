@@ -18,6 +18,12 @@ Decisions (see the plan in the commit history):
   Private DNS in strict mode overrides it; the app shows a hint.
 - **Routes:** the gateway's `allowedIPs`, minus prefixes overlapping the local network (like
   `--accept-local-overlap` off), switchable in the settings.
+- **Routing all traffic** (setting, default off) applies only while the PeerMap says `internet: true` (a policy
+  with destination *internet*); otherwise the tunnel stays split and the app says the administrator does not allow
+  it. Then the VPN routes the public address space (IPv4 without the private, shared, loopback, link-local and
+  multicast ranges, and `2000::/3`) plus the map's `allowedIPs`, so the LAN stays local; the same list is the
+  gateway peer's allowed IPs. Local subnets are cut out of the public prefixes, not dropped with them: a phone on a
+  mobile network often holds a public IPv4 subnet or IPv6 /64.
 - **The app's own traffic bypasses the tunnel** (excluded application), so sign-in and renewal never depend on it.
 - **Status reports:** every 30 s, every 2 min while the screen is off.
 - **Updates** come from the user's own server: the app compares its version with `/downloads/manifest.json`

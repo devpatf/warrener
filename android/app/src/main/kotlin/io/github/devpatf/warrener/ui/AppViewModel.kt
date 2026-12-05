@@ -81,6 +81,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val update = g.updater.state
     val useDns = g.settings.useDns
     val routeLocal = g.settings.routeLocal
+    val routeAll = g.settings.routeAll
 
     var busy by mutableStateOf<Busy?>(null)
         private set
@@ -222,6 +223,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRouteLocal(on: Boolean) {
         g.settings.setRouteLocal(on)
+        g.engine.networkChanged()
+    }
+
+    fun setRouteAll(on: Boolean) {
+        g.settings.setRouteAll(on)
         g.engine.networkChanged()
     }
 

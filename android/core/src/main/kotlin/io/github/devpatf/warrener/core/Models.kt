@@ -43,6 +43,8 @@ data class PeerMap(
     val gateway: GatewayPeer? = null,
     val dns: PeerDns? = null,
     @Serializable(InstantSerializer::class) val expiresAt: Instant? = null,
+    /** A policy lets this device reach the internet through the gateway (contracts §4; absent = false). */
+    val internet: Boolean = false,
 )
 
 @Serializable

@@ -31,6 +31,23 @@ data class Cidr(val address: InetAddress, val bits: Int) {
 
     fun overlaps(other: Cidr): Boolean = contains(other) || other.contains(this)
 
+    /**
+     * This prefix without [other]: empty when other covers it, itself when they do not overlap, otherwise the
+     * (other.bits - bits) prefixes that remain, in address order. Both are taken as networks (host bits cleared).
+     */
+    fun subtract(other: Cidr): List<Cidr> {
+        val a = masked()
+        val b = other.masked()
+        if (!a.overlaps(b)) return listOf(a)
+        if (b.contains(a)) return emptyList()
+        // a strictly contains b: split a into halves, keep the half without b, recurse into the other.
+        val base = BigInteger(1, a.address.address)
+        val len = a.address.address.size
+        val lower = Cidr(toAddress(base, len), a.bits + 1)
+        val upper = Cidr(toAddress(base.setBit(size - a.bits - 1), len), a.bits + 1)
+        return if (lower.contains(b)) lower.subtract(b) + upper else listOf(lower) + upper.subtract(b)
+    }
+
     override fun toString(): String = "${address.hostAddress}/$bits"
 
     companion object {
@@ -50,6 +67,10 @@ data class Cidr(val address: InetAddress, val bits: Int) {
         }
 
         fun parseOrNull(s: String): Cidr? = runCatching { parse(s) }.getOrNull()
+
+        /** Every prefix of [from] without the addresses of [without] (other address families pass unchanged). */
+        fun subtractAll(from: List<Cidr>, without: List<Cidr>): List<Cidr> =
+            without.fold(from.map(Cidr::masked)) { acc, x -> acc.flatMap { it.subtract(x) } }
 
         private fun toAddress(n: BigInteger, len: Int): InetAddress {
             val raw = n.toByteArray()

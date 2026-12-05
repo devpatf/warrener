@@ -13,6 +13,10 @@ class AppSettings(ctx: Context) {
     val useDns: StateFlow<Boolean> = _useDns
     private val _routeLocal = MutableStateFlow(prefs.getBoolean(KEY_LOCAL, false))
     val routeLocal: StateFlow<Boolean> = _routeLocal
+    private val _routeAll = MutableStateFlow(prefs.getBoolean(KEY_ALL, false))
+
+    /** Route all traffic through Warrener (only while a policy allows it: PeerMap `internet`). */
+    val routeAll: StateFlow<Boolean> = _routeAll
 
     fun setUseDns(on: Boolean) {
         prefs.edit { putBoolean(KEY_DNS, on) }
@@ -24,8 +28,14 @@ class AppSettings(ctx: Context) {
         _routeLocal.value = on
     }
 
+    fun setRouteAll(on: Boolean) {
+        prefs.edit { putBoolean(KEY_ALL, on) }
+        _routeAll.value = on
+    }
+
     private companion object {
         const val KEY_DNS = "use_dns"
         const val KEY_LOCAL = "route_local"
+        const val KEY_ALL = "route_all"
     }
 }

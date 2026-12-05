@@ -156,6 +156,7 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
     val ctx = LocalContext.current
     var picker by remember { mutableStateOf(false) }
     val live = phase == Phase.CONNECTED || phase == Phase.EXPIRING
+    val routeAll by vm.routeAll.collectAsState()
     LaunchedEffect(live, s.network?.id) { if (live) vm.loadResources() else vm.clearResources() }
     LaunchedEffect(s.state, s.serverUrl) { if (s.state != ConnState.LOGGED_OUT && s.state != ConnState.UNCONFIGURED) vm.loadNetworks() }
 
@@ -197,6 +198,7 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
         Spacer(Modifier.height(16.dp))
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         Text(sub, color = p.text2, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        if (live && s.routeAllActive) Badge(stringResource(R.string.route_all_active))
         if (phase == Phase.SIGNIN) {
             TextButton(onClick = { vm.cancelLogin() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.action_cancel)) }
         }
@@ -208,6 +210,7 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
         ErrorText(vm.error ?: s.error?.takeIf { phase == Phase.CONNECTING && s.state == ConnState.CONNECTING })
         if (vm.strictPrivateDns && live && vm.useDns.collectAsState().value) Note(stringResource(R.string.private_dns_hint), p.warn)
         if (s.skippedRoutes.isNotEmpty() && live) Note(stringResource(R.string.skipped_routes, s.skippedRoutes.joinToString(", ")), p.text3)
+        if (routeAll && live && s.routeAllAllowed == false) Note(stringResource(R.string.route_all_not_allowed), p.warn)
 
         s.peer?.takeIf { s.state != ConnState.LOGGED_OUT }?.let { peer ->
             Spacer(Modifier.height(20.dp))
@@ -284,6 +287,7 @@ private fun SettingsScreen(vm: AppViewModel, s: Status, close: () -> Unit) {
     var confirmSignOut by remember { mutableStateOf(false) }
     val useDns by vm.useDns.collectAsState()
     val routeLocal by vm.routeLocal.collectAsState()
+    val routeAll by vm.routeAll.collectAsState()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -301,6 +305,11 @@ private fun SettingsScreen(vm: AppViewModel, s: Status, close: () -> Unit) {
             }
         }
         Section(null) {
+            ToggleRow(stringResource(R.string.settings_route_all), stringResource(R.string.settings_route_all_hint), routeAll, vm::setRouteAll)
+            // The choice stays either way; it takes effect once a policy allows it (PeerMap `internet`).
+            if (routeAll && s.routeAllAllowed == false) {
+                Text(stringResource(R.string.route_all_not_allowed), color = p.warn, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
             ToggleRow(stringResource(R.string.settings_dns), stringResource(R.string.settings_dns_hint), useDns, vm::setUseDns)
             ToggleRow(stringResource(R.string.settings_local), stringResource(R.string.settings_local_hint), routeLocal, vm::setRouteLocal)
         }
@@ -489,6 +498,19 @@ private fun ResourceRow(r: Resource) {
 private fun ErrorText(msg: String?) {
     if (msg.isNullOrEmpty()) return
     Note(msg, LocalPalette.current.error)
+}
+
+/** A small centred pill under the connection state. */
+@Composable
+private fun Badge(text: String) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text, color = p.signalText, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(p.signal.copy(alpha = 0.1f))
+                .border(1.dp, p.signal.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
 }
 
 @Composable

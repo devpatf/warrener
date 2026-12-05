@@ -26,8 +26,10 @@ class AndroidPlatform(
 
     override fun publicKey(privateKey: String): String = KeyPair(Key.fromBase64(privateKey)).publicKey.toBase64()
 
-    override fun mapOptions(): MapOptions =
-        MapOptions(useDns = settings.useDns.value, localSubnets = network.localSubnets(), routeLocal = settings.routeLocal.value)
+    override fun mapOptions(): MapOptions = MapOptions(
+        useDns = settings.useDns.value, localSubnets = network.localSubnets(), routeLocal = settings.routeLocal.value,
+        routeAll = settings.routeAll.value,
+    )
 
     /** Every 30 s with the screen on, every 2 min while it is off (the gateway sees handshakes anyway). */
     override fun statusInterval(): Duration =

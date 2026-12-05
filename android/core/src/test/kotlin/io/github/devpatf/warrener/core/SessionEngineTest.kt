@@ -105,15 +105,17 @@ private class FakePlatform : Platform {
     override fun osName() = "Android 15 (API 35)"
     override fun generatePrivateKey() = "priv1"
     override fun publicKey(privateKey: String) = "pub-$privateKey"
-    override fun mapOptions() = MapOptions()
+    var options = MapOptions()
+    override fun mapOptions() = options
 }
 
-private fun envelope(rev: Long, gateway: Boolean = true): Envelope {
+private fun envelope(rev: Long, gateway: Boolean = true, internet: Boolean = false): Envelope {
     val pm = PeerMap(
         peer = PeerInfo("p1", "Pixel-8", "device", "n1", "pixel-8.home.warrener.internal"),
         iface = PeerInterface(addresses = listOf("100.64.1.7/32"), mtu = 1380),
         gateway = if (gateway) GatewayPeer("gwkey", "warrener.example.org:51820", 25, listOf("100.64.0.0/16")) else null,
         dns = PeerDns(listOf("100.64.0.1"), listOf("home.warrener.internal")),
+        internet = internet,
     )
     val map: JsonElement = WarrenerJson.encodeToJsonElement(PeerMap.serializer(), pm)
     return Envelope(rev, "h$rev", "peer", map)
@@ -125,7 +127,8 @@ private class Harness(val ts: TestScope, initial: AgentState? = null) {
     val api = FakeApi(now)
     val dp = FakeDataplane()
     val store = MemoryStateStore(initial)
-    val engine = SessionEngine(api, store, dp, FakePlatform(), ts.backgroundScope, now)
+    val platform = FakePlatform()
+    val engine = SessionEngine(api, store, dp, platform, ts.backgroundScope, now)
 
     suspend fun signIn(): LoginRequest {
         engine.start()
@@ -343,5 +346,41 @@ class SessionEngineTest {
         assertEquals(ConnState.CONNECTING, s.state)
         assertEquals("Waiting for a gateway to be enrolled", s.error)
         assertTrue(h.dp.applied.isEmpty())
+    }
+
+    @Test
+    fun routeAllFollowsTheSettingAndThePolicy() = runTest {
+        val h = Harness(this)
+        h.platform.options = MapOptions(routeAll = true)
+        h.api.netmaps.send(envelope(1)) // internet: false
+        h.signIn()
+        runCurrent()
+        assertEquals(listOf("100.64.0.0/16"), h.dp.applied.last().allowedIps) // split tunnel
+        var s = h.state()
+        assertEquals(false, s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
+
+        h.api.netmaps.send(envelope(2, internet = true)) // an admin allows it
+        advanceTimeBy(1_000)
+        assertEquals(2, h.dp.applied.size)
+        assertTrue("2000:0:0:0:0:0:0:0/3" in h.dp.applied.last().allowedIps)
+        assertTrue("100.64.0.0/16" in h.dp.applied.last().allowedIps)
+        s = h.state()
+        assertEquals(true, s.routeAllAllowed)
+        assertTrue(s.routeAllActive)
+
+        h.platform.options = MapOptions(routeAll = false) // the user switches it off
+        h.engine.networkChanged()
+        runCurrent()
+        assertEquals(3, h.dp.applied.size)
+        assertEquals(listOf("100.64.0.0/16"), h.dp.applied.last().allowedIps)
+        s = h.state()
+        assertEquals(true, s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
+
+        h.engine.disconnect()
+        s = h.state()
+        assertNull(s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
     }
 }

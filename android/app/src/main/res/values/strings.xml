@@ -46,6 +46,10 @@
     <string name="settings_server_change_hint">Changing the server signs this device out.</string>
     <string name="settings_dns">Use Warrener DNS</string>
     <string name="settings_dns_hint">Names in the network resolve while connected. Android sends all DNS queries through the gateway then.</string>
+    <string name="settings_route_all">Route all traffic through Warrener</string>
+    <string name="settings_route_all_hint">Internet traffic goes through the gateway too, if your administrator allows it. The local network stays local.</string>
+    <string name="route_all_not_allowed">Your administrator has not allowed internet access through Warrener.</string>
+    <string name="route_all_active">All traffic via Warrener</string>
     <string name="settings_local">Route subnets of the local network</string>
     <string name="settings_local_hint">Off: subnets that overlap the Wi-Fi you are on stay local.</string>
     <string name="settings_always_on">Always-on VPN</string>
@@ -63,6 +67,7 @@
     <string name="channel_status">Connection status</string>
     <string name="channel_alerts">Session alerts</string>
     <string name="notif_connected">Connected · %1$s</string>
+    <string name="notif_connected_all">Connected · %1$s · all traffic</string>
     <string name="notif_connecting">Connecting · %1$s</string>
     <string name="notif_ended">Your Warrener session ended</string>
     <string name="notif_ended_body">Sign in again to reconnect.</string>

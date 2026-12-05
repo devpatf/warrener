@@ -71,6 +71,10 @@ data class Status(
     val error: String? = null,
     /** Local subnets the tunnel leaves out (routing them would cut off the local network). */
     val skippedRoutes: List<String> = emptyList(),
+    /** The current map says `internet: true` (a policy allows routing all traffic); null without a map. */
+    val routeAllAllowed: Boolean? = null,
+    /** All traffic goes through the tunnel: wanted ([MapOptions.routeAll]), allowed and applied. */
+    val routeAllActive: Boolean = false,
 )
 
 /** A failed user action; [code] is NEEDS_LOGIN, SESSION_EXPIRED, NOT_CONFIGURED, OLD_SERVER or a server code. */
@@ -121,6 +125,7 @@ class SessionEngine(
         var peerMap: PeerMap? = null,
         var spec: TunnelSpec? = null,
         var skipped: List<String> = emptyList(),
+        var routeAll: Boolean = false,
         var applyErr: String? = null,
         var lastErr: String? = null,
         var fatal: String? = null,
@@ -490,15 +495,21 @@ class SessionEngine(
                 if (!same) {
                     dataplane.apply(spec)
                     synchronized(lock) { rt.spec = spec }
-                    log("tunnel configured: revision ${env.revision}, ${spec.allowedIps.size} routes")
+                    log("tunnel configured: revision ${env.revision}, ${spec.allowedIps.size} routes" + if (res.routeAll) ", all traffic" else "")
                 }
             }
-            synchronized(lock) { rt.skipped = res.skipped }
+            synchronized(lock) {
+                rt.skipped = res.skipped
+                rt.routeAll = res.routeAll
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             err = e.message ?: e.javaClass.simpleName
-            synchronized(lock) { rt.spec = null }
+            synchronized(lock) {
+                rt.spec = null
+                rt.routeAll = false
+            }
             log("apply netmap failed: $err")
         }
         synchronized(lock) {
@@ -688,6 +699,8 @@ class SessionEngine(
             state = state, serverUrl = s.serverUrl, peer = peer, network = network, gateway = gateway,
             expiresAt = s.expiresAt, sessionStartedAt = s.sessionStartedAt, autoRenew = autoRenew, error = error,
             skippedRoutes = r.skipped,
+            routeAllAllowed = pm?.internet,
+            routeAllActive = running && r.spec != null && r.routeAll,
         )
     }
 
