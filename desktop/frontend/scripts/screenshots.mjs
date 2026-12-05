@@ -27,6 +27,9 @@ const scenarios = [
   { name: 'signin', s: 'signin' },
   { name: 'connecting', s: 'connecting' },
   { name: 'connected', s: 'connected' },
+  { name: 'route-all', s: 'connected', extra: '&routeAll=1' },
+  { name: 'route-all-denied', s: 'connected', extra: '&routeAll=1&internet=0' },
+  { name: 'route-all-macos', s: 'connected', os: 'darwin', extra: '&routeAll=1' },
   { name: 'expiring', s: 'expiring' },
   { name: 'expired', s: 'expired' },
   { name: 'error', s: 'error' },
@@ -40,7 +43,7 @@ const base = 'http://127.0.0.1:5191/';
 const browser = await chromium.launch();
 try {
   for (const theme of themes) {
-    const ctx = await browser.newContext({ viewport: { width: 380, height: 560 }, deviceScaleFactor: scale, colorScheme: theme, reducedMotion: 'reduce', locale: lang });
+    const ctx = await browser.newContext({ viewport: { width: 380, height: 620 }, deviceScaleFactor: scale, colorScheme: theme, reducedMotion: 'reduce', locale: lang });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error(`[${theme}] page error:`, e.message));
     for (const sc of scenarios) {

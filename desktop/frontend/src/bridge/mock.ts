@@ -2,6 +2,8 @@
 //   setup · daemon · permission · off · disconnected · signin · connecting · connected · expiring · expired · error
 // Interactions (connect, disconnect, sign in, settings) behave plausibly so the UI can be explored.
 // ?still=1 freezes simulated transitions (for deterministic screenshots).
+// Routing all traffic: ?routeAll=1 starts with the choice on, ?internet=0 makes the "map" forbid it,
+// ?forbid=1 answers the switch like a machine-mode daemon to a non-root user.
 import type { Bridge, Network, Resource, Status, Theme, View } from './types';
 
 const params = new URLSearchParams(location.search);
@@ -40,6 +42,18 @@ function connectedStatus(left: number, total: number): { status: Status; started
     },
     started: iso(now + left - total),
   };
+}
+
+let routeAll = params.get('routeAll') === '1';
+const internet = params.get('internet') !== '0';
+const forbid = params.has('forbid');
+
+/** Derives the route-all fields like the daemon: allowed comes from the map, which exists while up. */
+function withRoute(v: View): View {
+  const st = v.status;
+  if (!st || st.state === 'unconfigured' || st.state === 'logged_out') return v;
+  const allowed = internet && (st.state === 'connected' || st.state === 'connecting');
+  return { ...v, status: { ...st, routeAll, routeAllAllowed: allowed, routeAllActive: routeAll && allowed && st.state === 'connected' } };
 }
 
 const os = params.get('os') ?? 'linux';
@@ -85,14 +99,14 @@ function initial(): View {
   }
 }
 
-let view: View = initial();
+let view: View = withRoute(initial());
 const listeners = new Set<(v: View) => void>();
 const emit = () => {
   const snapshot = structuredClone(view);
   listeners.forEach((l) => l(snapshot));
 };
 const set = (patch: Partial<View>) => {
-  view = { ...view, ...patch };
+  view = withRoute({ ...view, ...patch });
   emit();
 };
 const later = (ms: number, fn: () => void) => {
@@ -148,6 +162,16 @@ export const bridge: Bridge = {
     set({ busy: '', status: { state: 'disconnected', mode: 'device', serverUrl: view.config.serverUrl, peer: peer(), network: view.status?.network, version: '0.1.0' } });
   },
   login: () => login(view.config.networkId || NETWORKS[0].id),
+  async setRouteAll(enabled) {
+    set({ busy: 'route-all', error: '' });
+    await wait(still ? 0 : 350);
+    if (forbid) {
+      set({ busy: '', error: 'only root may change routing on this machine' });
+      throw new Error('only root may change routing on this machine');
+    }
+    routeAll = enabled;
+    set({ busy: '' });
+  },
   async cancelLogin() {
     clearTimeout(loginTimer);
     set({ busy: '' });

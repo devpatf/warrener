@@ -14,6 +14,12 @@ export interface Status {
   autoRenew?: boolean | null;
   error?: string | null;
   version?: string | null;
+  /** The user's choice: route all traffic through Warrener (kept by the daemon). */
+  routeAll?: boolean | null;
+  /** The current network map allows it (a policy lets this device reach the internet). */
+  routeAllAllowed?: boolean | null;
+  /** Both, and the default route through the tunnel is in place. */
+  routeAllActive?: boolean | null;
 }
 
 export type DaemonProblem = 'not_running' | 'permission' | 'error';
@@ -22,7 +28,7 @@ export interface View {
   daemon: { reachable: boolean; problem?: DaemonProblem | null; message?: string | null; socket: string };
   status?: Status | null;
   config: { serverUrl?: string | null; networkId?: string | null; theme?: Theme | null };
-  busy?: 'connect' | 'disconnect' | 'login' | 'logout' | '' | null;
+  busy?: 'connect' | 'disconnect' | 'login' | 'logout' | 'route-all' | '' | null;
   error?: string | null;
   version: string;
   /** runtime.GOOS of the backend ("linux", "windows"). */
@@ -71,6 +77,7 @@ export interface Bridge {
   login(): Promise<void>;
   cancelLogin(): Promise<void>;
   logout(): Promise<void>;
+  setRouteAll(enabled: boolean): Promise<void>;
   networks(): Promise<Network[]>;
   resources(): Promise<Resource[]>;
   selectNetwork(id: string): Promise<void>;

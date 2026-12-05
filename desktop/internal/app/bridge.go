@@ -35,6 +35,9 @@ func (b *Bridge) Login() error { return b.core.Login(b.ctx) }
 // CancelLogin aborts a pending browser sign-in.
 func (b *Bridge) CancelLogin() { b.core.CancelLogin() }
 
+// SetRouteAll turns routing all traffic through Warrener on or off.
+func (b *Bridge) SetRouteAll(enabled bool) error { return b.core.SetRouteAll(b.ctx, enabled) }
+
 // Logout ends the device session.
 func (b *Bridge) Logout() error { return b.core.Logout(b.ctx) }
 

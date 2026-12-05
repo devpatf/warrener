@@ -126,3 +126,10 @@ export const Host = (p: P) => (
     <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
   </svg>
 );
+
+export const Globe = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5Z" />
+  </svg>
+);

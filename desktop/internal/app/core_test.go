@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,6 +56,8 @@ type daemon struct {
 	exp     *time.Time
 	auto    bool // report autoRenew
 	ups     []string
+	// route-all: allowed by the map; forbid answers 403 FORBIDDEN (machine mode, not root)
+	routeAll, routeAllAllowed, forbid bool
 }
 
 func (d *daemon) handler() http.Handler {
@@ -62,7 +65,20 @@ func (d *daemon) handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		json.NewEncoder(w).Encode(ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp, AutoRenew: d.auto})
+		json.NewEncoder(w).Encode(d.statusLocked())
+	})
+	mux.HandleFunc("POST /v1/route-all", func(w http.ResponseWriter, r *http.Request) {
+		var b ipc.RouteAllRequest
+		json.NewDecoder(r.Body).Decode(&b)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.forbid {
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"statusCode":403,"error":"Forbidden","message":"only root may change routing on this machine","code":"FORBIDDEN"}`)
+			return
+		}
+		d.routeAll = b.Enabled
+		json.NewEncoder(w).Encode(d.statusLocked())
 	})
 	mux.HandleFunc("POST /v1/device/session", func(w http.ResponseWriter, r *http.Request) {
 		var s ipc.DeviceSessionRequest
@@ -89,6 +105,11 @@ func (d *daemon) handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
+}
+
+func (d *daemon) statusLocked() ipc.Status {
+	return ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp, AutoRenew: d.auto, RouteAll: d.routeAll,
+		RouteAllAllowed: d.routeAllAllowed, RouteAllActive: d.routeAll && d.routeAllAllowed && d.state == ipc.StateConnected}
 }
 
 func startDaemon(t *testing.T, d *daemon) *ipc.Client {
@@ -217,5 +238,61 @@ func TestDaemonUnavailable(t *testing.T) {
 	v := c.View()
 	if v.Daemon.Reachable || v.Daemon.Problem != "not_running" {
 		t.Fatalf("daemon %+v", v.Daemon)
+	}
+}
+
+func TestSetRouteAll(t *testing.T) {
+	d := &daemon{state: ipc.StateConnected, routeAllAllowed: true}
+	p := &fakePlatform{}
+	c := New(Options{Client: startDaemon(t, d), Platform: p, ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	ctx := context.Background()
+	c.Refresh(ctx)
+
+	if err := c.SetRouteAll(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	v := c.View()
+	if v.Status == nil || !v.Status.RouteAll || !v.Status.RouteAllAllowed || !v.Status.RouteAllActive || v.Busy != "" || v.Error != "" {
+		t.Fatalf("after on: %+v", v)
+	}
+	if err := c.SetRouteAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.View(); v.Status.RouteAll || v.Status.RouteAllActive {
+		t.Fatalf("after off: %+v", v.Status)
+	}
+
+	// Machine mode without root: the daemon's message ends up as the action error.
+	d.mu.Lock()
+	d.forbid = true
+	d.mu.Unlock()
+	err := c.SetRouteAll(ctx, true)
+	if err == nil || err.Error() != "only root may change routing on this machine" {
+		t.Fatalf("err %v", err)
+	}
+	if v := c.View(); v.Error != err.Error() || v.Busy != "" || v.Status.RouteAll {
+		t.Fatalf("view after forbidden: %+v", v)
+	}
+}
+
+func TestSetRouteAllOldDaemon(t *testing.T) {
+	// A daemon without the endpoint answers 404: say what to do instead of "404 page not found".
+	dir, _ := os.MkdirTemp("", "wrn-app")
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "wrn.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.NotFoundHandler()}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	c := New(Options{Client: ipc.New(sock), ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	err = c.SetRouteAll(context.Background(), true)
+	if err == nil || c.View().Error == "" || err.Error() != c.View().Error {
+		t.Fatalf("err %v view %q", err, c.View().Error)
+	}
+	if want := "update Warrener"; !strings.Contains(err.Error(), want) {
+		t.Fatalf("err %q lacks %q", err, want)
 	}
 }

@@ -181,6 +181,19 @@ func (c *Client) Down(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/down", struct{}{}, nil)
 }
 
+// RouteAll turns routing all traffic through Warrener on or off. It returns the new status, or nil
+// when the daemon answered without a body.
+func (c *Client) RouteAll(ctx context.Context, enabled bool) (*Status, error) {
+	var s Status
+	if err := c.do(ctx, http.MethodPost, "/v1/route-all", RouteAllRequest{Enabled: enabled}, &s); err != nil {
+		return nil, err
+	}
+	if s.State == "" {
+		return nil, nil
+	}
+	return &s, nil
+}
+
 // Logout ends the device session.
 func (c *Client) Logout(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/logout", struct{}{}, nil)

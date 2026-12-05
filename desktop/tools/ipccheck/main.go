@@ -3,10 +3,12 @@
 // keeps its own client instead of importing go/pkg/ipc so it builds independently.
 //
 //	CGO_ENABLED=0 ../scripts/go build -o build/ipccheck ./tools/ipccheck   (from desktop/)
-//	ipccheck -socket /run/warrener/wrn.sock [-cycle]
+//	ipccheck -socket /run/warrener/wrn.sock [-cycle] [-route-all]
 //
 // It reads /v1/status, /v1/networks, /v1/resources and /v1/watch, and with -cycle performs
-// down → (status disconnected) → up → (status connecting/connected). Exits non-zero on mismatch.
+// down → (status disconnected) → up → (status connecting/connected). With -route-all it flips
+// POST /v1/route-all and back (this changes the host's default route while allowed: test hosts only).
+// Exits non-zero on mismatch.
 package main
 
 import (
@@ -34,6 +36,7 @@ func check(name string, ok bool, detail any) {
 func main() {
 	socket := flag.String("socket", ipc.SocketPath(), "daemon socket")
 	cycle := flag.Bool("cycle", false, "also run down → up")
+	routeAll := flag.Bool("route-all", false, "also flip POST /v1/route-all and back")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -53,6 +56,7 @@ func main() {
 			check("device status has expiresAt", st.ExpiresAt != nil, st.ExpiresAt)
 		}
 	}
+	check("routeAllActive implies routeAll and routeAllAllowed", !st.RouteAllActive || (st.RouteAll && st.RouteAllAllowed), st)
 	if st.Mode == "device" && st.State == ipc.StateConnected {
 		ns, err := c.Networks(ctx)
 		check("GET /v1/networks decodes", err == nil && len(ns) > 0, ns)
@@ -84,6 +88,19 @@ func main() {
 			time.Sleep(2 * time.Second)
 		}
 		check("POST /v1/up → connected again", err == nil && after != nil && after.State == ipc.StateConnected, after)
+	}
+	if *routeAll {
+		orig := st.RouteAll
+		s1, err := c.RouteAll(ctx, !orig)
+		if err == nil && s1 == nil {
+			s1, err = c.Status(ctx)
+		}
+		check("POST /v1/route-all flips the choice", err == nil && s1 != nil && s1.RouteAll == !orig, s1)
+		s2, err := c.RouteAll(ctx, orig)
+		if err == nil && s2 == nil {
+			s2, err = c.Status(ctx)
+		}
+		check("POST /v1/route-all restores the choice", err == nil && s2 != nil && s2.RouteAll == orig, s2)
 	}
 	if failed {
 		os.Exit(1)

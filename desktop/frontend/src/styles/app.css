@@ -326,6 +326,22 @@ p {
   -webkit-box-orient: vertical;
 }
 
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--signal-line);
+  border-radius: var(--radius-pill);
+  background: var(--signal-soft);
+  color: var(--signal-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
 .hero-actions {
   display: flex;
   gap: 8px;
@@ -557,6 +573,32 @@ p {
   border: 2px solid var(--signal);
   pointer-events: none;
   animation: pulse 1.6s var(--ease) both;
+}
+
+/* ── route all traffic ─────────────────────────────────── */
+
+.route-all {
+  flex: none;
+  padding: 8px 12px;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.route-all .switch-label {
+  font-size: 13px;
+}
+
+
+.switch-hint.is-warn {
+  color: var(--warn-text);
+}
+
+.switch-row:disabled {
+  cursor: default;
+}
+
+/* On, but without effect (the network map does not allow internet access). */
+.switch.is-on.is-inert {
+  background: var(--idle);
 }
 
 /* ── address card ──────────────────────────────────────── */

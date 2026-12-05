@@ -115,7 +115,7 @@ func main() {
 		Name:             "main",
 		Title:            "Warrener",
 		Width:            380,
-		Height:           560,
+		Height:           620,
 		MinWidth:         360,
 		MinHeight:        520,
 		MaxWidth:         480,

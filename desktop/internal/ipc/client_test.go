@@ -133,3 +133,58 @@ func TestUnavailableReason(t *testing.T) {
 		t.Fatalf("reason %q for %v", r, err)
 	}
 }
+
+func TestRouteAll(t *testing.T) {
+	var got []RouteAllRequest
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/route-all", func(w http.ResponseWriter, r *http.Request) {
+		var b RouteAllRequest
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		got = append(got, b)
+		if len(got) == 3 {
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"statusCode":403,"error":"Forbidden","message":"only root may change this machine","code":"FORBIDDEN"}`)
+			return
+		}
+		if len(got) == 2 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		io.WriteString(w, `{"state":"connected","mode":"device","routeAll":true,"routeAllAllowed":true,"routeAllActive":true}`)
+	})
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"state":"connected","mode":"device","routeAll":true}`)
+	})
+	c := fakeDaemon(t, mux)
+	ctx := context.Background()
+
+	s, err := c.RouteAll(ctx, true)
+	if err != nil || s == nil || !s.RouteAll || !s.RouteAllAllowed || !s.RouteAllActive {
+		t.Fatalf("route-all on: %+v %v", s, err)
+	}
+	s, err = c.RouteAll(ctx, false)
+	if err != nil || s != nil {
+		t.Fatalf("204 answer: %+v %v", s, err)
+	}
+	_, err = c.RouteAll(ctx, false)
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Code != "FORBIDDEN" || ae.StatusCode != 403 || NeedsLogin(err) {
+		t.Fatalf("forbidden: %#v", err)
+	}
+	if len(got) != 3 || !got[0].Enabled || got[1].Enabled || got[2].Enabled {
+		t.Fatalf("bodies %+v", got)
+	}
+	st, err := c.Status(ctx)
+	if err != nil || !st.RouteAll || st.RouteAllAllowed || st.RouteAllActive {
+		t.Fatalf("status %+v %v", st, err)
+	}
+}
+
+func TestRouteAllRequestAlwaysSendsEnabled(t *testing.T) {
+	b, _ := json.Marshal(RouteAllRequest{Enabled: false})
+	if string(b) != `{"enabled":false}` {
+		t.Fatalf("got %s", b)
+	}
+}

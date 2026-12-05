@@ -64,7 +64,7 @@ type View struct {
 	Daemon  DaemonInfo    `json:"daemon"`
 	Status  *ipc.Status   `json:"status,omitempty"`
 	Config  config.Config `json:"config"`
-	Busy    string        `json:"busy,omitempty"`  // connect | disconnect | login | logout
+	Busy    string        `json:"busy,omitempty"`  // connect | disconnect | login | logout | route-all
 	Error   string        `json:"error,omitempty"` // last action error, cleared by the next action
 	Version string        `json:"version"`
 	// OS is runtime.GOOS ("linux", "windows"): the UI shows the matching service instructions.
@@ -494,6 +494,28 @@ func (c *Core) Disconnect(ctx context.Context) error {
 	}
 	err := c.ipc.Down(ctx)
 	if err == nil {
+		c.Refresh(ctx)
+	}
+	return c.end(humanize(err))
+}
+
+// SetRouteAll stores the choice to route all traffic through Warrener at the daemon. It only takes
+// effect while the network map allows internet access (Status.RouteAllAllowed); turning it off
+// always works.
+func (c *Core) SetRouteAll(ctx context.Context, enabled bool) error {
+	if err := c.begin("route-all"); err != nil {
+		return err
+	}
+	st, err := c.ipc.RouteAll(ctx, enabled)
+	switch {
+	case err != nil:
+		var ae *ipc.APIError
+		if errors.As(err, &ae) && (ae.StatusCode == http.StatusNotFound || ae.StatusCode == http.StatusMethodNotAllowed) {
+			err = errors.New("this Warrener service cannot route all traffic yet; update Warrener on this computer")
+		}
+	case st != nil:
+		c.setStatus(st)
+	default:
 		c.Refresh(ctx)
 	}
 	return c.end(humanize(err))

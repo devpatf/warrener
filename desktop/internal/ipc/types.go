@@ -36,6 +36,13 @@ type Status struct {
 	AutoRenew bool   `json:"autoRenew,omitempty"`
 	Error     string `json:"error,omitempty"`
 	Version   string `json:"version,omitempty"`
+	// RouteAll is the user's choice to send all traffic through Warrener (POST /v1/route-all);
+	// the daemon keeps it across restarts and sessions.
+	RouteAll bool `json:"routeAll,omitempty"`
+	// RouteAllAllowed: the current network map allows it (a policy lets this device reach the internet).
+	RouteAllAllowed bool `json:"routeAllAllowed,omitempty"`
+	// RouteAllActive: both, and the default route through the tunnel is in place.
+	RouteAllActive bool `json:"routeAllActive,omitempty"`
 }
 
 // Peer is this host's own peer as seen by the daemon.
@@ -90,6 +97,11 @@ type DeviceSessionRequest struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`
 	NetworkID    string `json:"networkId,omitempty"`
+}
+
+// RouteAllRequest is the body of POST /v1/route-all.
+type RouteAllRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 type upRequest struct {

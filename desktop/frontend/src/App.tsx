@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { bridge, errorMessage, type Network, type View } from './bridge';
 import { AddressCard } from './components/AddressCard';
 import { ConnectToggle } from './components/ConnectToggle';
-import { Alert, Close, Download, Gear, LogoMark } from './components/icons';
+import { Alert, Close, Download, Gear, Globe, LogoMark } from './components/icons';
 import { NetworkPicker } from './components/NetworkPicker';
 import { Resources, type ResourcesState } from './components/Resources';
+import { RouteAll } from './components/RouteAll';
 import { DaemonHelp, Settings, Setup } from './components/Screens';
 import { useNow } from './lib/hooks';
 import { duration, t } from './lib/i18n';
@@ -87,6 +88,8 @@ export function App() {
   const net = netName ?? t('network.default');
   const needsSignin = st?.state !== 'disconnected';
   const autoRenew = !!st?.autoRenew;
+  // The choice exists for signed-in devices and machines (gateways never route everything).
+  const routeAllOffered = !!st && st.mode !== 'gateway' && st.state !== 'logged_out' && st.state !== 'unconfigured';
 
   const toggle = () => {
     switch (phase) {
@@ -189,6 +192,12 @@ export function App() {
             <p className="hero-sub" title={copy.sub}>
               {copy.sub}
             </p>
+            {live && st?.routeAllActive && (
+              <p className="hero-badge">
+                <Globe size={13} />
+                {t('routeall.badge')}
+              </p>
+            )}
           </div>
           <div className="hero-actions">
             {phase === 'signin' && (
@@ -220,6 +229,8 @@ export function App() {
         </section>
 
         {st && (live || phase === 'connecting') && st.peer && <AddressCard status={st} now={now} />}
+
+        {routeAllOffered && <RouteAll view={view} live={live} onChange={(on) => run(() => bridge.setRouteAll(on))} />}
 
         <Resources state={res} live={live} />
       </main>

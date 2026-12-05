@@ -103,6 +103,9 @@ func statusLabel(v app.View) (label string, icon []byte) {
 	}
 	switch v.Status.State {
 	case ipc.StateConnected:
+		if v.Status.RouteAllActive {
+			net += " · all traffic"
+		}
 		return "Connected" + net, trayConnected
 	case ipc.StateConnecting:
 		return "Connecting…" + net, trayIdle
@@ -131,6 +134,9 @@ func (t *tray) render(v app.View) {
 	t.mu.Lock()
 	networks := append([]ipc.Network{}, t.networks...)
 	key := label + "|" + string(state) + "|" + v.Busy + "|" + v.Config.NetworkID
+	if v.Status != nil {
+		key += fmt.Sprintf("|route:%t%t%s", v.Status.RouteAll, v.Status.RouteAllAllowed, v.Status.Mode)
+	}
 	if v.Update != nil {
 		key += "|update:" + v.Update.Version + fmt.Sprint(v.Update.Installing)
 	}
@@ -181,6 +187,9 @@ func (t *tray) render(v app.View) {
 			})
 		}
 	}
+	if routeAllOffered(v) {
+		t.addRouteAll(m, v, state == ipc.StateConnected)
+	}
 	m.AddSeparator()
 	if u := v.Update; u != nil {
 		text := "Update to Warrener " + u.Version
@@ -198,4 +207,36 @@ func (t *tray) render(v app.View) {
 	m.AddSeparator()
 	m.Add("Quit Warrener").OnClick(func(*application.Context) { t.wapp.Quit() })
 	t.st.SetMenu(m)
+}
+
+// routeAllOffered: the choice exists for signed-in devices and machines (not gateways).
+func routeAllOffered(v app.View) bool {
+	st := v.Status
+	return v.Daemon.Reachable && st != nil && st.Mode != "gateway" &&
+		st.State != ipc.StateLoggedOut && st.State != ipc.StateUnconfigured
+}
+
+// addRouteAll adds the "Route all traffic" checkbox. Turning it on needs the network map to allow
+// internet access (known while connected); turning it off always works.
+func (t *tray) addRouteAll(m *application.Menu, v app.View, connected bool) {
+	st := v.Status
+	label := "Route all traffic through Warrener"
+	if connected && !st.RouteAllAllowed {
+		label += " (not allowed)"
+	}
+	want := !st.RouteAll
+	m.AddCheckbox(label, st.RouteAll).
+		SetEnabled(v.Busy == "" && (st.RouteAll || st.RouteAllAllowed)).
+		OnClick(func(*application.Context) {
+			go func() {
+				if err := t.core.SetRouteAll(t.ctx, want); err != nil {
+					// Wails already flipped the check mark; put it back.
+					t.mu.Lock()
+					t.lastKey = ""
+					t.mu.Unlock()
+					v := t.core.View()
+					application.InvokeAsync(func() { t.render(v) })
+				}
+			}()
+		})
 }

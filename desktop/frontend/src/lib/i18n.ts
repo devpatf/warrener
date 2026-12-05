@@ -81,6 +81,11 @@ const en = {
   'settings.signout': 'Sign out of this device',
   'settings.about': 'Warrener Desktop {version}',
   'session.ring': 'Session: {left} left',
+  'routeall.label': 'Route all traffic through Warrener',
+  'routeall.hint': 'Your local network stays reachable.',
+  'routeall.denied': 'Your administrator has not allowed internet access through Warrener.',
+  'routeall.macos': 'Names outside Warrener use your Mac’s DNS servers.',
+  'routeall.badge': 'All traffic via Warrener',
 };
 
 type Key = keyof typeof en;
@@ -161,6 +166,11 @@ const de: Partial<Record<Key, string>> = {
   'settings.dashboard': 'Dashboard öffnen',
   'settings.signout': 'Dieses Gerät abmelden',
   'session.ring': 'Session: noch {left}',
+  'routeall.label': 'Gesamten Datenverkehr über Warrener leiten',
+  'routeall.hint': 'Ihr lokales Netzwerk bleibt erreichbar.',
+  'routeall.denied': 'Ihr Administrator hat den Internetzugang über Warrener nicht freigegeben.',
+  'routeall.macos': 'Namen außerhalb von Warrener nutzen die DNS-Server Ihres Mac.',
+  'routeall.badge': 'Gesamter Datenverkehr über Warrener',
 };
 
 const lang = (new URLSearchParams(location.search).get('lang') ?? navigator.language ?? 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
