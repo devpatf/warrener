@@ -236,3 +236,72 @@ describe('policy tester', () => {
     expect(r.reason).toMatch(/not active/);
   });
 });
+
+describe('internet selector', () => {
+  const withInternet = () => {
+    const s = fixture();
+    s.policies.push({
+      id: 'pol-web',
+      name: 'admins-internet',
+      enabled: true,
+      sources: [{ type: 'group', id: IDS.admins }],
+      destinations: [{ type: 'internet' }],
+      services: [{ protocol: 'any' }],
+    });
+    return s;
+  };
+
+  it('resolves to public IPv4 and global IPv6 without private, overlay or routed space', () => {
+    const r = sel({ type: 'internet' }).map(cidrOf);
+    const has = (a: string) => r.some((c) => contains(c, cidrOf(a)));
+    for (const a of ['1.1.1.1/32', '8.8.8.8/32', '203.0.113.7/32', '2001:4860:4860::8888/128']) expect(has(a)).toBe(true);
+    for (const a of ['10.1.2.3/32', '172.16.0.1/32', '192.168.1.20/32', '100.64.1.1/32', '127.0.0.1/32', '169.254.1.1/32', '224.0.0.1/32', '255.255.255.255/32', 'fd3a:12:34:101::1/128', 'fe80::1/128'])
+      expect(has(a)).toBe(false);
+  });
+
+  it('leaves out a public network and approved routes', () => {
+    const s = fixture();
+    s.routes[0] = { ...s.routes[0], cidr: '198.51.100.0/24' };
+    const r = sel({ type: 'internet' }, s).map(cidrOf);
+    expect(r.some((c) => contains(c, cidrOf('198.51.100.9/32')))).toBe(false);
+    expect(r.some((c) => contains(c, cidrOf('198.51.101.9/32')))).toBe(true);
+  });
+
+  it('becomes a gateway rule and flags the peers that may use it, but stays out of AllowedIPs', () => {
+    const s = withInternet();
+    const o = compile(s);
+    const rule = o.rules.find((r) => r.name === 'admins-internet')!;
+    expect(rule.src4).toEqual(['100.64.1.1/32']);
+    expect(rule.dst4).toContain('8.0.0.0/7');
+    expect(rule.dst6).toEqual(['2000::/3']);
+    expect(o.internet).toBe(true);
+    expect(o.internetByPeer).toEqual({ [IDS.aliceLaptop]: true });
+    expect(o.allowedIpsByPeer[IDS.aliceLaptop]).toEqual(compile(fixture()).allowedIpsByPeer[IDS.aliceLaptop]);
+  });
+
+  it('is off without an active source', () => {
+    const s = withInternet();
+    s.policies[s.policies.length - 1].sources = [{ type: 'user', id: IDS.carol }]; // disabled user
+    const o = compile(s);
+    expect(o.internet).toBe(false);
+    expect(o.internetByPeer).toEqual({});
+  });
+
+  it('mixed destinations: the overlay part still lands in AllowedIPs', () => {
+    const s = withInternet();
+    s.policies = s.policies.filter((p) => p.id !== 'pol-net'); // home → lab would cover labbox already
+    s.policies[s.policies.length - 1].destinations = [{ type: 'internet' }, { type: 'peer', id: IDS.labbox }];
+    const o = compile(s);
+    expect(o.allowedIpsByPeer[IDS.aliceLaptop]).toContain('100.65.2.1/32');
+    expect(o.allowedIpsByPeer[IDS.aliceLaptop].some((c) => c.startsWith('8.'))).toBe(false);
+  });
+
+  it('the tester allows a public address for the source and nothing private', () => {
+    const s = withInternet();
+    const ok = testConnection(s, { peerId: IDS.aliceLaptop }, { cidr: '1.1.1.1/32' }, 'tcp', 443);
+    expect(ok.allowed).toBe(true);
+    expect(ok.matched.map((m) => m.name)).toEqual(['admins-internet']);
+    expect(testConnection(s, { peerId: IDS.aliceLaptop }, { cidr: '10.9.9.9/32' }, 'tcp', 443).allowed).toBe(false);
+    expect(testConnection(s, { peerId: IDS.cobalt }, { cidr: '1.1.1.1/32' }, 'tcp', 443).allowed).toBe(false);
+  });
+});

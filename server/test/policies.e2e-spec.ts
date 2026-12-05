@@ -96,6 +96,18 @@ describe('policies and policy tester (e2e)', () => {
     const t = await test({ from: { peerId: d.body.peerId }, to: { peerId: db1.peerId }, protocol: 'tcp', port: 22 });
     expect(t.body.allowed).toBe(true);
     expect(router.ipv4).toBeDefined();
+    expect(pm.body.map.internet).toBe(false);
+
+    // internet: destinations only; the device learns it may route all traffic, AllowedIPs stay the overlay.
+    const web = { name: 'admins-internet', sources: [{ type: 'group', id: adminsGroup }], destinations: [{ type: 'internet' }], services: [{ protocol: 'any' }] };
+    await admin.post('/api/v1/policies').send({ ...web, name: 'bad', sources: [{ type: 'internet' }] }).expect(400);
+    await admin.post('/api/v1/policies').send({ ...web, destinations: [{ type: 'internet', value: 'x' }] }).expect(400);
+    await admin.post('/api/v1/policies').send(web).expect(201);
+    const pm2 = await request(app.getHttpServer()).get('/api/agent/v1/netmap').set('Authorization', `Bearer ${d.body.token}`).expect(200);
+    expect(pm2.body.map.internet).toBe(true);
+    expect(pm2.body.map.gateway.allowedIPs).toEqual(pm.body.map.gateway.allowedIPs);
+    const out = await test({ from: { peerId: d.body.peerId }, to: { cidr: '1.1.1.1' }, protocol: 'tcp', port: 443 });
+    expect(out.body).toMatchObject({ allowed: true, matched: [{ name: 'admins-internet' }], path: { to: { label: '1.1.1.1/32 (internet)' } } });
   });
 
   it('streams SSE events (revision, audit) to admins', async () => {

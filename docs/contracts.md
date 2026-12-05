@@ -77,7 +77,8 @@ type Selector =
   | { type: 'any' }
   | { type: 'user'; id: string } | { type: 'group'; id: string } | { type: 'peer'; id: string }
   | { type: 'tag'; value: string } | { type: 'segment'; id: string } | { type: 'network'; id: string }
-  | { type: 'route'; id: string } | { type: 'cidr'; value: string };
+  | { type: 'route'; id: string } | { type: 'cidr'; value: string }
+  | { type: 'internet' };        // destinations only (§6): the public internet through the gateway
 type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
 interface Policy { id: string; name: string; description?: string; enabled: boolean;
   sources: Selector[]; destinations: Selector[]; services: Service[];
@@ -298,7 +299,8 @@ PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) 
                  "allowedIPs": ["100.64.0.1/32", "fd3a:12:34:100::1/128", "100.64.2.0/24", "192.168.1.20/32"] } | null,  // null: no gateway enrolled yet
   "dns":       { "servers": ["100.64.0.1", "fd3a:12:34:100::1"], "searchDomains": ["home.warrener.internal"] } | null,
   "routes":    { "advertise": [ { "cidr": "192.168.1.0/24", "mode": "masquerade", "status": "approved" } ] },
-  "expiresAt": "2026-11-22T08:00:00Z" | null
+  "expiresAt": "2026-11-22T08:00:00Z" | null,
+  "internet":  false   // a policy with destination `internet` has this peer as a source (absent = false)
 }
 ```
 Agent behaviour: create/update interface (named by the agent's instance — `wrn0` or `wrn-<instance>`, §5; the map's
@@ -306,6 +308,31 @@ Agent behaviour: create/update interface (named by the agent's instance — `wrn
 add kernel routes for every `allowedIPs` entry via the interface (skip entries that overlap a directly connected
 local subnet unless `--accept-local-overlap`), configure split DNS via systemd-resolved if present, and for
 approved advertised routes enable forwarding (+ masquerade for mode `masquerade`, nft table `inet warrener_router`).
+
+**Routing all traffic** (devices and machines; the user's choice, `routeAll` in §5, kept in the agent's state). Only
+while the map says `internet: true` — otherwise the tunnel stays split and the status says why. Then the gateway
+peer's `allowedIPs` become `0.0.0.0/0, ::/0`, the routes for the map's `allowedIPs` stay as they are, and the default
+route goes through the tunnel without capturing the tunnel's own UDP packets to the gateway or the directly connected
+LANs (those stay reachable):
+
+- **Linux:** like wg-quick: the WireGuard device gets fwmark `M`, table `M` holds `default dev wrn0` (v4 and v6), rules
+  `lookup main suppress_prefixlength 0` and `not fwmark M lookup M` (priorities `P`, `P+1`); `M` = `0x57520000 |
+  (fnv32a(interface) & 0xffff)`, `P` = `5200 + fnv32a(interface) % 400 * 2`. nft table `inet warrener_exit`
+  (`…_<instance>`) restores the mark on the encrypted UDP replies (`meta mark set ct mark` / `ct mark set meta mark`)
+  and drops packets for the tunnel addresses that arrive on other interfaces; `net.ipv4.conf.all.src_valid_mark=1`
+  so strict reverse-path filtering accepts the replies. systemd-resolved: routing domain `~.` and `default-route
+  true`, so every name goes to the map's DNS servers. The agent's own connections to the server carry fwmark `M`
+  and keep using the uplink.
+- **Windows:** routes `0.0.0.0/0`, `::/0` on the adapter with interface metric 0; wireguard-go's socket is bound to the
+  interface of the best other default route (followed on route changes). NRPT: an extra rule for `.` (every name) to
+  the map's DNS servers.
+- **Windows and macOS:** the agent's own connections to the server go through the tunnel, so the server must be
+  reachable from the gateway (a public URL, or the gateway's host).
+- **macOS:** routes `0.0.0.0/1`, `128.0.0.0/1`, `::/1`, `8000::/1` through the utun, a host route to the gateway's
+  endpoint via the current default router (followed on network changes, checked every 5 s). DNS is not changed:
+  names outside the overlay zones keep using the system's resolvers.
+- **Android:** the VPN routes the public address space (`0.0.0.0/0` without the ranges of §6 `internet`, and `2000::/3`)
+  plus the map's `allowedIPs`, so the LAN stays local; *Use Warrener DNS* sends every query to the gateway.
 
 ### GatewayMap
 ```jsonc
@@ -317,6 +344,7 @@ approved advertised routes enable forwarding (+ masquerade for mode `masquerade`
                "allowedIPs": ["100.64.1.7/32", "fd3a:12:34:100::7/128", "192.168.1.0/24"],
                "expiresAt": null } ],
   "firewall": {
+    "internet": false,   // some rule has destination `internet` (absent = false)
     "rules": [ { "policyId": "…", "name": "admins-ssh",
                  "src4": ["100.64.1.0/24"], "src6": ["fd3a:12:34:101::/64"],
                  "dst4": ["100.64.2.10/32"], "dst6": ["fd3a:12:34:102::a/128"],
@@ -332,12 +360,18 @@ approved advertised routes enable forwarding (+ masquerade for mode `masquerade`
 Gateway behaviour: interface + peers (prune peers whose `expiresAt` passed, even offline), `net.ipv4.ip_forward=1`,
 `net.ipv6.conf.all.forwarding=1`, nft table `inet warrener` exactly as in spec §6 (atomic replace; only touches its own
 table; per-rule named counters `pol_<policyId-without-dashes>` reported as `policyCounters`), DNS responder on
-`dns.listen` port 53 (UDP+TCP), forwarding unknown names upstream.
+`dns.listen` port 53 (UDP+TCP), forwarding unknown names upstream. With `firewall.internet` the forward chain also
+accepts `oifname wrn0 ct state established,related` (replies from the internet) and nft chain `postrouting` (nat,
+priority srcnat) masquerades `iifname wrn0 oifname != wrn0`: traffic the policies let out to the internet leaves with
+the gateway host's address. The input chain then also hands traffic from `wrn0` to the host's other addresses
+(everything but its overlay addresses) to the policies, so a server on the same host stays reachable at its public
+address for peers that route all traffic.
 
 Host firewall compatibility (gateway and subnet router): when the host's iptables `FORWARD` chain drops by
 default (Docker's `-P FORWARD DROP`, ufw), the agent inserts accept rules commented `warrener` — into
 `DOCKER-USER` if it exists, else at the top of `FORWARD`, for iptables and ip6tables — and removes them on
-teardown: gateway `-i wrn0 -o wrn0 -j ACCEPT`; router `-i wrn0 -d <approved route> -j ACCEPT` per route and
+teardown: gateway `-i wrn0 -o wrn0 -j ACCEPT` (with `firewall.internet` also `-i wrn0 ! -o wrn0 -j ACCEPT` and
+`-o wrn0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`); router `-i wrn0 -d <approved route> -j ACCEPT` per route and
 `-o wrn0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`. Policy enforcement stays in `inet warrener`.
 Without iptables, or with policy `ACCEPT` and no `DOCKER-USER`, nothing is touched.
 
@@ -352,12 +386,17 @@ HTTP/1.1 over the unix socket `/run/warrener/wrn.sock` (mode 0660, group `warren
 GET  /v1/status → { state: "unconfigured"|"logged_out"|"disconnected"|"connecting"|"connected"|"expired"|"error",
                     mode: "device"|"machine"|"gateway", serverUrl?, peer?: { id, name, ipv4, ipv6, dnsName },
                     network?: { id, name }, gateway?: { endpoint, lastHandshake?, rxBytes, txBytes },
-                    expiresAt?, autoRenew?: boolean, error?, version }
+                    expiresAt?, autoRenew?: boolean, error?, version,
+                    routeAll?: boolean,          // the user's choice: route all traffic through Warrener
+                    routeAllAllowed?: boolean,   // the current map says internet: true
+                    routeAllActive?: boolean }   // both, and the default route is in place
 POST /v1/device/session { serverUrl, accessToken, refreshToken, networkId? }   // after login in CLI/desktop
 POST /v1/up   { networkId? }       POST /v1/down       POST /v1/logout
 POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes?, routeMode?: "masquerade"|"routed",
                           force?: boolean }   (root only via SO_PEERCRED uid 0)
      // already enrolled with this server and !force → only updates advertised routes (PUT /routes) and comes up
+POST /v1/route-all { enabled: boolean }   // routing all traffic on/off (kept across restarts and sessions;
+                                          // device mode: socket users; machine: root; gateway: 409 WRONG_MODE)
 GET  /v1/networks   → { items: { id, name, color }[] }        (joinable, proxied with the user's token)
 GET  /v1/resources  → same as GET /api/v1/me/resources
 GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on every change
@@ -436,6 +475,11 @@ Decisions the server made where the sections above were open; clients can rely o
 - **Selectors:** `network`/`segment` resolve to their prefixes (v4+v6); `any` to all active peers plus all approved
   routes of active routers; `user`/`group` to active, non-expired devices of active users; `tag` to active machines;
   `cidr` must lie inside an approved route (checked on save → 400 `CIDR_NOT_IN_ROUTE`, and at compile time).
+  `internet` (destinations only; in sources → 400) is `0.0.0.0/0` without `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`,
+  `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `240.0.0.0/4`, plus `2000::/3`,
+  minus every overlay network and approved route. It is enforced at the gateway like any destination but never added
+  to a peer's `allowedIPs`; a peer covered by a source of such a rule gets `internet: true` in its PeerMap and the
+  gateway `firewall.internet: true`.
 - **GatewayMap `firewall.rules`** contain only enabled policies where at least one family has both a source and a
   destination. A family whose `src*` or `dst*` array is empty must be skipped for that rule. Rules are sorted by
   policy name; set entries are aggregated CIDRs (host routes as `/32` / `/128`).

@@ -30,6 +30,16 @@ describe('PeerMap', () => {
     expect(m.dns).toEqual({ servers: ['100.64.0.1', 'fd3a:12:34:100::1'], searchDomains: ['home.warrener.internal'] });
     expect(m.expiresAt).toBe('2026-11-22T00:00:00.000Z');
     expect(m.routes.advertise).toEqual([]);
+    expect(m.internet).toBe(false);
+  });
+  it('internet: true when a policy lets the peer reach the internet', () => {
+    const s = fixture();
+    s.policies.push({ id: 'pol-web', name: 'web', enabled: true, sources: [{ type: 'user', id: IDS.alice }], destinations: [{ type: 'internet' }], services: [{ protocol: 'tcp', ports: '80,443' }] });
+    const c = compile(s);
+    expect(buildPeerMap(s, c, IDS.aliceLaptop)!.internet).toBe(true);
+    expect(buildPeerMap(s, c, IDS.cobalt)!.internet).toBe(false);
+    expect(buildGatewayMap(s, c, IDS.gw)!.firewall.internet).toBe(true);
+    expect(buildGatewayMap(fixture(), compile(fixture()), IDS.gw)!.firewall.internet).toBe(false);
   });
   it('router map lists advertised routes with status', () => {
     const m = buildPeerMap(snap, compiled, IDS.router)!;

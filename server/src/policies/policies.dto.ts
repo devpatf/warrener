@@ -29,6 +29,8 @@ export function selectorError(s: unknown): string | null {
     case 'cidr':
       if (typeof o.value !== 'string' || !isCanonicalCidr(o.value)) return 'cidr selector needs a canonical CIDR value';
       return keys.length === 2 ? null : 'cidr selector takes only {type, value}';
+    case 'internet':
+      return keys.length === 1 ? null : 'internet selector takes no other keys';
     default:
       return `unknown selector type ${String(o.type)}`;
   }
@@ -66,6 +68,12 @@ function listOf(name: string, check: (v: unknown) => string | null, allowEmpty: 
     });
 }
 export const IsSelectorList = listOf('isSelectorList', selectorError, false);
+/** Sources: every selector but `internet` (the internet only ever is a destination). */
+export const IsSourceList = listOf(
+  'isSourceList',
+  (s) => (s && typeof s === 'object' && (s as { type?: unknown }).type === 'internet' ? 'internet can only be a destination' : selectorError(s)),
+  false,
+);
 export const IsServiceList = listOf('isServiceList', serviceError, false);
 
 const POLICY_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
@@ -74,7 +82,7 @@ export class PolicyInputDto {
   @Matches(POLICY_NAME, { message: 'name must be 1-100 chars of letters, digits, space, _ . : -' }) name: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional() @IsBoolean() enabled?: boolean;
-  @IsSelectorList() sources: Selector[];
+  @IsSourceList() sources: Selector[];
   @IsSelectorList() destinations: Selector[];
   @IsServiceList() services: Service[];
 }
@@ -83,7 +91,7 @@ export class PatchPolicyDto {
   @IsOptional() @Matches(POLICY_NAME) name?: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional() @IsBoolean() enabled?: boolean;
-  @IsOptional() @IsSelectorList() sources?: Selector[];
+  @IsOptional() @IsSourceList() sources?: Selector[];
   @IsOptional() @IsSelectorList() destinations?: Selector[];
   @IsOptional() @IsServiceList() services?: Service[];
 }

@@ -43,6 +43,34 @@ export function context(snap: Snapshot): CompileContext {
 
 const peerPrefixes = (p: SnapPeer): Cidr[] => [cidrOf(`${p.ipv4}/32`), cidrOf(`${p.ipv6}/128`)];
 
+/** Address space that is never "internet": this host, private, shared (CGNAT), link-local, multicast, reserved. */
+export const NON_INTERNET_V4 = [
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '127.0.0.0/8',
+  '169.254.0.0/16',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '224.0.0.0/4',
+  '240.0.0.0/4',
+];
+/** Global unicast IPv6. */
+export const INTERNET_V6 = '2000::/3';
+
+/**
+ * The `internet` selector: public IPv4 (everything but NON_INTERNET_V4) and global unicast IPv6, minus the overlay
+ * networks and approved routes (those stay governed by their own selectors).
+ */
+export function internetPrefixes(ctx: CompileContext): Cidr[] {
+  const remove = [
+    ...NON_INTERNET_V4.map(cidrOf),
+    ...ctx.snap.networks.flatMap((n) => [cidrOf(n.ipv4Cidr), cidrOf(n.ipv6Cidr)]),
+    ...ctx.liveRoutes.map((r) => cidrOf(r.cidr)),
+  ];
+  return subtract([cidrOf('0.0.0.0/0'), cidrOf(INTERNET_V6)], remove);
+}
+
 /** Resolves one selector to the prefixes it stands for (both families). */
 export function resolveSelector(sel: Selector, ctx: CompileContext): Cidr[] {
   const { snap } = ctx;
@@ -79,6 +107,8 @@ export function resolveSelector(sel: Selector, ctx: CompileContext): Cidr[] {
       // Only valid inside an approved route.
       return ctx.liveRoutes.some((r) => contains(cidrOf(r.cidr), c)) ? [c] : [];
     }
+    case 'internet':
+      return internetPrefixes(ctx);
     default:
       return [];
   }
@@ -118,32 +148,44 @@ export function compile(snap: Snapshot): CompiledRuleset {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
 
   const explain: CompiledRule[] = [];
-  const resolved: { src: Cidr[]; dst: Cidr[] }[] = [];
+  // dst: the overlay destinations only. The internet is not routed into a tunnel by default (the device opts in to
+  // routing all traffic, PeerMap `internet`), so it never lands in AllowedIPs.
+  const resolved: { src: Cidr[]; dst: Cidr[]; internet: boolean }[] = [];
+  const internetRules = new Set<string>();
   for (const p of policies) {
     const src = aggregate(p.sources.flatMap((s) => resolveSelector(s, ctx)));
-    const dst = aggregate(p.destinations.flatMap((s) => resolveSelector(s, ctx)));
+    const internet = p.destinations.some((s) => s.type === 'internet');
+    const overlayDst = aggregate(p.destinations.filter((s) => s.type !== 'internet').flatMap((s) => resolveSelector(s, ctx)));
+    const dst = internet ? aggregate([...overlayDst, ...internetPrefixes(ctx)]) : overlayDst;
     const s = split(src);
     const d = split(dst);
     explain.push({ policyId: p.id, name: p.name, src4: s.v4, src6: s.v6, dst4: d.v4, dst6: d.v6, services: normalizeServices(p.services) });
-    resolved.push({ src, dst });
+    resolved.push({ src, dst: overlayDst, internet: internet && src.length > 0 });
+    if (internet) internetRules.add(p.id);
   }
   const rules = explain.filter((r) => (r.src4.length && r.dst4.length) || (r.src6.length && r.dst6.length));
+  const internet = rules.some((r) => internetRules.has(r.policyId));
 
   // AllowedIPs: for every rule where the peer (or one of its approved routes)
   // is a source, add the destinations, and vice versa (WireGuard checks the
   // source of incoming packets against AllowedIPs too).
   const allowedIpsByPeer: Record<string, string[]> = {};
+  const internetByPeer: Record<string, boolean> = {};
   const netById = new Map(snap.networks.map((n) => [n.id, n]));
   for (const peer of [...ctx.activePeers].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const ownRoutes = ctx.liveRoutes.filter((r) => r.peerId === peer.id).map((r) => cidrOf(r.cidr));
     const own = [...peerPrefixes(peer), ...ownRoutes];
     const counterparts: Cidr[] = [];
+    let mayUseInternet = false;
     for (const r of resolved) {
       const inSrc = own.some((o) => r.src.some((s) => overlaps(o, s)));
       const inDst = own.some((o) => r.dst.some((d) => overlaps(o, d)));
       if (inSrc) counterparts.push(...r.dst);
       if (inDst) counterparts.push(...r.src);
+      // Only the peer's own addresses count: traffic of its routed LAN is not the device's to redirect.
+      if (r.internet && peerPrefixes(peer).some((o) => r.src.some((s) => contains(s, o)))) mayUseInternet = true;
     }
+    if (mayUseInternet) internetByPeer[peer.id] = true;
     const net = netById.get(peer.networkId);
     const gw = net ? [cidrOf(`${gatewayAddress(net.ipv4Cidr)}/32`), cidrOf(`${gatewayAddress(net.ipv6Cidr)}/128`)] : [];
     // A peer is not its own counterpart: remove its host addresses — also from aggregates
@@ -162,5 +204,5 @@ export function compile(snap: Snapshot): CompiledRuleset {
     const result = subtract([...gw, ...others], ownRoutes);
     allowedIpsByPeer[peer.id] = aggregate(result).map(formatCidr);
   }
-  return { rules, allowedIpsByPeer, explain };
+  return { rules, allowedIpsByPeer, explain, internetByPeer, internet };
 }

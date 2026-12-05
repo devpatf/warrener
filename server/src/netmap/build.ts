@@ -15,13 +15,16 @@ export interface PeerMap {
   dns: { servers: string[]; searchDomains: string[] } | null;
   routes: { advertise: { cidr: string; mode: 'masquerade' | 'routed'; status: string }[] };
   expiresAt: string | null;
+  /** A policy lets this peer reach the internet through the gateway; the device may route all traffic there. */
+  internet: boolean;
 }
 
 export interface GatewayMap {
   gateway: { id: string; name: string };
   interface: { name: string; listenPort: number; mtu: number; addresses: string[] };
   peers: { id: string; name: string; publicKey: string; allowedIPs: string[]; expiresAt: string | null }[];
-  firewall: { rules: CompiledRule[] };
+  /** internet: some rule reaches the internet; the gateway masquerades what leaves through other interfaces. */
+  firewall: { rules: CompiledRule[]; internet: boolean };
   dns: {
     listen: string[];
     zones: { zone: string; records: { name: string; type: 'A' | 'AAAA' | 'CNAME'; value: string }[] }[];
@@ -60,6 +63,7 @@ export function buildPeerMap(snap: Snapshot, compiled: CompiledRuleset, peerId: 
         .sort(byStr((r) => r.cidr)),
     },
     expiresAt: peer.expiresAt,
+    internet: compiled.internetByPeer[peer.id] === true,
   };
 }
 
@@ -102,7 +106,7 @@ export function buildGatewayMap(snap: Snapshot, compiled: CompiledRuleset, gatew
     gateway: { id: gw.id, name: gw.name },
     interface: { name: INTERFACE_NAME, listenPort: gw.listenPort, mtu: GATEWAY_MTU, addresses },
     peers,
-    firewall: { rules: compiled.rules },
+    firewall: { rules: compiled.rules, internet: compiled.internet },
     dns: {
       listen: networks.flatMap((n) => [gatewayAddress(n.ipv4Cidr), gatewayAddress(n.ipv6Cidr)]),
       zones,

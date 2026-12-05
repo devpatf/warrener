@@ -7,7 +7,9 @@ export type Selector =
   | { type: 'segment'; id: string }
   | { type: 'network'; id: string }
   | { type: 'route'; id: string }
-  | { type: 'cidr'; value: string };
+  | { type: 'cidr'; value: string }
+  /** Destinations only: the public internet through the gateway (contracts §6). */
+  | { type: 'internet' };
 
 export type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
 
@@ -28,4 +30,8 @@ export interface CompiledRuleset {
   allowedIpsByPeer: Record<string, string[]>;
   /** All enabled policies with their resolved sets (incl. empty ones), for the tester/explain. */
   explain: CompiledRule[];
+  /** Per active peer: a rule with destination `internet` has the peer as a source (PeerMap `internet`). */
+  internetByPeer: Record<string, boolean>;
+  /** Some rule in `rules` has destination `internet`: the gateway masquerades egress (GatewayMap `firewall.internet`). */
+  internet: boolean;
 }

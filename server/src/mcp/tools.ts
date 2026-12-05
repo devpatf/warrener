@@ -122,12 +122,13 @@ const tags = list(name('Tag'), 'Tags (replaces the existing list)');
 const v4 = str('IPv4 CIDR, canonical (e.g. 100.64.0.0/16); allocated automatically when omitted');
 const v6 = str('IPv6 CIDR, canonical (e.g. fd3a:12:34:100::/56); allocated automatically when omitted');
 
-const SELECTOR_TYPES = ['any', 'user', 'group', 'peer', 'segment', 'network', 'route', 'tag', 'cidr'];
+const SELECTOR_TYPES = ['any', 'user', 'group', 'peer', 'segment', 'network', 'route', 'tag', 'cidr', 'internet'];
 const selector: Schema = {
   type: 'object',
   description:
     'Exactly one of: {"type":"any"} | {"type":"user"|"group"|"peer"|"segment"|"network"|"route","id":"<uuid>"} | ' +
-    '{"type":"tag","value":"<tag>"} | {"type":"cidr","value":"<canonical CIDR>"}',
+    '{"type":"tag","value":"<tag>"} | {"type":"cidr","value":"<canonical CIDR>"} | ' +
+    '{"type":"internet"} (destinations only: public internet through the gateway; devices may then route all traffic there)',
   properties: { type: oneOf(SELECTOR_TYPES, 'Selector type'), id: id('Object'), value: str('Tag or CIDR') },
   required: ['type'],
   additionalProperties: false,

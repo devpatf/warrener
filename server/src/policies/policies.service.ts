@@ -11,7 +11,7 @@ import { badRequest, conflict, notFound } from '../common/errors';
 import { iso } from '../common/pagination';
 import { Selector, Service } from './compiler/types';
 import { TestFrom, TestTo, testConnection } from './compiler/explain';
-import { context } from './compiler/compile';
+import { context, internetPrefixes } from './compiler/compile';
 import { ApplyPoliciesDto, PatchPolicyDto, PolicyInputDto, PolicyTestDto } from './policies.dto';
 
 export function toPolicy(p: PolicyRow, hits?: number) {
@@ -221,7 +221,11 @@ export class PoliciesService {
     } else {
       const route = ctx.liveRoutes.find((rt) => contains(cidrOf(rt.cidr), cidrOf(to.cidr)));
       const router = route ? peerById.get(route.peerId) : undefined;
-      toLabel = { label: router ? `${to.cidr} via ${router.name}` : to.cidr, address: to.cidr.replace(/\/(32|128)$/, '') };
+      const internet = !router && internetPrefixes(ctx).some((c) => contains(c, cidrOf(to.cidr)));
+      toLabel = {
+        label: router ? `${to.cidr} via ${router.name}` : internet ? `${to.cidr} (internet)` : to.cidr,
+        address: to.cidr.replace(/\/(32|128)$/, ''),
+      };
     }
     const gw = snap.gateways[0];
     return { ...r, path: { from: fromLabel, gateway: { label: gw?.name ?? 'gateway' }, to: toLabel } };
