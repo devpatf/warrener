@@ -282,12 +282,13 @@ nothing. Images go to GitHub Container Registry (`ghcr.io/devpatf/warrener-*`).
 
 | Workflow | Trigger | What |
 |---|---|---|
-| `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint. Nothing is published if it fails |
+| `release.yml` → `checks` | tag `v*` | calls `ci.yml`: lint, tests (server e2e against a Postgres service), builds of server, web, Go, desktop, deploy lint (without the macOS check: `desktop-macos` builds the same package). Nothing is published if it fails |
 | `release.yml` → `images` | after `checks` | `warrener-server` + `warrener-wrn` for linux/amd64 + linux/arm64: `:<x.y.z>`, `:<x.y>`, `:latest` (pre-releases like `v1.3.0-rc.1` only `:<x.y.z>`) |
 | `release.yml` → `desktop` | after `checks` | Warrener Desktop `.deb`, `.rpm` and binary tarball, natively on amd64 and arm64 runners |
-| `release.yml` → `desktop-macos` | after `checks` | Warrener for macOS installer (universal), on a macOS runner |
+| `release.yml` → `desktop-macos` | after `checks` | Warrener for macOS installer (universal), on a macOS runner. Nothing else waits for it (macOS runners are often short) |
 | `release.yml` → `android` | after `checks` | Warrener for Android APK, signed with the `ANDROID_*` repository secrets (`android/README.md`); without them no APK |
-| `release.yml` → `github-release` | after both | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `warrener-desktop-macos-universal.pkg`, `warrener-android.apk`, `SHA256SUMS` |
+| `release.yml` → `github-release` | after `images`, `desktop`, `android` | GitHub release: `wrn-linux-<arch>`, `wrn-<arch>.deb/.rpm`, `warrener-desktop-<arch>.deb/.rpm`, `warrener-desktop-linux-<arch>.tar.gz`, `warrener-desktop-windows-<arch>-setup.exe` (from the server image), `warrener-android.apk`, `SHA256SUMS` |
+| `release.yml` → `macos-release`, `server-image-macos` | after `desktop-macos` | add `warrener-desktop-macos-universal.pkg` to the release (and `SHA256SUMS`), and rebuild the server image with it in `/downloads` (same tags). If the macOS runner never comes, *Re-run failed jobs* later runs only these |
 | `ci.yml` | by hand (*Actions → ci → Run workflow*) | the checks alone, e.g. before tagging |
 
 No secrets are needed: the workflows push with the job's `GITHUB_TOKEN` (`packages: write`). The packages are

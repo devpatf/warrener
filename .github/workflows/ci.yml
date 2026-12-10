@@ -4,7 +4,17 @@ name: ci
 
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: "run the macOS build check (release.yml skips it, as it builds the macOS package itself)"
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      macos:
+        description: run the macOS build check
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -108,6 +118,7 @@ jobs:
 
   desktop-macos:
     name: desktop macOS (universal app + installer package)
+    if: ${{ inputs.macos }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

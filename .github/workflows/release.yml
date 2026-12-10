@@ -9,6 +9,10 @@
 #                    without them the release ships no APK. The server image serves it from /downloads too.
 #   4. release     — GitHub release with the wrn binaries + packages and the Windows installers (amd64, arm64;
 #                    cross-compiled in the server image, contracts §7), the desktop files and SHA256SUMS
+# macOS runners are often short (jobs wait or are never picked up), so nothing waits for them: images and the
+# release go out without the macOS package; once desktop-macos is done, macos-release adds it to the release and
+# server-image-macos rebuilds the server image with it in /downloads (same tags). If the macOS runner never comes,
+# re-run the failed jobs later — only the macOS part runs again.
 # See deploy/README.md → Releases.
 name: release
 
@@ -26,6 +30,8 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+    with:
+      macos: false   # desktop-macos below builds the same package
 
   version:
     runs-on: ubuntu-latest
@@ -116,7 +122,7 @@ jobs:
           if-no-files-found: error
 
   images:
-    needs: [checks, version, android, desktop-macos]
+    needs: [checks, version, android]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -127,16 +133,12 @@ jobs:
         image: [server, wrn]
     steps:
       - uses: actions/checkout@v4
-      # The signed APK and the macOS package go into the server's /downloads (deploy/release-dist, server.Dockerfile).
+      # The signed APK goes into the server's /downloads (deploy/release-dist, server.Dockerfile); the macOS package
+      # follows with server-image-macos.
       - uses: actions/download-artifact@v4
         if: matrix.image == 'server'
         with:
           name: android
-          path: deploy/release-dist
-      - uses: actions/download-artifact@v4
-        if: matrix.image == 'server'
-        with:
-          name: macos
           path: deploy/release-dist
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -215,8 +217,63 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The server image again, now with the macOS package in /downloads (same tags; everything else is cached).
+  server-image-macos:
+    needs: [version, images, android, desktop-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: deploy/release-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: deploy/release-dist
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tags
+        env:
+          P: ${{ needs.version.outputs.prefix }}-server
+          V: ${{ needs.version.outputs.version }}
+          M: ${{ needs.version.outputs.minor }}
+          PRE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          {
+            echo "list<<EOF"
+            echo "$P:$V"
+            if [ "$PRE" = false ]; then echo "$P:$M"; echo "$P:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/server.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          provenance: false
+          push: true
+          cache-from: type=gha,scope=server
+          tags: ${{ steps.tags.outputs.list }}
+
   github-release:
-    needs: [version, images, desktop, android, desktop-macos]
+    needs: [version, images, desktop, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -252,10 +309,6 @@ jobs:
           path: android-dist
       - name: Android APK
         run: cp android-dist/*.apk dist/ 2>/dev/null || echo "no signed APK in this release"
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos
-          path: dist
       - name: checksums
         run: cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: create release
@@ -287,3 +340,24 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
           fi
+
+  # The macOS package joins the release whenever its runner got to it.
+  macos-release:
+    needs: [github-release, desktop-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: upload the package and extend SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output SHA256SUMS.old
+          grep -v ' warrener-desktop-macos-' SHA256SUMS.old > SHA256SUMS || true
+          sha256sum -- *.pkg >> SHA256SUMS && rm SHA256SUMS.old && cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" -- *.pkg SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
