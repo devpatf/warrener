@@ -297,6 +297,9 @@ func (d *Daemon) applyFullTunnel(ctx context.Context, ft wg.FullTunnel, iface st
 		return nil // nothing to undo; don't list rules on every map
 	}
 	var errs []error
+	if on {
+		wg.SetTransportMarking(true) // before the default route moves: the daemon's own connections keep the uplink
+	}
 	if err := ft.SetFullTunnel(iface, wg.FullTunnelConfig{On: on, Endpoint: endpoint, IPv6: !v4only}); err != nil {
 		errs = append(errs, fmt.Errorf("route all traffic: %w", err))
 	}
@@ -332,6 +335,7 @@ func (d *Daemon) applyFullTunnel(ctx context.Context, ft wg.FullTunnel, iface st
 	d.rt.fullTunnelChecked = true
 	d.rt.exitTable = table
 	d.mu.Unlock()
+	wg.SetTransportMarking(on) // on even after a partial failure: some of the full tunnel may be in place
 	if on != was && err == nil {
 		if on {
 			d.log.Info("routing all traffic through the tunnel", "iface", iface, "endpoint", endpoint)
@@ -485,6 +489,7 @@ func (d *Daemon) teardown(ctx context.Context) {
 			d.log.Warn("remove full-tunnel routing", "err", err)
 		}
 	}
+	wg.SetTransportMarking(false)
 	if exitTable {
 		if err := d.deps.NFT.Apply(ctx, nft.RenderDelete(d.opt.Instance.ExitTable())); err != nil {
 			d.log.Warn("remove nft table", "err", err)

@@ -196,18 +196,23 @@ func containsPrefix(ps []netip.Prefix, p netip.Prefix) bool {
 	return false
 }
 
-// MarkDefaultTransport makes every connection of http.DefaultTransport carry fwmark mark, so the
-// `not fwmark M lookup M` rule of a full tunnel sends it through the main table (the host's uplink).
+// MarkDefaultTransport makes connections of http.DefaultTransport carry fwmark mark while SetTransportMarking is on,
+// so the `not fwmark M lookup M` rule of a full tunnel sends them through the main table (the host's uplink).
 func MarkDefaultTransport(mark uint32) {
 	t, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return
 	}
+	transportMarkWant.Store(mark)
 	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second,
 		Control: func(_, _ string, c syscall.RawConn) error {
+			m := transportMark.Load()
+			if m == 0 {
+				return nil
+			}
 			var serr error
 			if err := c.Control(func(fd uintptr) {
-				serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(mark))
+				serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(m))
 			}); err != nil {
 				return err
 			}

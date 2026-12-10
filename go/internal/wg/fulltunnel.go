@@ -2,8 +2,29 @@ package wg
 
 import (
 	"hash/fnv"
+	"net/http"
 	"net/netip"
+	"sync/atomic"
 )
+
+// transportMark is the fwmark http.DefaultTransport's connections carry (MarkDefaultTransport, Linux); 0 = none.
+// It is set only while a full tunnel is on: other software on the host may route marked packets its own way
+// (a transparent proxy matching single mark bits, for example), so the daemon's connections stay unmarked otherwise.
+var transportMark, transportMarkWant atomic.Uint32
+
+// SetTransportMarking switches the marking of the daemon's own connections on (while routing all traffic) or off.
+// Idle connections are closed on a change, so none keeps a path chosen under the other setting.
+func SetTransportMarking(on bool) {
+	var m uint32
+	if on {
+		m = transportMarkWant.Load()
+	}
+	if transportMark.Swap(m) != m {
+		if t, ok := http.DefaultTransport.(*http.Transport); ok {
+			t.CloseIdleConnections()
+		}
+	}
+}
 
 // FullTunnel is implemented by a Host that can route all traffic through the tunnel (contracts §4, Routing all
 // traffic): the default route goes through name while the tunnel's own UDP packets to the gateway keep using the
