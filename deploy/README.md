@@ -159,6 +159,40 @@ Inside the gateway container (own network namespace) nothing of this is needed.
 
 Nothing is reachable until a **policy** allows it (default deny): Dashboard → *Access*.
 
+### Exit nodes
+
+An exit node is a Linux machine whose own uplink (a second ISP, a host behind a commercial VPN, …) people can use
+as their way to the internet, instead of the gateway's. The gateway sends the chosen traffic to it through a GRE
+tunnel inside the WireGuard overlay, so people's devices only ever talk to the gateway.
+
+1. On the machine (enrolled as in step 4; the `wrn` version must know exit nodes):
+
+   ```bash
+   sudo wrn up --advertise-exit --exit-egress vpn0   # vpn0: the only interface exit traffic may leave through
+   ```
+
+   Without `--exit-egress` any interface but the tunnels is used. With it, the exit node **fails closed**: while
+   that interface is down, the traffic is rejected and never leaks through the host's other uplink. `wrn status`
+   shows the approval and whether the egress is up. `--advertise-exit=false` withdraws the offer.
+2. Dashboard → **Exit nodes** → *Approve* (or `wrn exit-node approve <machine>`).
+3. Create an **exit profile**: ordered rules *services → exit node or gateway*, first match wins, traffic no rule
+   matches leaves through the gateway's uplink; optionally resolve DNS names through the exit node:
+
+   ```bash
+   wrn exit-profile set web-via-cobalt --rule tcp:80,tcp:443,udp:443=cobalt --dns-via cobalt \
+     --description "Web through cobalt"
+   wrn exit-profile set all-via-cobalt --rule any=cobalt --dns-via cobalt
+   ```
+4. Allow it with a policy whose destination is *internet via the exit node* (*Access* → *Way out*, or in YAML
+   `to: [internet:cobalt]`). Every profile whose exit nodes a person may use is offered to them.
+5. People choose the profile as their *way out* in Warrener Desktop, on Android or with
+   `wrn route-all on --via web-via-cobalt` (`--via gateway` switches back).
+
+Requirements: the `ip_gre` kernel module on the gateway's host and on the exit node (loaded on demand); a host
+firewall on the exit node must let GRE (IP protocol 47) in on the WireGuard interface. Policy-routing VPN clients
+on the exit node are handled (Warrener keeps its tunnel addresses in the main routing table, rule priority 5).
+Exit nodes work with IPv4 and IPv6; traffic is masqueraded at the gateway and again at the exit node.
+
 ## 5. Connect a person
 
 1. Create the user (Dashboard → *Users*) or let them sign in via OIDC. Allow them in the network

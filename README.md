@@ -18,6 +18,10 @@ may reach what — enforced at the gateway, default deny.
 - **Policy** — `source → destination : services`. Sources/destinations can be users, groups, peers, tags, segments, networks or routes.
   The destination `internet` lets the sources use the gateway as their way to the internet: people can then switch on
   *Route all traffic through Warrener* in Warrener Desktop, on Android or with `wrn route-all on`.
+- **Exit node** — a Linux machine that offers its own uplink (for example a host behind a VPN) as another way out to
+  the internet. Admins approve it and define **exit profiles** (e.g. *web through exit node A*: tcp 80/443 and
+  udp 443 leave there, the rest through the gateway). A policy `internet via <exit node>` decides who may use it;
+  people pick the profile as their *way out* when they route all traffic.
 
 ## Quickstart (production)
 

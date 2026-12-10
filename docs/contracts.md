@@ -449,7 +449,8 @@ address for peers that route all traffic.
 `local4` peer `peer4` and `local6` peer `peer6`), routing table `0x57580000 + slot` with `default dev wrx<slot>`
 (v4 and v6), rules `fwmark 0x57580000/0xffffff00 lookup main suppress_prefixlength 0` (priority 5100) and
 `fwmark 0x57580000+slot lookup 0x57580000+slot` (5101); devices, tables and rules of nodes no longer listed are
-removed. nft `inet warrener` additionally:
+removed. The suppress rule keeps destinations the gateway has a more specific route to (its own networks, the
+overlay) at the gateway, even when steered. nft `inet warrener` additionally:
 - sets `exit_inet4`/`exit_inet6` (`exits.internet*`) and per profile `x<n>_src4`/`x<n>_src6`;
 - chain `steer` (prerouting, priority mangle): `iifname "wrx*" meta mark set ct mark`; from the tunnel interface,
   connections with a mark in `0x57580000/0xffffff00` keep it (`meta mark set ct mark`), other non-new ones are left
