@@ -133,6 +133,45 @@ once    "m1: wrn route-all off" x labedge m1 wrn route-all off
 check   "m1: policy routing removed" bash -c "! ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 ip rule' | grep -q fwmark"
 blocked "m1 → internet host not routed any more" x labedge m1 curl -fsS -m 3 "http://$INET4/"
 
+section "exit node (exit1 on labhub behind a policy-routing VPN; profile web-via-exit1: tcp 80 → exit1, DNS via exit1)"
+XINET4=203.0.113.10; XINET6=2001:db8:113::10   # reachable only through exit1's VPN, not from the gateway
+EXIT_DEV=$(x labhub exit sh -c "ip -o -4 addr show | awk '\$4 ~ /^203\\.0\\.113\\./ {print \$2; exit}'")
+xs() { x labhub exit wrn status --json | jq -e "$1"; }
+gw_sh() { ssh -o BatchMode=yes "$LABHUB" "cd $REMOTE_DIR/labhub && $DC exec -T gateway sh -c $(printf %q "$1")"; }
+ex_sh() { ssh -o BatchMode=yes "$LABHUB" "cd $REMOTE_DIR/labhub && $DC exec -T exit sh -c $(printf %q "$1")"; }
+check   "exit1: connected, exit node approved, egress $EXIT_DEV up" xs '.state=="connected" and .exitNode.status=="approved" and .exitNode.egressUp==true'
+check   "exit1: GRE device wrxe0 towards the gateway" x labhub exit ip -d link show wrxe0
+once    "exit1: transfer peer and gateway kept out of the VPN table (rule priority 5)" bash -c "[ \"\$(ssh -o BatchMode=yes $LABHUB 'cd $REMOTE_DIR/labhub && $DC exec -T exit ip rule' | grep -c '^5:')\" -ge 2 ]"
+once    "exit1: nft table inet warrener_exitnode (forward only to $EXIT_DEV)" ex_sh "nft list table inet warrener_exitnode | grep -q 'oifname \"$EXIT_DEV\" accept'"
+once    "exit1: DOCKER-USER accepts wrxe0 → $EXIT_DEV (FORWARD DROP host)" ex_sh "iptables -S DOCKER-USER | grep -q -- '-i wrxe0 -o $EXIT_DEV'"
+exit_listed() { api /exit-nodes | jq -e '.items[]|select(.peerName=="exit1")|.online and .egressUp and .status=="approved"'; }
+profile_free() { api /exit-profiles | jq -e '.items[]|select(.name=="web-via-exit1")|.selectedBy==0'; }
+check   "exit node list: online, egress up" exit_listed
+check   "gateway: GRE device wrx<slot> towards exit1" gw_sh "ip -d link show | grep -q 'gre remote'"
+once    "gateway: fwmark rules 5100/5101" gw_sh "ip rule | grep -q '^5100:' && ip rule | grep -q '^5101:'"
+check   "m1: profile web-via-exit1 offered" ra m1 '[.exitProfiles[]?.name]|index("web-via-exit1")!=null'
+once    "m1: wrn route-all on --via web-via-exit1" x labedge m1 wrn route-all on --via web-via-exit1
+check   "m1: route all active with the profile (gateway confirmed the selection)" ra m1 '.routeAllActive==true and .exitProfile!=""'
+check   "gateway: steering chain jumps to the profile" gw_sh "nft list chain inet warrener steer | grep -q 'jump x1'"
+check   "m1 → $XINET4:80 through exit1" body m1 "http://$XINET4/" exit-ok
+check   "m1 → [$XINET6]:80 through exit1 (v6)" body m1 "http://[$XINET6]/" exit-ok
+check   "m1 → a network directly attached to the gateway stays local (suppress_prefixlength 0)" body m1 "http://$INET4/" inet-ok
+check   "m1 → gateway's internet host icmp still via the gateway's uplink (not in the profile)" ping4 m1 "$INET4"
+check   "m1: DNS through exit1 (xinet.exit.test is known only to its resolver)" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 xinet.exit.test A')\" = $XINET4 ]"
+check   "m2 (not routing all traffic): xinet.exit.test unknown at the gateway" bash -c "[ -z \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m2 dig +short @$GW4 xinet.exit.test A')\" ]"
+check   "m1 → m2 tcp/8080 still through the overlay" body m1 "http://$M2_4:8080/" m2-ok
+once    "exit1: VPN interface down" x labhub exit ip link set "$EXIT_DEV" down
+check   "exit1: status egressUp false" xs '.exitNode.egressUp==false'
+blocked "m1 → $XINET4:80 fails closed (no fallback to the gateway's uplink)" x labedge m1 curl -fsS -m 3 "http://$XINET4/"
+once    "exit1: VPN interface up again" x labhub exit lab-vpn.sh
+check   "m1 → $XINET4:80 through exit1 again" body m1 "http://$XINET4/" exit-ok
+once    "m1: wrn route-all --via gateway" x labedge m1 wrn route-all --via gateway
+check   "m1: route all active via the gateway's uplink" ra m1 '.routeAllActive==true and (.exitProfile//"")==""'
+check   "m1 → gateway's internet host tcp/80 via the gateway again" body m1 "http://$INET4/" inet-ok
+blocked "m1 → $XINET4:80 not reachable via the gateway" x labedge m1 curl -fsS -m 3 "http://$XINET4/"
+once    "m1: wrn route-all off" x labedge m1 wrn route-all off
+check   "exit profile selection cleared on the server" profile_free
+
 section "DNS (gateway resolver)"
 check "A    m2.lab.warrener.internal @$GW4" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW4 m2.lab.warrener.internal A')\" = $M2_4 ]"
 check "A    m2.lab.warrener.internal @$GW6 (v6 resolver)" bash -c "[ \"\$(ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T m1 dig +short @$GW6 m2.lab.warrener.internal A')\" = $M2_4 ]"
@@ -155,13 +194,14 @@ once "gateway: wrn0→wrn0 accept in DOCKER-USER (v4)" bash -c "ssh -o BatchMode
 once "gateway: wrn0→wrn0 accept in DOCKER-USER (v6)" bash -c "ssh -o BatchMode=yes $LABHUB 'cd $REMOTE_DIR/labhub && $DC exec -T gateway ip6tables -S DOCKER-USER' | grep -q -- '-i wrn0 -o wrn0 .*warrener.* -j ACCEPT'"
 once "router: accept for 10.201.2.0/24 in DOCKER-USER" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T router iptables -S DOCKER-USER' | grep -q -- '-d 10.201.2.0/24 .*warrener.* -j ACCEPT'"
 once "router: accept for fd00:201:2::/64 in DOCKER-USER (v6)" bash -c "ssh -o BatchMode=yes $LABEDGE 'cd $REMOTE_DIR/labedge && $DC exec -T router ip6tables -S DOCKER-USER' | grep -q -- '-d fd00:201:2::/64 .*warrener.* -j ACCEPT'"
+dropped "m1 → m2 tcp/9090 dropped (fresh drop for the counter; map changes rebuild the table)" m1 "http://$M2_4:9090/"
 once "gateway: inet warrener still drops (policy chain counter > 0)" bash -c "ssh -o BatchMode=yes $LABHUB 'cd $REMOTE_DIR/labhub && $DC exec -T gateway nft list chain inet warrener policies' | grep -E 'counter packets [1-9][0-9]* .* drop'"
 
 section "dashboard API"
 check "overview: ≥5 peers online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '.counts.peersOnline>=5'"
 check "overview: topology shows them online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '[.topology.peers[]|select(.online)]|length>=5'"
 check "overview: gateway online" bash -c "curl -fsS -b $STATE/cookies $SRV/api/v1/overview | jq -e '.gateway.online'"
-for p in client-to-server office-to-lab client-to-lan client-internet; do
+for p in client-to-server office-to-lab client-to-lan client-internet client-internet-via-exit1; do
   check "policy $p has hits (nft counters → /status → /policies)" bash -c "curl -fsS -b $STATE/cookies '$SRV/api/v1/policies' | jq -e '.items[]|select(.name==\"$p\")|(.hits//0)>0'"
 done
 once "policy tester: m1 → m2:8080 allowed" bash -c "adm(){ WARRENER_API_KEY=\$(cat $STATE/api-key) $WRN --server $SRV \"\$@\"; }; adm policy test --from peer:m1 --to m2:8080 | grep -q allowed"

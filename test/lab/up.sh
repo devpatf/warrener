@@ -60,7 +60,7 @@ log "networks, keys (wrn admin CLI against $SRV)"
 adm network create lab --name Lab --color teal
 adm network create office --name Office --color violet --device-session-ttl 5m
 GWK=$(adm key create --kind gateway --name gw1 --json | jq -r .token)
-MK=$(adm key create --network lab --name lab-machines --tags client,server,router --reusable --expires 7d --json | jq -r .token)
+MK=$(adm key create --network lab --name lab-machines --tags client,server,router,exit --reusable --expires 7d --json | jq -r .token)
 echo "$MK" > "$STATE/machine-key"
 
 log "gateway on labhub (enrolls with the wgk_ key)"
@@ -79,6 +79,15 @@ log "approve routes"
 adm route ls
 adm route approve 10.201.2.0/24
 adm route approve fd00:201:2::/64
+
+log "exit node on labhub (behind a simulated policy-routing VPN), approved, exit profile"
+on_labhub "cd $REMOTE_DIR/labhub && $DC --profile gateway up -d exit xinet"
+EXIT_DEV=$(retry 10 x labhub exit lab-vpn.sh && x labhub exit lab-vpn.sh)
+x labhub exit wrn up --server "$SRV" --key "$MK" --name exit1 --tags exit --advertise-exit --exit-egress "$EXIT_DEV" --wait 40s
+retry 15 bash -c "WARRENER_API_KEY=\$(cat $STATE/api-key) $WRN --server $SRV exit-node ls --json | jq -e '.items[]|select(.peerName==\"exit1\")'"
+adm exit-node approve exit1
+adm exit-profile set web-via-exit1 --rule tcp:80=exit1 --dns-via exit1 --description "web through the lab exit node"
+adm exit-profile ls
 
 log "policies (wrn policy apply -f)"
 adm policy apply -f "$LAB_DIR/policies.yaml"

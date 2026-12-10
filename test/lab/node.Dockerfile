@@ -4,5 +4,5 @@
 ARG BASE=warrener/wrn:lab
 FROM ${BASE}
 RUN apk add --no-cache bind-tools busybox-extras curl jq iptables ip6tables iputils-ping
-COPY lab-entry.sh /usr/local/bin/lab-entry.sh
+COPY lab-entry.sh lab-vpn.sh /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/lab-entry.sh"]

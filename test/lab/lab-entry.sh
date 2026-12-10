@@ -11,4 +11,7 @@ if [ "${LAB_DOCKER_FORWARD_DROP:-0}" = 1 ]; then
   done
   echo "lab: simulated Docker host firewall (FORWARD policy DROP, DOCKER-USER chain)"
 fi
+if [ "${LAB_EXIT_VPN:-0}" = 1 ]; then
+  echo "lab: simulated policy-routing VPN on $(/usr/local/bin/lab-vpn.sh)"
+fi
 exec /usr/local/bin/wrn daemon "$@"

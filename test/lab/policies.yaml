@@ -21,3 +21,8 @@ policies:
     from: [tag:client]
     to: [route:10.201.2.0/24, route:fd00:201:2::/64]
     services: [tcp:80, icmp]
+  - name: client-internet-via-exit1
+    description: exit node — machines tagged client may reach the internet through exit1 (profile web-via-exit1)
+    from: [tag:client]
+    to: [internet:exit1]
+    services: [tcp:80]

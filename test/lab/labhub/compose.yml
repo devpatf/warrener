@@ -1,4 +1,5 @@
-# Warrener lab — labhub (LAN IP in LAB_HOST, written to .env by up.sh): server + Postgres + gateway.
+# Warrener lab — labhub (LAN IP in LAB_HOST, written to .env by up.sh): server + Postgres + gateway, and an exit node
+# behind a simulated VPN with its own "internet" host.
 # Lives in /opt/warrener-lab/labhub; driven by test/lab/up.sh. Only TCP 3300 and UDP 51820 are published.
 name: warrener-lab
 
@@ -68,9 +69,50 @@ services:
     networks:
       inet: { ipv4_address: 198.51.100.10, ipv6_address: "2001:db8:100::10" }
 
+  # An exit node (machine with `wrn up --advertise-exit --exit-egress <vpn interface>`). Its uplink is a simulated
+  # policy-routing VPN with a kill switch (lab-vpn.sh) on the "vpn" network; it reaches the gateway like any machine
+  # (LAB_HOST:51820). The gateway steers chosen traffic to it through GRE inside the overlay.
+  exit:
+    image: warrener-lab/node:latest
+    profiles: [gateway]
+    hostname: exit1
+    environment:
+      WARRENER_LOG_LEVEL: debug
+      LAB_EXIT_VPN: "1"
+      LAB_HOST: ${LAB_HOST:-lab-host-unset}
+      LAB_DOCKER_FORWARD_DROP: "1"
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+      net.ipv6.conf.all.disable_ipv6: "0"
+    volumes: ["/var/lib/warrener"]
+    mem_limit: 96m
+    networks:
+      lab: {}
+      vpn: { ipv4_address: 203.0.113.2, ipv6_address: "2001:db8:113::2" }
+
+  # The internet as seen through the exit node's VPN: reachable only from the exit node (not from the gateway).
+  xinet:
+    image: warrener-lab/node:latest
+    profiles: [gateway]
+    hostname: xinet
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /srv && echo exit-ok > /srv/index.html && httpd -f -p 80 -h /srv"]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: "0" }
+    mem_limit: 32m
+    networks:
+      vpn:
+        ipv4_address: 203.0.113.10
+        ipv6_address: "2001:db8:113::10"
+        aliases: [xinet.exit.test]   # a name only the exit node's resolver knows (DNS through the exit node)
+
 networks:
   lab:
     ipam: { config: [{ subnet: 10.200.1.0/24 }] }
+  vpn:
+    internal: true
+    enable_ipv6: true
+    ipam: { config: [{ subnet: 203.0.113.0/24 }, { subnet: "2001:db8:113::/64" }] }
   inet:
     internal: true
     enable_ipv6: true
