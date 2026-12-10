@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"testing"
 
 	mdns "github.com/miekg/dns"
@@ -128,5 +129,47 @@ func TestServeLoopback(t *testing.T) {
 	r, _, err = (&mdns.Client{Net: "tcp"}).Exchange(m, taddr)
 	if err != nil || len(r.Answer) != 1 {
 		t.Fatalf("tcp: %v %v", r, err)
+	}
+}
+
+func TestSteeredUpstream(t *testing.T) {
+	answer := func(ip string) (*mdns.Server, string) {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := &mdns.Server{PacketConn: pc, Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
+			m := new(mdns.Msg)
+			m.SetReply(r)
+			m.Answer = append(m.Answer, &mdns.A{Hdr: mdns.RR_Header{Name: r.Question[0].Name, Rrtype: mdns.TypeA, Class: mdns.ClassINET, Ttl: 5}, A: net.ParseIP(ip)})
+			_ = w.WriteMsg(m)
+		})}
+		go func() { _ = srv.ActivateAndServe() }()
+		return srv, pc.LocalAddr().String()
+	}
+	gw, gwAddr := answer("192.0.2.1")
+	defer gw.Shutdown()
+	exit, exitAddr := answer("192.0.2.2")
+	defer exit.Shutdown()
+
+	s := NewServer(nil)
+	s.Port = 0
+	if err := s.Update(&netmap.GatewayDNS{Upstream: []string{gwAddr},
+		Steer: []netmap.DNSSteer{{Src4: []string{"100.64.1.7/32"}, Src6: []string{"fd3a:12:34:101::7/128"}, Upstream: []string{exitAddr}}}}); err != nil {
+		t.Fatal(err)
+	}
+	req := new(mdns.Msg)
+	req.SetQuestion("example.org.", mdns.TypeA)
+	for _, c := range []struct {
+		client, want string
+	}{{"100.64.1.7", "192.0.2.2"}, {"fd3a:12:34:101::7", "192.0.2.2"}, {"100.64.1.8", "192.0.2.1"}, {"", "192.0.2.1"}} {
+		var a netip.Addr
+		if c.client != "" {
+			a = netip.MustParseAddr(c.client)
+		}
+		r := s.ResolveFrom(context.Background(), req, "udp", a)
+		if len(r.Answer) != 1 || r.Answer[0].(*mdns.A).A.String() != c.want {
+			t.Errorf("client %q: %v, want %s", c.client, r.Answer, c.want)
+		}
 	}
 }

@@ -112,6 +112,9 @@ func (i Instance) RouterTable() string { return routerTable + i.suffix() }
 // ExitTable is the nftables table (family inet) of a peer routing all traffic through the tunnel (Linux).
 func (i Instance) ExitTable() string { return exitTable + i.suffix() }
 
+// ExitNodeTable is the nftables table of an exit node (contracts §4 Exit node).
+func (i Instance) ExitNodeTable() string { return "warrener_exitnode" + i.suffix() }
+
 // Comment tags the iptables compat rules, so an instance only ever removes its own.
 func (i Instance) Comment() string {
 	if i.IsDefault() {

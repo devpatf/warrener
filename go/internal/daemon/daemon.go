@@ -73,7 +73,9 @@ type Deps struct {
 	DNS      DNSServer
 	Resolved SplitDNS
 	IPTables fwcompat.Runner // nil: never touch iptables (tests)
-	Now      func() time.Time
+	// ExitDNS is the exit node's DNS forwarder on its transfer addresses (nil: none).
+	ExitDNS DNSServer
+	Now     func() time.Time
 }
 
 // Daemon is the running agent.
@@ -134,6 +136,15 @@ type rtState struct {
 	fullTunnel        bool
 	fullTunnelChecked bool
 	exitTable         bool
+
+	// Exit nodes: exitNode = this machine's exit-node side is configured; gatewayExits = the gateway has GRE
+	// links to exit nodes; exitSync keeps the server's exit-profile selection in step; exitWithdrawn = PUT /exit
+	// {advertise:false} was sent this session.
+	exitNode        bool
+	exitNodeChecked bool
+	gatewayExits    bool
+	exitSync        exitSync
+	exitWithdrawn   bool
 }
 
 type session struct {
@@ -498,8 +509,16 @@ func (d *Daemon) Status() ipc.Status {
 	}
 	s.AutoRenew = d.renewable(&st, &rt)
 	s.RouteAll = st.RouteAll
-	s.RouteAllAllowed = rt.peerMap != nil && rt.peerMap.Internet
+	s.ExitProfile = st.ExitProfile
+	s.RouteAllAllowed = routeAllAllowed(rt.peerMap, st.ExitProfile)
 	s.RouteAllActive = rt.fullTunnel && running
+	if pm := rt.peerMap; pm != nil {
+		s.InternetAllowed = pm.Internet
+		for _, p := range pm.ExitProfiles {
+			s.ExitProfiles = append(s.ExitProfiles, ipc.ExitProfile{ID: p.ID, Name: p.Name, Description: p.Description})
+		}
+	}
+	s.ExitNode = d.exitNodeStatus(&st, rt.peerMap, &rt)
 	if st.PeerID != "" || rt.peerMap != nil {
 		p := &ipc.PeerInfo{ID: st.PeerID, Name: st.Name, IPv4: st.IPv4, IPv6: st.IPv6}
 		if pm := rt.peerMap; pm != nil {

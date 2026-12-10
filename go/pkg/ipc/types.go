@@ -54,10 +54,19 @@ type Status struct {
 	Interface string `json:"interface,omitempty"`
 	// RouteAll is the user's choice to send all traffic through Warrener (POST /v1/route-all).
 	RouteAll bool `json:"routeAll,omitempty"`
-	// RouteAllAllowed: the current map allows it (a policy lets this peer reach the internet).
+	// RouteAllAllowed: the current map allows the chosen way out (the gateway's uplink: internet; a profile:
+	// listed in ExitProfiles).
 	RouteAllAllowed bool `json:"routeAllAllowed,omitempty"`
-	// RouteAllActive: both, and the default route through the tunnel is in place.
+	// InternetAllowed: the current map says internet: true (the gateway's uplink is allowed).
+	InternetAllowed bool `json:"internetAllowed,omitempty"`
+	// RouteAllActive: both, and the default route through the tunnel is in place (with a profile: the gateway
+	// steers this peer already).
 	RouteAllActive bool `json:"routeAllActive,omitempty"`
+	// ExitProfile is the chosen way out ("" = the gateway's uplink); ExitProfiles the profiles the map offers.
+	ExitProfile  string        `json:"exitProfile,omitempty"`
+	ExitProfiles []ExitProfile `json:"exitProfiles,omitempty"`
+	// ExitNode is set while this machine advertises itself as exit node.
+	ExitNode *ExitNode `json:"exitNode,omitempty"`
 }
 
 // PeerInfo describes the local peer.
@@ -96,9 +105,25 @@ type UpRequest struct {
 	NetworkID string `json:"networkId,omitempty"`
 }
 
+// ExitProfile is an exit profile the map offers.
+type ExitProfile struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// ExitNode is the exit-node state of a machine.
+type ExitNode struct {
+	Status   string `json:"status"` // pending | approved | rejected | disabled ("" = not known to the server yet)
+	Egress   string `json:"egress,omitempty"`
+	EgressUp *bool  `json:"egressUp,omitempty"`
+}
+
 // RouteAllRequest is the body of POST /v1/route-all.
 type RouteAllRequest struct {
 	Enabled bool `json:"enabled"`
+	// ExitProfile chooses the way out: "" = the gateway's uplink, a profile id; nil keeps the choice.
+	ExitProfile *string `json:"exitProfile,omitempty"`
 }
 
 // MachineEnrollRequest is the body of POST /v1/machine/enroll (root only).
@@ -110,6 +135,10 @@ type MachineEnrollRequest struct {
 	AdvertiseRoutes []string `json:"advertiseRoutes,omitempty"`
 	// RouteMode applies to all advertised routes: "masquerade" (default) or "routed".
 	RouteMode string `json:"routeMode,omitempty"`
+	// AdvertiseExit offers this machine as exit node (Linux), ExitEgress the interface its traffic leaves
+	// through; nil keeps the current setting.
+	AdvertiseExit *bool   `json:"advertiseExit,omitempty"`
+	ExitEgress    *string `json:"exitEgress,omitempty"`
 	// Force re-enrolls even if the daemon is already enrolled with this server.
 	// Without it an enrolled daemon only updates its advertised routes and comes up.
 	Force bool `json:"force,omitempty"`

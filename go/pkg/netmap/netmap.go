@@ -41,6 +41,30 @@ type PeerMap struct {
 	// Internet: a policy lets this peer reach the internet through the gateway, so it may route all
 	// its traffic there when the user asks for it (contracts §4, Routing all traffic).
 	Internet bool `json:"internet,omitempty"`
+	// ExitProfiles are the exit profiles this peer may select; ExitProfile is its selection while it may use it
+	// (contracts §4, Exit profiles).
+	ExitProfiles []ExitProfileRef `json:"exitProfiles,omitempty"`
+	ExitProfile  string           `json:"exitProfile,omitempty"`
+	// Exit is set when this machine advertises itself as exit node (contracts §4, Exit node).
+	Exit *PeerExit `json:"exit,omitempty"`
+}
+
+// ExitProfileRef names an exit profile a peer may select.
+type ExitProfileRef struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// PeerExit is the exit-node part of a PeerMap; the GRE parameters are present only while approved.
+type PeerExit struct {
+	Status string `json:"status"` // pending | approved | rejected | disabled
+	Remote string `json:"remote,omitempty"`
+	MTU    int    `json:"mtu,omitempty"`
+	Local4 string `json:"local4,omitempty"`
+	Peer4  string `json:"peer4,omitempty"`
+	Local6 string `json:"local6,omitempty"`
+	Peer6  string `json:"peer6,omitempty"`
 }
 
 // PeerInfo describes the peer itself.
@@ -98,6 +122,45 @@ type GatewayMap struct {
 	Peers     []GatewayPeerCfg `json:"peers"`
 	Firewall  Firewall         `json:"firewall"`
 	DNS       *GatewayDNS      `json:"dns"`
+	// Exits is present while at least one exit node is live (contracts §4, Exits).
+	Exits *GatewayExits `json:"exits,omitempty"`
+}
+
+// GatewayExits are the exit nodes behind the gateway and the profiles that steer traffic to them.
+type GatewayExits struct {
+	Nodes     []ExitNode  `json:"nodes"`
+	Internet4 []string    `json:"internet4"`
+	Internet6 []string    `json:"internet6"`
+	Profiles  []ExitSteer `json:"profiles"`
+}
+
+// ExitNode is one exit node as seen by the gateway.
+type ExitNode struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Slot   int    `json:"slot"`
+	Local  string `json:"local"`
+	Remote string `json:"remote"`
+	MTU    int    `json:"mtu"`
+	Local4 string `json:"local4"`
+	Peer4  string `json:"peer4"`
+	Local6 string `json:"local6"`
+	Peer6  string `json:"peer6"`
+}
+
+// ExitSteer is an exit profile with the sources of the peers that chose it.
+type ExitSteer struct {
+	ID    string     `json:"id"`
+	Name  string     `json:"name"`
+	Src4  []string   `json:"src4"`
+	Src6  []string   `json:"src6"`
+	Rules []ExitRule `json:"rules"`
+}
+
+// ExitRule sends matching traffic to an exit node (Exit = its id) or leaves it at the gateway (Exit = "").
+type ExitRule struct {
+	Services []Service `json:"services"`
+	Exit     string    `json:"exit"`
 }
 
 // GatewayInfo identifies the gateway.
@@ -140,6 +203,8 @@ type Rule struct {
 	Dst4     []string  `json:"dst4"`
 	Dst6     []string  `json:"dst6"`
 	Services []Service `json:"services"`
+	// Exit: the rule only covers traffic leaving through this exit node.
+	Exit string `json:"exit,omitempty"`
 }
 
 // Service is a protocol (+ ports) allowed by a rule.
@@ -152,6 +217,15 @@ type Service struct {
 type GatewayDNS struct {
 	Listen   []string `json:"listen"`
 	Zones    []Zone   `json:"zones"`
+	Upstream []string `json:"upstream"`
+	// Steer sends other names of these clients to their exit node's DNS forwarder.
+	Steer []DNSSteer `json:"steer,omitempty"`
+}
+
+// DNSSteer is an upstream override for some clients.
+type DNSSteer struct {
+	Src4     []string `json:"src4"`
+	Src6     []string `json:"src6"`
 	Upstream []string `json:"upstream"`
 }
 

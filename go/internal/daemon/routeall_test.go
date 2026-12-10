@@ -14,8 +14,11 @@ import (
 
 type fakeSplitDNS struct{ last resolved.Config }
 
-func (f *fakeSplitDNS) Apply(_ context.Context, _ string, c resolved.Config) error { f.last = c; return nil }
-func (f *fakeSplitDNS) Revert(context.Context, string) error                    { f.last = resolved.Config{}; return nil }
+func (f *fakeSplitDNS) Apply(_ context.Context, _ string, c resolved.Config) error {
+	f.last = c
+	return nil
+}
+func (f *fakeSplitDNS) Revert(context.Context, string) error { f.last = resolved.Config{}; return nil }
 
 func peerAllowed(r *rig) []string {
 	var out []string

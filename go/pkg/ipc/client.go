@@ -135,8 +135,13 @@ func (c *Client) Down(ctx context.Context) (*Status, error) {
 
 // RouteAll turns routing all traffic through Warrener on or off.
 func (c *Client) RouteAll(ctx context.Context, enabled bool) (*Status, error) {
+	return c.SetRouteAll(ctx, RouteAllRequest{Enabled: enabled})
+}
+
+// SetRouteAll sets routing all traffic and, with ExitProfile, the way out.
+func (c *Client) SetRouteAll(ctx context.Context, req RouteAllRequest) (*Status, error) {
 	var s Status
-	if err := c.do(ctx, http.MethodPost, "/v1/route-all", RouteAllRequest{Enabled: enabled}, &s); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/v1/route-all", req, &s); err != nil {
 		return nil, err
 	}
 	return &s, nil

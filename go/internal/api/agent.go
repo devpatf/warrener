@@ -26,6 +26,8 @@ type EnrollRequest struct {
 	OS              string   `json:"os"`
 	Version         string   `json:"version"`
 	AdvertiseRoutes []string `json:"advertiseRoutes,omitempty"`
+	AdvertiseExit   bool     `json:"advertiseExit,omitempty"`
+	ExitEgress      string   `json:"exitEgress,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
 	Endpoint        string   `json:"endpoint,omitempty"`
 	ListenPort      int      `json:"listenPort,omitempty"`
@@ -88,6 +90,20 @@ type StatusReport struct {
 	UptimeSeconds   int64           `json:"uptimeSeconds"`
 	WG              []WGPeerStatus  `json:"wg,omitempty"`
 	PolicyCounters  []PolicyCounter `json:"policyCounters,omitempty"`
+	Exit            *ExitStatus     `json:"exit,omitempty"`
+}
+
+// ExitStatus is the exit-node part of POST /status.
+type ExitStatus struct {
+	EgressUp bool `json:"egressUp"`
+}
+
+// ExitNodeInfo is the exit node returned by PUT /exit.
+type ExitNodeInfo struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Slot   int    `json:"slot"`
+	Egress string `json:"egress,omitempty"`
 }
 
 // RouteAdvert is one entry of PUT /routes.
@@ -187,6 +203,31 @@ func (a *Agent) PutRoutes(ctx context.Context, routes []RouteAdvert) ([]Route, e
 		return nil, err
 	}
 	return out.Routes, nil
+}
+
+// PutExit offers this machine as exit node (or withdraws it).
+func (a *Agent) PutExit(ctx context.Context, advertise bool, egress string) (*ExitNodeInfo, error) {
+	var out struct {
+		Exit *ExitNodeInfo `json:"exit"`
+	}
+	body := map[string]any{"advertise": advertise}
+	if egress != "" {
+		body["egress"] = egress
+	}
+	if _, err := a.c.Do(ctx, http.MethodPut, "/exit", body, &out); err != nil {
+		return nil, err
+	}
+	return out.Exit, nil
+}
+
+// PutExitProfile tells the server which exit profile this peer routes all its traffic with ("" = none).
+func (a *Agent) PutExitProfile(ctx context.Context, profileID string) error {
+	var id any
+	if profileID != "" {
+		id = profileID
+	}
+	_, err := a.c.Do(ctx, http.MethodPut, "/exit-profile", map[string]any{"profileId": id}, nil)
+	return err
 }
 
 // RawJSON is a helper for proxies.

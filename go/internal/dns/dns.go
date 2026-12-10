@@ -80,8 +80,33 @@ type Server struct {
 	mu       sync.RWMutex
 	data     *zoneData
 	upstream []string
+	steer    []steerEntry
 	servers  map[string][]*mdns.Server // listen addr → udp+tcp
 	client   *mdns.Client
+}
+
+// steerEntry sends the other names of some clients to their own upstreams (exit profiles with DNS through an exit
+// node, GatewayMap dns.steer).
+type steerEntry struct {
+	src      []netip.Prefix
+	upstream []string
+}
+
+func buildSteer(in []netmap.DNSSteer) []steerEntry {
+	var out []steerEntry
+	for _, s := range in {
+		var e steerEntry
+		for _, c := range append(append([]string{}, s.Src4...), s.Src6...) {
+			if p, err := netmap.ParsePrefix(c); err == nil {
+				e.src = append(e.src, p.Masked())
+			}
+		}
+		e.upstream = normalizeUpstreams(s.Upstream)
+		if len(e.src) > 0 && len(e.upstream) > 0 {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // NewServer returns an idle server.
@@ -112,6 +137,7 @@ func (s *Server) Update(cfg *netmap.GatewayDNS) error {
 	s.mu.Lock()
 	s.data = buildZones(cfg.Zones)
 	s.upstream = up
+	s.steer = buildSteer(cfg.Steer)
 	s.mu.Unlock()
 	return s.bind(cfg.Listen)
 }
@@ -218,12 +244,21 @@ func (s *Server) Close() {
 }
 
 func (s *Server) serveDNS(w mdns.ResponseWriter, req *mdns.Msg) {
-	resp := s.Resolve(context.Background(), req, w.RemoteAddr().Network())
+	var client netip.Addr
+	if ap, err := netip.ParseAddrPort(w.RemoteAddr().String()); err == nil {
+		client = ap.Addr().Unmap()
+	}
+	resp := s.ResolveFrom(context.Background(), req, w.RemoteAddr().Network(), client)
 	_ = w.WriteMsg(resp)
 }
 
 // Resolve answers req (exposed for tests).
 func (s *Server) Resolve(ctx context.Context, req *mdns.Msg, network string) *mdns.Msg {
+	return s.ResolveFrom(ctx, req, network, netip.Addr{})
+}
+
+// ResolveFrom answers req from client: names outside the zones go to the client's steered upstreams, if any.
+func (s *Server) ResolveFrom(ctx context.Context, req *mdns.Msg, network string, client netip.Addr) *mdns.Msg {
 	if len(req.Question) != 1 {
 		m := new(mdns.Msg)
 		m.SetRcode(req, mdns.RcodeFormatError)
@@ -233,6 +268,17 @@ func (s *Server) Resolve(ctx context.Context, req *mdns.Msg, network string) *md
 	name := mdns.CanonicalName(q.Name)
 	s.mu.RLock()
 	data, upstream := s.data, s.upstream
+	if client.IsValid() {
+	steer:
+		for _, e := range s.steer {
+			for _, p := range e.src {
+				if p.Contains(client) {
+					upstream = e.upstream
+					break steer
+				}
+			}
+		}
+	}
 	s.mu.RUnlock()
 
 	if zone := data.zoneFor(name); zone != "" {

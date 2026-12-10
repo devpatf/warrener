@@ -162,3 +162,50 @@ func TestCounters(t *testing.T) {
 		t.Errorf("absent table: %v %v", cs, err)
 	}
 }
+
+func sampleExits() *netmap.GatewayExits {
+	return &netmap.GatewayExits{
+		Nodes: []netmap.ExitNode{{ID: "x-cobalt", Name: "cobalt", Slot: 3, Local: "100.64.0.1", Remote: "100.64.2.1", MTU: 1356,
+			Local4: "169.254.83.7", Peer4: "169.254.83.8", Local6: "fdc8:1f7e:2bd4:83::7", Peer6: "fdc8:1f7e:2bd4:83::8"}},
+		Internet4: []string{"1.0.0.0/8", "2.0.0.0/7"},
+		Internet6: []string{"2000::/3"},
+		Profiles: []netmap.ExitSteer{{ID: "p-web", Name: "web-via-cobalt", Src4: []string{"100.64.1.1/32"}, Src6: []string{"fd3a:12:34:101::1/128"},
+			Rules: []netmap.ExitRule{
+				{Services: []netmap.Service{{Protocol: "tcp", Ports: "80,443"}, {Protocol: "udp", Ports: "443"}}, Exit: "x-cobalt"},
+				{Services: []netmap.Service{{Protocol: "icmp"}}, Exit: ""},
+			}}},
+	}
+}
+
+func TestRenderGatewayExitsGolden(t *testing.T) {
+	rules := []netmap.Rule{
+		{PolicyID: "5e5e0000-5555-4c2b-9d1e-eeeeeeeeeeee", Name: "devices-internet", Src4: []string{"100.64.1.0/24"},
+			Dst4: []string{"1.0.0.0/8"}, Services: []netmap.Service{{Protocol: "any"}}},
+		{PolicyID: "6f6f0000-6666-4c2b-9d1e-ffffffffffff", Name: "via-cobalt", Src4: []string{"100.64.1.1/32"},
+			Dst4: []string{"1.0.0.0/8"}, Services: []netmap.Service{{Protocol: "any"}}, Exit: "x-cobalt"},
+		{PolicyID: "7f7f0000-7777-4c2b-9d1e-ffffffffffff", Name: "via-gone", Src4: []string{"100.64.1.1/32"},
+			Dst4: []string{"1.0.0.0/8"}, Services: []netmap.Service{{Protocol: "any"}}, Exit: "x-gone"},
+	}
+	got, err := RenderGateway(GatewayInput{Interface: "wrn0", Rules: rules, Internet: true, Exits: sampleExits(),
+		Addresses: []netip.Prefix{netip.MustParsePrefix("100.64.0.1/16")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "gateway-exits.nft", got)
+	if strings.Contains(got, "via-gone") {
+		t.Error("a rule for an exit node that is not live must allow nothing")
+	}
+}
+
+func TestRenderGatewayExitsUnknownNode(t *testing.T) {
+	ex := sampleExits()
+	ex.Profiles[0].Rules[0].Exit = "x-other"
+	if _, err := RenderGateway(GatewayInput{Interface: "wrn0", Exits: ex}); err == nil {
+		t.Fatal("expected an error for a profile naming an unknown exit node")
+	}
+}
+
+func TestRenderExitNodeGolden(t *testing.T) {
+	golden(t, "exitnode.nft", RenderExitNode(ExitNodeInput{Interface: "wrn0", Device: "wrxe0", Egress: "vpn"}))
+	golden(t, "exitnode-any.nft", RenderExitNode(ExitNodeInput{Table: "warrener_exitnode_work", Interface: "wrn-work", Device: "wrxe-work"}))
+}

@@ -55,6 +55,8 @@ func platformDeps(log *slog.Logger, opt *daemon.Options, dnsUpstream string) (da
 		deps.DNS = srv
 		deps.Resolved = nil
 	} else {
+		// An exit node answers DNS on its transfer addresses with the host's resolvers (contracts §4 Exit node).
+		deps.ExitDNS = dns.NewServer(log)
 		// The daemon's own connections to the server never go through its tunnel: with all traffic routed through
 		// it they would otherwise depend on the gateway (and fail where the server is not reachable from there).
 		wg.MarkDefaultTransport(wg.FullTunnelMark(opt.Instance.Interface()))

@@ -15,8 +15,8 @@ import (
 
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/state"
-	"github.com/devpatf/warrener/go/pkg/ipc"
 	"github.com/devpatf/warrener/go/internal/wg"
+	"github.com/devpatf/warrener/go/pkg/ipc"
 	"github.com/devpatf/warrener/go/pkg/netmap"
 )
 
@@ -205,6 +205,12 @@ func (d *Daemon) runSession(ctx context.Context) {
 
 	if mode == ipc.ModeMachine && d.opt.NetmapFile == "" {
 		go d.syncRoutes(ctx)
+		d.mu.Lock()
+		advertiseExit, egress := d.st.AdvertiseExit, d.st.ExitEgress
+		d.mu.Unlock()
+		if advertiseExit {
+			go d.syncExit(ctx, true, egress)
+		}
 	}
 
 	envs := make(chan *netmap.Envelope)
@@ -318,6 +324,7 @@ func (d *Daemon) periodic(ctx context.Context) {
 		return
 	}
 	d.retryFailedApply(ctx, now)
+	d.retryExitProfile(ctx)
 }
 
 // overlayRetry is how often a map refused for an overlay conflict is tried again.
@@ -463,7 +470,11 @@ func (d *Daemon) statusReport(ctx context.Context) api.StatusReport {
 	}
 	pm, gw := d.rt.peerMap, d.rt.gwMap
 	names := d.rt.counterNames
+	exitNode, egress := d.rt.exitNode, d.st.ExitEgress
 	d.mu.Unlock()
+	if ex, ok := d.deps.Host.(wg.Exits); ok && exitNode {
+		rep.Exit = &api.ExitStatus{EgressUp: ex.EgressUp(egress)}
+	}
 
 	if pm != nil {
 		if s, err := d.peerStats(pm); err == nil && s != nil {

@@ -139,10 +139,19 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 		}
 		return errNoGateway
 	}
-	// Routing all traffic: the user's choice, while a policy allows it (contracts §4).
+	// Routing all traffic: the user's choice, while a policy allows it (contracts §4); with an exit profile only
+	// once the gateway steers this peer (the map confirms the selection).
 	d.mu.Lock()
-	full := d.st.RouteAll && m.Internet
+	full, target := routeAllPlan(m, d.st.RouteAll, d.st.ExitProfile)
+	advertiseExit, withdrawn := d.st.AdvertiseExit, d.rt.exitWithdrawn
+	if !advertiseExit && m.Exit != nil && !withdrawn && d.opt.NetmapFile == "" {
+		d.rt.exitWithdrawn = true
+	}
 	d.mu.Unlock()
+	d.syncExitProfile(ctx, m, target)
+	if !advertiseExit && m.Exit != nil && !withdrawn && d.opt.NetmapFile == "" {
+		go d.syncExit(ctx, false, "") // the map still lists an exit node this machine no longer offers
+	}
 	ft, canFull := d.deps.Host.(wg.FullTunnel)
 	var errs []error
 	if full && !canFull {
@@ -259,7 +268,19 @@ func (d *Daemon) applyPeer(ctx context.Context, m *netmap.PeerMap) error {
 	for _, r := range approved {
 		cidrs = append(cidrs, r.CIDR)
 	}
-	if err := d.compat.Ensure(ctx, fwcompat.RouterRules(iface, cidrs)); err != nil {
+	// Exit node (after the router: it keeps forwarding on even when the last route goes).
+	exitOn, err := d.applyExitNode(ctx, iface, m, addrs, res.IPv4Only)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	compat := fwcompat.RouterRules(iface, cidrs)
+	if exitOn {
+		d.mu.Lock()
+		egress := d.st.ExitEgress
+		d.mu.Unlock()
+		compat = append(compat, fwcompat.ExitNodeRules(wg.ExitNodeDevice(iface), egress)...)
+	}
+	if err := d.compat.Ensure(ctx, compat); err != nil {
 		d.log.Warn("forwarding may be blocked by the host firewall", "err", err)
 	}
 	return errors.Join(errs...)
@@ -389,6 +410,9 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 		return errors.Join(append(errs, err)...)
 	}
 	d.noteIPv4Only(res.IPv4Only)
+	if err := d.applyGatewayExits(m, res.IPv4Only); err != nil {
+		errs = append(errs, err)
+	}
 	// A host FORWARD chain with policy DROP (Docker, ufw) would drop wrn0 → wrn0 traffic
 	// before `inet warrener` can accept it.
 	if err := d.compat.Ensure(ctx, fwcompat.GatewayRules(iface, m.Firewall.Internet)); err != nil {
@@ -402,7 +426,7 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 	// Firewall: only replace the table when the rendered rules change.
 	table := d.opt.Instance.GatewayTable()
 	key0, err := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules,
-		Internet: m.Firewall.Internet, Addresses: addrs})
+		Internet: m.Firewall.Internet, Addresses: addrs, Exits: m.Exits})
 	if err != nil {
 		errs = append(errs, err)
 	} else {
@@ -415,7 +439,7 @@ func (d *Daemon) applyGateway(ctx context.Context, m *netmap.GatewayMap) error {
 				d.log.Warn("read nft counters", "err", err)
 			}
 			script, _ := nft.RenderGateway(nft.GatewayInput{Table: table, Interface: iface, Rules: m.Firewall.Rules,
-				Internet: m.Firewall.Internet, Addresses: addrs, Seed: seed})
+				Internet: m.Firewall.Internet, Addresses: addrs, Seed: seed, Exits: m.Exits})
 			if err := d.deps.NFT.Apply(ctx, script); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -451,6 +475,7 @@ func (d *Daemon) teardown(ctx context.Context) {
 	pm, gm := d.rt.peerMap, d.rt.gwMap
 	mode := d.st.Mode
 	full, exitTable := d.rt.fullTunnel || !d.rt.fullTunnelChecked, d.rt.exitTable
+	exitNode, gatewayExits := d.rt.exitNode, d.rt.gatewayExits
 	d.rt = rtState{dnsWarned: d.rt.dnsWarned, v4OnlyWarned: d.rt.v4OnlyWarned}
 	d.mu.Unlock()
 
@@ -467,6 +492,16 @@ func (d *Daemon) teardown(ctx context.Context) {
 	}
 	if d.deps.Resolved != nil {
 		_ = d.deps.Resolved.Revert(ctx, iface)
+	}
+	if ex, ok := d.deps.Host.(wg.Exits); ok {
+		if exitNode {
+			d.removeExitNode(ctx, ex, wg.ExitNodeDevice(iface), d.opt.Instance.ExitNodeTable(), true)
+		}
+		if gatewayExits {
+			if err := ex.SetGatewayExits(nil); err != nil {
+				d.log.Warn("remove exit node links", "err", err)
+			}
+		}
 	}
 	if err := d.router.Teardown(ctx); err != nil && pm != nil && pm.Routes != nil {
 		d.log.Warn("remove router table", "err", err)

@@ -57,6 +57,12 @@ type State struct {
 	Expired bool `json:"expired,omitempty"`
 	// RouteAll: the user wants all traffic through the tunnel (used while the map allows it).
 	RouteAll bool `json:"routeAll,omitempty"`
+	// ExitProfile is the way out while routing all traffic ("" = the gateway's uplink).
+	ExitProfile string `json:"exitProfile,omitempty"`
+
+	// Exit node (machines, Linux): offer this host's uplink; ExitEgress is the only interface it may use.
+	AdvertiseExit bool   `json:"advertiseExit,omitempty"`
+	ExitEgress    string `json:"exitEgress,omitempty"`
 
 	LastMap *netmap.Envelope `json:"lastMap,omitempty"`
 }

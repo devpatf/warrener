@@ -14,6 +14,7 @@ import (
 	"github.com/devpatf/warrener/go/internal/api"
 	"github.com/devpatf/warrener/go/internal/config"
 	"github.com/devpatf/warrener/go/internal/state"
+	"github.com/devpatf/warrener/go/internal/wg"
 	"github.com/devpatf/warrener/go/internal/version"
 	"github.com/devpatf/warrener/go/pkg/ipc"
 	"github.com/devpatf/warrener/go/pkg/oauthclient"
@@ -337,10 +338,19 @@ func (d *Daemon) routeAll(ctx context.Context, body []byte) error {
 	}
 	d.ctl.Lock()
 	defer d.ctl.Unlock()
-	if err := d.withState(func(s *state.State) { s.RouteAll = req.Enabled }); err != nil {
+	if err := d.withState(func(s *state.State) {
+		s.RouteAll = req.Enabled
+		if req.ExitProfile != nil {
+			s.ExitProfile = *req.ExitProfile
+		}
+	}); err != nil {
 		return err
 	}
-	d.log.Info("route all traffic", "enabled", req.Enabled)
+	d.mu.Lock()
+	d.rt.exitSync.failed, d.rt.exitSync.next = "", time.Time{} // a new choice is worth a new try
+	profile := d.st.ExitProfile
+	d.mu.Unlock()
+	d.log.Info("route all traffic", "enabled", req.Enabled, "exitProfile", profile)
 	d.requestReapply()
 	return nil
 }
@@ -416,10 +426,25 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 	if d.opt.Gateway {
 		return &ipcError{status: 409, code: ipc.CodeWrongMode, msg: "this daemon runs as gateway"}
 	}
+	if req.ExitEgress != nil && *req.ExitEgress != "" && !validIfaceName(*req.ExitEgress) {
+		return badRequest("exitEgress must be an interface name")
+	}
+	if req.AdvertiseExit != nil && *req.AdvertiseExit {
+		if _, ok := d.deps.Host.(wg.Exits); !ok {
+			return &ipcError{status: 400, code: "EXIT_NOT_SUPPORTED", msg: "exit nodes are only supported on Linux"}
+		}
+	}
 	d.ctl.Lock()
 	defer d.ctl.Unlock()
 	d.mu.Lock()
 	st := *d.st
+	advertiseExit, exitEgress := st.AdvertiseExit, st.ExitEgress
+	if req.AdvertiseExit != nil {
+		advertiseExit = *req.AdvertiseExit
+	}
+	if req.ExitEgress != nil {
+		exitEgress = *req.ExitEgress
+	}
 	healthy := d.rt.fatal == "" // a revoked/disabled enrollment must not count as "already enrolled"
 	d.mu.Unlock()
 
@@ -429,6 +454,7 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 			if req.AdvertiseRoutes != nil {
 				s.AdvertiseRoutes, s.RouteMode = req.AdvertiseRoutes, req.RouteMode
 			}
+			s.AdvertiseExit, s.ExitEgress = advertiseExit, exitEgress
 			s.Down = false
 		}); err != nil {
 			return err
@@ -446,6 +472,7 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 	resp, err := api.NewAgent(req.ServerURL, nil).Enroll(ctx, api.EnrollRequest{
 		EnrollmentKey: req.EnrollmentKey, PublicKey: st.PublicKey(), Hostname: host, Name: req.Name,
 		OS: osName, Version: version.Version, AdvertiseRoutes: req.AdvertiseRoutes, Tags: req.Tags,
+		AdvertiseExit: advertiseExit, ExitEgress: exitEgress,
 	})
 	if err != nil {
 		return err
@@ -462,6 +489,7 @@ func (d *Daemon) machineEnroll(ctx context.Context, body []byte) error {
 		s.PeerID, s.AgentToken, s.NetworkID = resp.PeerID, resp.Token, resp.NetworkID
 		s.Name, s.IPv4, s.IPv6 = resp.Name, resp.IPv4, resp.IPv6
 		s.AdvertiseRoutes, s.RouteMode = req.AdvertiseRoutes, req.RouteMode
+		s.AdvertiseExit, s.ExitEgress = advertiseExit, exitEgress
 	}); err != nil {
 		return err
 	}
@@ -516,4 +544,17 @@ func (d *Daemon) handleResources(w http.ResponseWriter, r *http.Request) {
 		l.Items = []ipc.Resource{}
 	}
 	writeJSON(w, 200, l)
+}
+
+// validIfaceName accepts Linux interface names (contracts §4: egress).
+func validIfaceName(s string) bool {
+	if len(s) == 0 || len(s) > 15 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_.@:-", c)) {
+			return false
+		}
+	}
+	return true
 }

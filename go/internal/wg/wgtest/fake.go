@@ -32,6 +32,55 @@ type Host struct {
 	// FullTunnelRoutes return the macOS-style halves instead of none (Linux style).
 	FullTunnel map[string]wg.FullTunnelConfig
 	HalfRoutes bool
+	// GatewayExits are the gateway's GRE links (wg.Exits), ExitNodes the exit node's GRE link per device name;
+	// Egress maps interface names to EgressUp answers ("" = default route).
+	GatewayExits []wg.GRELink
+	ExitNodes    map[string]wg.GRELink
+	Egress       map[string]bool
+}
+
+// SetGatewayExits implements wg.Exits.
+func (h *Host) SetGatewayExits(links []wg.GRELink) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if fmt.Sprint(links) != fmt.Sprint(h.GatewayExits) {
+		var names []string
+		for _, l := range links {
+			names = append(names, l.Name)
+		}
+		h.rec("gateway exits %v", names)
+	}
+	h.GatewayExits = append([]wg.GRELink(nil), links...)
+	return nil
+}
+
+// SetExitNode implements wg.Exits.
+func (h *Host) SetExitNode(name string, link *wg.GRELink) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ExitNodes == nil {
+		h.ExitNodes = map[string]wg.GRELink{}
+	}
+	prev, had := h.ExitNodes[name]
+	if link == nil {
+		if had {
+			h.rec("exit node %s off", name)
+		}
+		delete(h.ExitNodes, name)
+		return nil
+	}
+	if !had || prev != *link {
+		h.rec("exit node %s on remote=%s", name, link.Remote)
+	}
+	h.ExitNodes[name] = *link
+	return nil
+}
+
+// EgressUp implements wg.Exits.
+func (h *Host) EgressUp(iface string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.Egress[iface]
 }
 
 // FullTunnelRoutes implements wg.FullTunnel.

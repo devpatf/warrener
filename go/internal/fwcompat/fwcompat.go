@@ -106,6 +106,21 @@ func RouterRules(iface string, routes []netip.Prefix) []Rule {
 	return out
 }
 
+// ExitNodeRules: an exit node forwards from its GRE device to the egress (any interface without one), and the
+// replies back.
+func ExitNodeRules(dev, egress string) []Rule {
+	var out []Rule
+	for _, v6 := range []bool{false, true} {
+		if egress != "" {
+			out = append(out, accept(v6, "-i", dev, "-o", egress))
+		} else {
+			out = append(out, accept(v6, "-i", dev))
+		}
+		out = append(out, accept(v6, "-o", dev, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED"))
+	}
+	return out
+}
+
 type installed struct {
 	chain string
 	rule  Rule

@@ -40,7 +40,18 @@ type GatewayInput struct {
 	// Seed carries current counter values (by counter name) so counters stay
 	// cumulative across atomic replacements.
 	Seed map[string]Counter
+	// Exits steers chosen traffic to exit nodes (GRE devices wrx<slot>, contracts §4 Exits).
+	Exits *netmap.GatewayExits
 }
+
+// Exit-node constants shared with internal/wg (duplicated to keep nft free of netlink).
+const (
+	exitMarkBase = 0x57580000
+	exitMarkMask = 0xffffff00
+	exitDevices  = `"wrx*"`
+)
+
+func exitDevice(slot int) string { return fmt.Sprintf(`"wrx%d"`, slot) }
 
 // CounterName returns the named counter for a policy: pol_<id without dashes>.
 func CounterName(policyID string) string {
@@ -159,6 +170,124 @@ func writeSet(b *strings.Builder, name, typ string, elems []string) {
 	fmt.Fprintf(b, "\tset %s {\n\t\ttype %s\n\t\tflags interval\n\t\telements = { %s }\n\t}\n", name, typ, strings.Join(elems, ", "))
 }
 
+// serviceMatch renders the l4 match of a service (with a leading space; empty for any).
+func serviceMatch(s netmap.Service, f family) (string, error) {
+	switch strings.ToLower(s.Protocol) {
+	case "any", "":
+		return "", nil
+	case "icmp":
+		return " meta l4proto " + f.icmp, nil
+	case "tcp", "udp":
+		ports, err := formatPorts(s.Ports)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf(" %s dport %s", strings.ToLower(s.Protocol), ports), nil
+	default:
+		return "", fmt.Errorf("unknown protocol %q", s.Protocol)
+	}
+}
+
+// renderSteering renders the exit-node sets and chains: steer (prerouting/mangle) with one chain per profile,
+// and clamp (forward/mangle). It returns the sets and the chains.
+func renderSteering(qi string, ex *netmap.GatewayExits) (sets, chains string, err error) {
+	if ex == nil || len(ex.Nodes) == 0 {
+		return "", "", nil
+	}
+	slotOf := map[string]int{}
+	for _, n := range ex.Nodes {
+		slotOf[n.ID] = n.Slot
+	}
+	var sb, cb, pb strings.Builder
+	inet4, err := normalize(ex.Internet4, true)
+	if err != nil {
+		return "", "", err
+	}
+	inet6, err := normalize(ex.Internet6, false)
+	if err != nil {
+		return "", "", err
+	}
+	if len(inet4) > 0 {
+		writeSet(&sb, "exit_inet4", fam4.setType, inet4)
+	}
+	if len(inet6) > 0 {
+		writeSet(&sb, "exit_inet6", fam6.setType, inet6)
+	}
+	fmt.Fprintf(&cb, "\tchain steer {\n\t\ttype filter hook prerouting priority mangle; policy accept;\n")
+	// Replies from an exit node: the exit's mark lets strict reverse-path filtering find them (src_valid_mark).
+	fmt.Fprintf(&cb, "\t\tiifname %s meta mark set ct mark\n", exitDevices)
+	fmt.Fprintf(&cb, "\t\tiifname %s ct mark & 0x%08x == 0x%08x meta mark set ct mark return\n", qi, exitMarkMask, exitMarkBase)
+	fmt.Fprintf(&cb, "\t\tiifname %s ct state != new return\n", qi)
+	for i, p := range ex.Profiles {
+		chain := fmt.Sprintf("x%d", i+1)
+		var rules []string
+		for _, r := range p.Rules {
+			mark := ""
+			if r.Exit != "" {
+				slot, ok := slotOf[r.Exit]
+				if !ok {
+					return "", "", fmt.Errorf("profile %q: unknown exit node %s", p.Name, r.Exit)
+				}
+				mark = fmt.Sprintf(" meta mark set 0x%08x ct mark set meta mark", exitMarkBase+slot)
+			}
+			for _, s := range r.Services {
+				for _, f := range []family{fam4, fam6} {
+					l4, err := serviceMatch(s, f)
+					if err != nil {
+						return "", "", fmt.Errorf("profile %q: %w", p.Name, err)
+					}
+					m := fmt.Sprintf("meta nfproto ipv%s%s", f.tag, l4)
+					rules = append(rules, fmt.Sprintf("\t\t%s%s return\n", m, mark))
+				}
+			}
+		}
+		used := false
+		for _, f := range []family{fam4, fam6} {
+			srcIn, inet := p.Src4, inet4
+			if f.tag == "6" {
+				srcIn, inet = p.Src6, inet6
+			}
+			src, err := normalize(srcIn, f.tag == "4")
+			if err != nil {
+				return "", "", fmt.Errorf("profile %q: %w", p.Name, err)
+			}
+			if len(src) == 0 || len(inet) == 0 {
+				continue
+			}
+			set := fmt.Sprintf("%s_src%s", chain, f.tag)
+			writeSet(&sb, set, f.setType, src)
+			fmt.Fprintf(&cb, "\t\tiifname %s %s saddr @%s %s daddr @exit_inet%s jump %s\n", qi, f.match, set, f.match, f.tag, chain)
+			used = true
+		}
+		if !used {
+			continue
+		}
+		fmt.Fprintf(&pb, "\tchain %s {\n", chain)
+		for _, l := range dedupe(rules) {
+			pb.WriteString(l)
+		}
+		fmt.Fprintf(&pb, "\t}\n")
+	}
+	fmt.Fprintf(&cb, "\t}\n")
+	cb.WriteString(pb.String())
+	// GRE costs 24 bytes: keep TCP segments within the exit link's MTU.
+	fmt.Fprintf(&cb, "\tchain clamp {\n\t\ttype filter hook forward priority mangle; policy accept;\n")
+	fmt.Fprintf(&cb, "\t\toifname %s tcp flags syn tcp option maxseg size set rt mtu\n\t}\n", exitDevices)
+	return sb.String(), cb.String(), nil
+}
+
+func dedupe(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range in {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // RenderGateway renders the full transaction replacing `table inet warrener`.
 func RenderGateway(in GatewayInput) (string, error) {
 	iface := in.Interface
@@ -173,7 +302,25 @@ func RenderGateway(in GatewayInput) (string, error) {
 
 	var sets, counters, policies strings.Builder
 	seenCounter := map[string]bool{}
+	slotOf := map[string]int{}
+	if in.Exits != nil {
+		for _, n := range in.Exits.Nodes {
+			slotOf[n.ID] = n.Slot
+		}
+	}
+	hasExits := len(slotOf) > 0
 	for i, r := range in.Rules {
+		// With exit nodes, a rule covers either the traffic leaving through its exit node or everything else.
+		oif := ""
+		if r.Exit != "" {
+			slot, ok := slotOf[r.Exit]
+			if !ok {
+				continue // exit node not live: the rule allows nothing
+			}
+			oif = "oifname " + exitDevice(slot) + " "
+		} else if hasExits {
+			oif = "oifname != " + exitDevices + " "
+		}
 		n := i + 1
 		cname := CounterName(r.PolicyID)
 		if cname == "pol_" {
@@ -200,22 +347,11 @@ func RenderGateway(in GatewayInput) (string, error) {
 			dstSet := fmt.Sprintf("p%d_dst%s", n, f.tag)
 			writeSet(&sets, srcSet, f.setType, src)
 			writeSet(&sets, dstSet, f.setType, dst)
-			prefix := fmt.Sprintf("%s saddr @%s %s daddr @%s", f.match, srcSet, f.match, dstSet)
+			prefix := fmt.Sprintf("%s%s saddr @%s %s daddr @%s", oif, f.match, srcSet, f.match, dstSet)
 			for _, s := range r.Services {
-				var l4 string
-				switch strings.ToLower(s.Protocol) {
-				case "any", "":
-					l4 = ""
-				case "icmp":
-					l4 = " meta l4proto " + f.icmp
-				case "tcp", "udp":
-					ports, err := formatPorts(s.Ports)
-					if err != nil {
-						return "", fmt.Errorf("rule %q: %w", r.Name, err)
-					}
-					l4 = fmt.Sprintf(" %s dport %s", strings.ToLower(s.Protocol), ports)
-				default:
-					return "", fmt.Errorf("rule %q: unknown protocol %q", r.Name, s.Protocol)
+				l4, err := serviceMatch(s, f)
+				if err != nil {
+					return "", fmt.Errorf("rule %q: %w", r.Name, err)
 				}
 				lines = append(lines, fmt.Sprintf("\t\t%s%s counter name %q accept comment %s\n", prefix, l4, cname, quote(r.Name)))
 			}
@@ -233,6 +369,11 @@ func RenderGateway(in GatewayInput) (string, error) {
 		}
 	}
 
+	steerSets, steerChains, err := renderSteering(qi, in.Exits)
+	if err != nil {
+		return "", err
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "# generated by wrn — do not edit\n")
 	fmt.Fprintf(&b, "table inet %s\n", table)
@@ -240,11 +381,25 @@ func RenderGateway(in GatewayInput) (string, error) {
 	fmt.Fprintf(&b, "table inet %s {\n", table)
 	b.WriteString(counters.String())
 	b.WriteString(sets.String())
+	b.WriteString(steerSets)
 	fmt.Fprintf(&b, "\tchain input {\n\t\ttype filter hook input priority 0; policy accept;\n")
 	fmt.Fprintf(&b, "\t\tiifname %s ct state established,related accept\n", qi)
 	fmt.Fprintf(&b, "\t\tiifname %s meta l4proto { icmp, ipv6-icmp } accept\n", qi)
 	fmt.Fprintf(&b, "\t\tiifname %s udp dport 53 accept\n", qi)
 	fmt.Fprintf(&b, "\t\tiifname %s tcp dport 53 accept\n", qi)
+	if in.Exits != nil && len(in.Exits.Nodes) > 0 {
+		// The GRE tunnels to the exit nodes (WireGuard vouches for the outer source address).
+		var remotes []string
+		for _, n := range in.Exits.Nodes {
+			if a, err := netip.ParseAddr(n.Remote); err == nil && a.Is4() {
+				remotes = append(remotes, a.String())
+			}
+		}
+		slices.Sort(remotes)
+		if len(remotes) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip saddr { %s } meta l4proto gre accept\n", qi, strings.Join(slices.Compact(remotes), ", "))
+		}
+	}
 	if in.Internet {
 		// The host's other addresses are internet destinations like any other (e.g. the public address of a
 		// server on the same host): the policies decide. The overlay addresses keep ICMP and DNS only.
@@ -275,6 +430,7 @@ func RenderGateway(in GatewayInput) (string, error) {
 	fmt.Fprintf(&b, "\tchain policies {\n")
 	b.WriteString(policies.String())
 	fmt.Fprintf(&b, "\t\tcounter drop\n\t}\n")
+	b.WriteString(steerChains)
 	if in.Internet {
 		// Only what the policies let out leaves through another interface: give it the host's address.
 		fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
@@ -387,5 +543,57 @@ func RenderRouterTable(table, iface string, routes []RouterRoute) string {
 		fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip6 daddr { %s } masquerade\n", qi, qi, strings.Join(v6, ", "))
 	}
 	fmt.Fprintf(&b, "\t}\n}\n")
+	return b.String()
+}
+
+// ExitNodeTable is the table of an exit node (default instance).
+const ExitNodeTable = "warrener_exitnode"
+
+// ExitNodeInput is everything an exit node's table depends on.
+type ExitNodeInput struct {
+	Table     string // default ExitNodeTable
+	Interface string // the WireGuard interface (wrn0)
+	Device    string // the GRE device (wrxe0)
+	// Egress is the only interface the tunnel's traffic may leave through ("" = any but the tunnels).
+	Egress string
+}
+
+// RenderExitNode renders `table inet warrener_exitnode`: traffic from the GRE device may only leave through the
+// egress (masqueraded there), the rest is rejected (fail closed: a VPN that is down does not leak through the
+// host's other uplink); replies come back; DNS on the GRE device is answered by the forwarder; MSS clamping.
+func RenderExitNode(in ExitNodeInput) string {
+	table := in.Table
+	if table == "" {
+		table = ExitNodeTable
+	}
+	iface := in.Interface
+	if iface == "" {
+		iface = netmap.DefaultInterface
+	}
+	qi, qd := quote(iface), quote(in.Device)
+	out := "oifname " + quote(in.Egress)
+	if in.Egress == "" {
+		out = fmt.Sprintf("oifname != { %s, %s }", qi, qd)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# generated by wrn — do not edit\n")
+	fmt.Fprintf(&b, "table inet %s\n", table)
+	fmt.Fprintf(&b, "delete table inet %s\n", table)
+	fmt.Fprintf(&b, "table inet %s {\n", table)
+	fmt.Fprintf(&b, "\tchain input {\n\t\ttype filter hook input priority 0; policy accept;\n")
+	fmt.Fprintf(&b, "\t\tiifname %s ct state established,related accept\n", qd)
+	fmt.Fprintf(&b, "\t\tiifname %s meta l4proto { icmp, ipv6-icmp } accept\n", qd)
+	fmt.Fprintf(&b, "\t\tiifname %s udp dport 53 accept\n", qd)
+	fmt.Fprintf(&b, "\t\tiifname %s tcp dport 53 accept\n", qd)
+	fmt.Fprintf(&b, "\t\tiifname %s drop\n\t}\n", qd)
+	fmt.Fprintf(&b, "\tchain forward {\n\t\ttype filter hook forward priority 0; policy accept;\n")
+	fmt.Fprintf(&b, "\t\tiifname %s %s accept\n", qd, out)
+	fmt.Fprintf(&b, "\t\tiifname %s reject with icmpx admin-prohibited\n", qd)
+	fmt.Fprintf(&b, "\t\toifname %s ct state established,related accept\n", qd)
+	fmt.Fprintf(&b, "\t\toifname %s drop\n\t}\n", qd)
+	fmt.Fprintf(&b, "\tchain clamp {\n\t\ttype filter hook forward priority mangle; policy accept;\n")
+	fmt.Fprintf(&b, "\t\toifname %s tcp flags syn tcp option maxseg size set rt mtu\n\t}\n", qd)
+	fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
+	fmt.Fprintf(&b, "\t\tiifname %s %s masquerade\n\t}\n}\n", qd, out)
 	return b.String()
 }
