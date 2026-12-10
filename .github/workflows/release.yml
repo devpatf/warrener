@@ -360,4 +360,4 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output SHA256SUMS.old
           grep -v ' warrener-desktop-macos-' SHA256SUMS.old > SHA256SUMS || true
           sha256sum -- *.pkg >> SHA256SUMS && rm SHA256SUMS.old && cat SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" -- *.pkg SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" --clobber --repo "$GITHUB_REPOSITORY" -- *.pkg SHA256SUMS
