@@ -75,6 +75,12 @@ export class PoliciesService {
     await check('segments', 'segment');
     await check('networks', 'network');
     await check('routes', 'route');
+    const vias = [...new Set(sels.flatMap((s) => (s.type === 'internet' && s.via ? [s.via] : [])))];
+    if (vias.length) {
+      const found = await db.selectFrom('exit_nodes').select('id').where('id', 'in', vias).execute();
+      const missing = vias.filter((v) => !found.some((f) => f.id === v));
+      if (missing.length) throw badRequest(`Unknown exit node id(s): ${missing.join(', ')}`, 'UNKNOWN_EXIT_NODE', { ids: missing });
+    }
     const cidrs = sels.filter((s) => s.type === 'cidr').map((s) => (s as { value: string }).value);
     if (cidrs.length) {
       const routes = await db.selectFrom('routes').select('cidr').where('status', '=', 'approved').execute();

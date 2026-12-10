@@ -17,7 +17,8 @@ import { AuditService } from '../audit/audit.service';
 import { EventBus } from '../core/event-bus';
 import { peerDto } from '../peers/peers.view';
 import { AgentGuard, assertPeerUsable } from './agent.guard';
-import { AdvertiseDto, DeviceDto, EnrollDto, NetmapQuery, StatusDto } from './agent.dto';
+import { AdvertiseDto, DeviceDto, EnrollDto, ExitAdvertiseDto, ExitProfileSelectDto, NetmapQuery, StatusDto } from './agent.dto';
+import { ExitsService } from '../exits/exits.service';
 
 @ApiTags('agent')
 @Controller('api/agent/v1')
@@ -29,6 +30,7 @@ export class AgentController {
     private readonly gateways: GatewaysService,
     private readonly peers: PeersService,
     private readonly routes: RoutesService,
+    private readonly exits: ExitsService,
     private readonly netmap: NetmapService,
     private readonly audit: AuditService,
     private readonly bus: EventBus,
@@ -69,6 +71,9 @@ export class AgentController {
       );
       if (b.advertiseRoutes?.length) {
         await this.routes.advertise(ctx, peer, b.advertiseRoutes.map((cidr) => ({ cidr })), { type: 'peer', id: peer.id, name: peer.name, ip }, false);
+      }
+      if (b.advertiseExit) {
+        await this.exits.advertise(ctx, peer, { advertise: true, egress: b.exitEgress }, { type: 'peer', id: peer.id, name: peer.name, ip });
       }
       return { kind: 'machine' as const, peerId: peer.id, token, networkId: peer.network_id, name: peer.name, ipv4: peer.ipv4, ipv6: peer.ipv6 };
     });
@@ -158,6 +163,7 @@ export class AgentController {
       const dto = await peerDto(this.db, p.id);
       if (dto) this.bus.emit('peer.updated', dto);
     }
+    if (b.exit) await this.exits.reportEgress(p, b.exit.egressUp);
   }
 
   @AgentRoute()
@@ -168,5 +174,24 @@ export class AgentController {
     if (agent.type !== 'peer') throw forbidden('Only machines can advertise routes', 'NOT_A_MACHINE');
     await this.tx.run((ctx) => this.routes.advertise(ctx, agent.peer, b.advertise, actorOf(req)));
     return { routes: (await this.routes.list({ peerId: agent.peer.id })).items };
+  }
+
+  @AgentRoute()
+  @UseGuards(AgentGuard)
+  @Put('exit')
+  async exit(@Body() b: ExitAdvertiseDto, @Req() req: AppRequest) {
+    const agent = req.agent!;
+    if (agent.type !== 'peer') throw forbidden('Only machines can be exit nodes', 'NOT_A_MACHINE');
+    return this.exits.advertiseFor(agent.peer, b, actorOf(req));
+  }
+
+  @AgentRoute()
+  @UseGuards(AgentGuard)
+  @Put('exit-profile')
+  @HttpCode(204)
+  async exitProfile(@Body() b: ExitProfileSelectDto, @Req() req: AppRequest) {
+    const agent = req.agent!;
+    if (agent.type !== 'peer') throw forbidden('The gateway does not route its own traffic', 'NOT_A_PEER');
+    await this.exits.select(agent.peer, b.profileId ?? null, actorOf(req));
   }
 }

@@ -10,12 +10,14 @@ import { RoutesService } from '../routes/routes.service';
 import { MeController, PeersController } from './peers.controller';
 import { PeersService } from './peers.service';
 import { ConfigPeersService } from './config-peers.service';
+import { ExitsController } from '../exits/exits.controller';
+import { ExitsService } from '../exits/exits.service';
 
-/** Peers, gateways, enrollment keys, routes and the agent API (tightly coupled by enrollment). */
+/** Peers, gateways, enrollment keys, routes, exit nodes and the agent API (tightly coupled by enrollment). */
 @Global()
 @Module({
-  controllers: [PeersController, MeController, GatewaysController, EnrollmentController, RoutesController, AgentController],
-  providers: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService, AgentGuard],
-  exports: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService],
+  controllers: [PeersController, MeController, GatewaysController, EnrollmentController, RoutesController, ExitsController, AgentController],
+  providers: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService, ExitsService, AgentGuard],
+  exports: [PeersService, ConfigPeersService, GatewaysService, EnrollmentService, RoutesService, ExitsService],
 })
 export class PeersModule {}

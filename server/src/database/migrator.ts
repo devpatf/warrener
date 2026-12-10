@@ -4,11 +4,15 @@ import * as m001 from './migrations/001_initial';
 import * as m002 from './migrations/002_oauth_request_hostname';
 import * as m003 from './migrations/003_peer_provisioning';
 import * as m004 from './migrations/004_oauth_android_client';
+import * as m005 from './migrations/005_exit_nodes';
 
 /** Static provider: migrations are bundled (works from ts-node, dist and jest alike). */
 class StaticProvider implements MigrationProvider {
   async getMigrations(): Promise<Record<string, Migration>> {
-    return { '001_initial': m001, '002_oauth_request_hostname': m002, '003_peer_provisioning': m003, '004_oauth_android_client': m004 };
+    return {
+      '001_initial': m001, '002_oauth_request_hostname': m002, '003_peer_provisioning': m003, '004_oauth_android_client': m004,
+      '005_exit_nodes': m005,
+    };
   }
 }
 

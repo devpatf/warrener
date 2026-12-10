@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  IsBoolean,
   IsArray,
   IsIn,
   IsInt,
@@ -14,6 +15,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { IsName, IsTagList, IsWgKey } from '../common/validation';
@@ -26,6 +28,8 @@ export class EnrollDto {
   @IsOptional() @IsString() @MaxLength(100) os?: string;
   @IsOptional() @IsString() @MaxLength(100) version?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(64) @IsString({ each: true }) advertiseRoutes?: string[];
+  @IsOptional() @IsBoolean() advertiseExit?: boolean;
+  @IsOptional() @IsString() @MaxLength(15) exitEgress?: string;
   @IsOptional() @IsTagList() tags?: string[];
   @IsOptional() @Matches(/^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):\d{1,5}$/, { message: 'endpoint must be host:port' }) endpoint?: string;
   @IsOptional() @IsInt() @Min(1) @Max(65535) listenPort?: number;
@@ -58,6 +62,10 @@ export class PolicyCounterDto {
   @IsNumber() @Min(0) bytes: number;
 }
 
+export class ExitStatusDto {
+  @IsBoolean() egressUp: boolean;
+}
+
 export class StatusDto {
   @IsOptional() @IsInt() @Min(0) appliedRevision?: number;
   @IsOptional() @IsString() @MaxLength(128) appliedHash?: string;
@@ -66,6 +74,7 @@ export class StatusDto {
   @IsOptional() @IsNumber() @Min(0) uptimeSeconds?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(10000) @ValidateNested({ each: true }) @Type(() => WgStatDto) wg?: WgStatDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(10000) @ValidateNested({ each: true }) @Type(() => PolicyCounterDto) policyCounters?: PolicyCounterDto[];
+  @IsOptional() @ValidateNested() @Type(() => ExitStatusDto) exit?: ExitStatusDto;
 }
 
 export class AdvertiseItemDto {
@@ -75,4 +84,13 @@ export class AdvertiseItemDto {
 
 export class AdvertiseDto {
   @IsArray() @ArrayMaxSize(64) @ValidateNested({ each: true }) @Type(() => AdvertiseItemDto) advertise: AdvertiseItemDto[];
+}
+
+export class ExitAdvertiseDto {
+  @IsBoolean() advertise: boolean;
+  @IsOptional() @IsString() @MaxLength(15) egress?: string;
+}
+
+export class ExitProfileSelectDto {
+  @ValidateIf((_, v) => v !== null) @IsUUID() profileId: string | null;
 }

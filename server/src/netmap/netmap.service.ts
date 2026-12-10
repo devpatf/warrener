@@ -67,7 +67,7 @@ export class NetmapService implements OnModuleInit, OnModuleDestroy {
       .setIsolationLevel('repeatable read')
       .execute(async (trx) => {
         const rev = await trx.selectFrom('revisions').select('revision').where('id', '=', 1).executeTakeFirstOrThrow();
-        const [networks, segments, peers, routes, policies, gateways, dns, members, users] = await Promise.all([
+        const [networks, segments, peers, routes, policies, gateways, dns, members, users, exitNodes, exitProfiles] = await Promise.all([
           trx.selectFrom('networks').selectAll().execute(),
           trx.selectFrom('segments').selectAll().execute(),
           trx.selectFrom('peers').selectAll().execute(),
@@ -77,6 +77,8 @@ export class NetmapService implements OnModuleInit, OnModuleDestroy {
           trx.selectFrom('dns_records').selectAll().execute(),
           trx.selectFrom('group_members').selectAll().execute(),
           trx.selectFrom('users').select('id').where('status', '=', 'active').execute(),
+          trx.selectFrom('exit_nodes').selectAll().execute(),
+          trx.selectFrom('exit_profiles').selectAll().execute(),
         ]);
         const groupMembers: Record<string, string[]> = {};
         for (const m of members) (groupMembers[m.group_id] ??= []).push(m.user_id);
@@ -99,6 +101,7 @@ export class NetmapService implements OnModuleInit, OnModuleDestroy {
             userId: p.user_id,
             status: p.status,
             expiresAt: p.expires_at ? p.expires_at.toISOString() : null,
+            exitProfileId: p.exit_profile_id,
           })),
           routes: routes.map((r) => ({ id: r.id, peerId: r.peer_id, networkId: r.network_id, cidr: r.cidr, mode: r.mode, status: r.status })),
           policies: policies.map((p) => ({
@@ -113,6 +116,14 @@ export class NetmapService implements OnModuleInit, OnModuleDestroy {
             .filter((g) => !!g.public_key)
             .map((g) => ({ id: g.id, name: g.name, endpoint: g.endpoint, listenPort: g.listen_port, publicKey: g.public_key, createdAt: g.created_at.toISOString() })),
           dnsRecords: dns.map((d) => ({ networkId: d.network_id, name: d.name, type: d.type, value: d.value })),
+          exitNodes: exitNodes.map((x) => ({ id: x.id, peerId: x.peer_id, networkId: x.network_id, slot: x.slot, status: x.status })),
+          exitProfiles: exitProfiles.map((x) => ({
+            id: x.id,
+            name: x.name,
+            description: x.description,
+            rules: (x.rules as { services: Service[]; exitId: string | null }[]).map((r) => ({ services: r.services, exitId: r.exitId ?? null })),
+            dnsExitId: x.dns_exit_id,
+          })),
           groupMembers,
           activeUserIds: users.map((u) => u.id),
         };

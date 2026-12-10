@@ -238,6 +238,7 @@ export interface PeersTable {
   endpoint: string | null;
   applied_revision: number | null;
   last_error: string | null;
+  exit_profile_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: TsDefault;
   updated_at: TsDefault;
 }
@@ -257,6 +258,35 @@ export interface RoutesTable {
   description: string | null;
   approved_by: string | null;
   approved_at: Ts | null;
+  created_at: TsDefault;
+  updated_at: TsDefault;
+}
+export interface ExitNodesTable {
+  id: Generated<string>;
+  peer_id: string;
+  network_id: string;
+  slot: number;
+  status: Generated<RouteStatus>;
+  egress: string | null;
+  egress_up: boolean | null;
+  description: string | null;
+  approved_by: string | null;
+  approved_at: Ts | null;
+  created_at: TsDefault;
+  updated_at: TsDefault;
+}
+/** One ordered rule of an exit profile; exitId null = the gateway's own uplink. */
+export interface ExitRuleJson {
+  services: unknown[];
+  exitId: string | null;
+}
+export interface ExitProfilesTable {
+  id: Generated<string>;
+  name: string;
+  description: string | null;
+  rules: Json<ExitRuleJson[]>;
+  dns_exit_id: string | null;
+  created_by: string | null;
   created_at: TsDefault;
   updated_at: TsDefault;
 }
@@ -323,6 +353,8 @@ export interface Database {
   peers: PeersTable;
   address_releases: AddressReleasesTable;
   routes: RoutesTable;
+  exit_nodes: ExitNodesTable;
+  exit_profiles: ExitProfilesTable;
   dns_records: DnsRecordsTable;
   policies: PoliciesTable;
   policy_counters: PolicyCountersTable;
@@ -337,6 +369,8 @@ export type SegmentRow = Selectable<SegmentsTable>;
 export type PeerRow = Selectable<PeersTable>;
 export type GatewayRow = Selectable<GatewaysTable>;
 export type RouteRow = Selectable<RoutesTable>;
+export type ExitNodeRow = Selectable<ExitNodesTable>;
+export type ExitProfileRow = Selectable<ExitProfilesTable>;
 export type PolicyRow = Selectable<PoliciesTable>;
 export type EnrollmentKeyRow = Selectable<EnrollmentKeysTable>;
 export type DnsRecordRow = Selectable<DnsRecordsTable>;

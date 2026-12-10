@@ -78,11 +78,29 @@ type Selector =
   | { type: 'user'; id: string } | { type: 'group'; id: string } | { type: 'peer'; id: string }
   | { type: 'tag'; value: string } | { type: 'segment'; id: string } | { type: 'network'; id: string }
   | { type: 'route'; id: string } | { type: 'cidr'; value: string }
-  | { type: 'internet' };        // destinations only (§6): the public internet through the gateway
+  | { type: 'internet'; via?: string }; // destinations only (§6): the public internet through the gateway's
+                                         // uplink, or with `via` through that exit node (ExitNode.id)
 type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
 interface Policy { id: string; name: string; description?: string; enabled: boolean;
   sources: Selector[]; destinations: Selector[]; services: Service[];
   hits?: number;                 // nft counter packets, from last gateway status
+  createdAt: string; updatedAt: string; }
+
+// Exit nodes (machines that offer their uplink to the internet) and exit profiles (which traffic takes which way
+// out). Background: docs/superpowers/specs/2026-12-10-exit-nodes-design.md.
+interface ExitNode { id: string; peerId: string; peerName: string; networkId: string;
+  status: RouteStatus;            // same life cycle as routes: advertised → pending, an admin approves
+  slot: number;                   // 0–126, picks the transfer addresses and the gateway's wrx<slot> device
+  egress?: string;                // interface the exit node sends the traffic out of (`--exit-egress`), absent = any
+  egressUp?: boolean;             // last status of the exit node: egress interface present and up
+  online: boolean; description?: string; approvedBy?: string; approvedAt?: string; createdAt: string;
+  profileCount: number; }         // exit profiles that use it
+interface ExitRule { services: Service[];   // like a policy's services; [{ protocol: 'any' }] = everything
+  exitId: string | null; }                  // exit node; null = the gateway's own uplink
+interface ExitProfile { id: string; name: string; description?: string;
+  rules: ExitRule[];              // first match wins; traffic no rule matches takes the gateway's uplink
+  dnsExitId?: string;             // names (outside the overlay zones) resolved through this exit node
+  selectedBy: number;             // peers that selected it (and may use it)
   createdAt: string; updatedAt: string; }
 
 interface Gateway { id: string; name: string; endpoint: string; listenPort: number; publicKey?: string;
@@ -162,6 +180,12 @@ GET    /enrollment-keys   POST /enrollment-keys { kind, name, networkId?, segmen
 GET    /routes?status=&networkId=   POST /routes/:id/approve  POST /routes/:id/reject
 POST   /routes/:id/disable   PATCH /routes/:id { mode?, description? }
 
+GET    /exit-nodes?status=       POST /exit-nodes/:id/approve  POST /exit-nodes/:id/reject
+POST   /exit-nodes/:id/disable   PATCH /exit-nodes/:id { description? }          → ExitNode
+GET    /exit-profiles   POST /exit-profiles { name, description?, rules, dnsExitId? }   → ExitProfile
+PATCH  /exit-profiles/:id { name?, description?, rules?, dnsExitId?: string | null }   DELETE /exit-profiles/:id
+       // names like policy names, unique (409 NAME_TAKEN); 1–32 rules; unknown exit ids → 400 UNKNOWN_EXIT_NODE
+
 GET    /policies   POST /policies   GET/PATCH/DELETE /policies/:id
 PUT    /policies   { policies: PolicyInput[] , prune: boolean }   → { created: string[], updated: string[], deleted: string[] }  (policy names; declarative apply by name)
 POST   /policies/test { from: { peerId } | { userId } | { cidr }, to: { peerId } | { cidr },   // cidr also accepts a bare address
@@ -179,6 +203,8 @@ GET    /events   (SSE, cookie or bearer) — event names + data:
   peer.handshake  { id, lastHandshakeAt, rxBytes, txBytes }
   gateway.updated Gateway
   route.updated   Route
+  exit.updated    ExitNode
+  exit.removed    { id }
   audit           AuditEvent
   (heartbeat comment every 25 s)
 ```
@@ -263,6 +289,7 @@ Auth header for everything after enrollment: `Authorization: Bearer wgt_…` (ga
 ```
 POST /enroll                                         (no auth; key in body)
   { enrollmentKey: "wek_…|wgk_…", publicKey, hostname, name?, os, version, advertiseRoutes?: string[],
+    advertiseExit?: boolean, exitEgress?: string /* machine: offer this host as exit node (pending) */,
     tags?: string[] /* must be subset of key tags if key has tags; otherwise ignored */,
     endpoint?: "host:port" /* gateway only, public endpoint */, listenPort?: number /* gateway */ }
   → machine: { kind: "machine", peerId, token: "wpt_…", networkId, name, ipv4, ipv6 }
@@ -284,10 +311,16 @@ GET  /netmap?since=<revision>&hash=<lastHash>        (long-poll, server holds up
 POST /status                                         every 30 s (gateway: 15 s)
   { appliedRevision, appliedHash, error?: string, version, uptimeSeconds,
     wg?: { publicKey, lastHandshake?: string, rxBytes, txBytes, endpoint?: string }[],  // gateway: all peers; peer: its gateway
-    policyCounters?: { policyId, packets, bytes }[] }                                   // gateway only
+    policyCounters?: { policyId, packets, bytes }[],                                    // gateway only
+    exit?: { egressUp: boolean } }                                                       // exit node only
   → 204
 
 PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) → { routes: Route[] }
+PUT  /exit    { advertise: boolean, egress?: string }   (machine) → { exit: ExitNode | null }
+     // advertise → an exit node in status pending (kept if it exists; egress updated); false → withdrawn
+PUT  /exit-profile { profileId: string | null }          (machine/device) → 204
+     // the profile the peer routes all its traffic with (null = the gateway's uplink or not routing all traffic);
+     // 403 EXIT_PROFILE_NOT_ALLOWED unless the PeerMap offers it, 404 if unknown
 ```
 
 ### PeerMap
@@ -300,7 +333,12 @@ PUT  /routes  { advertise: { cidr, mode?: "masquerade"|"routed" }[] }    (peer) 
   "dns":       { "servers": ["100.64.0.1", "fd3a:12:34:100::1"], "searchDomains": ["home.warrener.internal"] } | null,
   "routes":    { "advertise": [ { "cidr": "192.168.1.0/24", "mode": "masquerade", "status": "approved" } ] },
   "expiresAt": "2026-11-22T08:00:00Z" | null,
-  "internet":  false   // a policy with destination `internet` has this peer as a source (absent = false)
+  "internet":  false,  // a policy with destination `internet` (no via) has this peer as a source (absent = false)
+  "exitProfiles": [ { "id": "…", "name": "web-via-cobalt", "description": "…" } ],  // profiles it may select (absent = none)
+  "exitProfile": "…",  // its selection (PUT /exit-profile) while it may use it (absent = none)
+  "exit": { "status": "approved", "remote": "100.64.0.1", "mtu": 1356,               // exit nodes only (absent = not one);
+            "local4": "169.254.83.2", "peer4": "169.254.83.1",                        // the rest only while approved
+            "local6": "fdc8:1f7e:2bd4:83::2", "peer6": "fdc8:1f7e:2bd4:83::1" }
 }
 ```
 Agent behaviour: create/update interface (named by the agent's instance — `wrn0` or `wrn-<instance>`, §5; the map's
@@ -334,6 +372,34 @@ LANs (those stay reachable):
 - **Android:** the VPN routes the public address space (`0.0.0.0/0` without the ranges of §6 `internet`, and `2000::/3`)
   plus the map's `allowedIPs`, so the LAN stays local; *Use Warrener DNS* sends every query to the gateway.
 
+**Exit profiles** (the way out while routing all traffic). The user's choice is `routeAll` plus `exitProfile`
+(empty = the gateway's uplink), kept by the agent. Routing all traffic is *allowed* for the gateway's uplink while
+`internet: true`, for a profile while `exitProfiles` lists it, and *active* for a profile only once the map's
+`exitProfile` equals the choice — never earlier, so nothing leaves through the gateway's uplink while the gateway
+does not steer the peer yet. The agent keeps the server's selection in step: `PUT /exit-profile` with the chosen
+profile while routing all traffic with one, `null` otherwise, whenever the map's `exitProfile` differs (retried
+with backoff; after `403`/`404` not again until the map or the choice changes). Steering happens at the gateway, so
+nothing else changes on the device.
+
+**Exit node** (Linux machines; `wrn up --advertise-exit [--exit-egress IFACE]`, kept in the state as
+`advertiseExit`/`exitEgress`, sent with `PUT /exit` once per session; `--advertise-exit=false` withdraws). While the
+map's `exit.status` is `approved`:
+- GRE device `wrxe<suffix>` (the interface name with `wrn` replaced by `wrxe`: `wrxe0`, `wrxe-work`), local = the
+  peer's overlay IPv4, remote = `exit.remote`, MTU `exit.mtu`, addresses `local4` peer `peer4` and `local6` peer
+  `peer6` (IPv6 only where enabled).
+- Rules `to <peer4> lookup main` / `to <peer6> lookup main`, priority 5, so policy-routing VPNs on the host do not
+  capture the replies.
+- Forwarding on; nft table `inet warrener_exitnode` (`…_<instance>`): forward accepts `iifname wrxe0` to the egress
+  (`oifname <egress>`, or any interface but `wrn0`/`wrxe0` without one) and rejects the rest from `wrxe0`, accepts
+  `oifname wrxe0 ct state established,related`, drops other traffic into `wrxe0`; MSS clamp `oifname wrxe0 tcp flags
+  syn tcp option maxseg size set rt mtu`; postrouting masquerades `iifname wrxe0` towards the egress.
+- iptables compat (§4 GatewayMap): `-i wrxe0 [-o <egress>] -j ACCEPT`, `-o wrxe0 -m conntrack --ctstate
+  RELATED,ESTABLISHED -j ACCEPT`.
+- DNS forwarder on `local4`/`local6` port 53 (UDP+TCP) with the host's resolvers (`/etc/resolv.conf`).
+- `POST /status` reports `exit.egressUp` (the egress interface exists and is up; without `--exit-egress`: a default
+  route exists).
+Withdrawn, not approved, or on teardown: all of it is removed.
+
 ### GatewayMap
 ```jsonc
 {
@@ -354,9 +420,21 @@ LANs (those stay reachable):
            "zones": [ { "zone": "home.warrener.internal",
                         "records": [ { "name": "cobalt", "type": "A", "value": "100.64.1.7" } ] } ],
            /* automatic peer names: A (overlay IPv4) only; AAAA only from custom dns-records */
-           "upstream": [] /* empty = use host resolv.conf */ }
+           "upstream": [] /* empty = use host resolv.conf */,
+           "steer": [ { "src4": ["100.64.1.7/32"], "src6": ["fd3a:12:34:101::7/128"],      // absent = none
+                        "upstream": ["169.254.83.2", "fdc8:1f7e:2bd4:83::2"] } ] },        // these clients' other names
+  "exits": {                                                                               // absent = no live exit node
+    "nodes": [ { "id": "…", "name": "cobalt", "slot": 0, "local": "100.64.0.1", "remote": "100.64.1.9", "mtu": 1356,
+                 "local4": "169.254.83.1", "peer4": "169.254.83.2",
+                 "local6": "fdc8:1f7e:2bd4:83::1", "peer6": "fdc8:1f7e:2bd4:83::2" } ],
+    "internet4": ["1.0.0.0/8", "…"], "internet6": ["2000::/3"],                           // the `internet` selector
+    "profiles": [ { "id": "…", "name": "web-via-cobalt", "src4": ["100.64.1.7/32"], "src6": ["fd3a:12:34:101::7/128"],
+                    "rules": [ { "services": [ { "protocol": "tcp", "ports": "80,443" } ], "exit": "<exit node id>" },
+                               { "services": [ { "protocol": "any" } ], "exit": null } ] } ]
+  }
 }
 ```
+`firewall.rules[]` may carry `"exit": "<exit node id>"`: the rule only covers traffic leaving through that exit node.
 Gateway behaviour: interface + peers (prune peers whose `expiresAt` passed, even offline), `net.ipv4.ip_forward=1`,
 `net.ipv6.conf.all.forwarding=1`, nft table `inet warrener` exactly as in spec §6 (atomic replace; only touches its own
 table; per-rule named counters `pol_<policyId-without-dashes>` reported as `policyCounters`), DNS responder on
@@ -366,6 +444,23 @@ priority srcnat) masquerades `iifname wrn0 oifname != wrn0`: traffic the policie
 the gateway host's address. The input chain then also hands traffic from `wrn0` to the host's other addresses
 (everything but its overlay addresses) to the policies, so a server on the same host stays reachable at its public
 address for peers that route all traffic.
+
+**Exits** (gateway, Linux). Per node: GRE device `wrx<slot>` (local `local`, remote `remote`, MTU `mtu`, addresses
+`local4` peer `peer4` and `local6` peer `peer6`), routing table `0x57580000 + slot` with `default dev wrx<slot>`
+(v4 and v6), rules `fwmark 0x57580000/0xffffff00 lookup main suppress_prefixlength 0` (priority 5100) and
+`fwmark 0x57580000+slot lookup 0x57580000+slot` (5101); devices, tables and rules of nodes no longer listed are
+removed. nft `inet warrener` additionally:
+- sets `exit_inet4`/`exit_inet6` (`exits.internet*`) and per profile `x<n>_src4`/`x<n>_src6`;
+- chain `steer` (prerouting, priority mangle): `iifname "wrx*" meta mark set ct mark`; from the tunnel interface,
+  connections with a mark in `0x57580000/0xffffff00` keep it (`meta mark set ct mark`), other non-new ones are left
+  alone; new ones from a profile's sources to `exit_inet*` jump to the profile's chain, whose rules (in order) set
+  `meta mark` and `ct mark` to the exit's mark (or leave it unset for `exit: null`) and return;
+- chain `clamp` (forward, priority mangle): `oifname "wrx*" tcp flags syn tcp option maxseg size set rt mtu`;
+- input: GRE from the exit nodes' `remote` addresses on the tunnel interface is accepted;
+- policy rules with `exit` match only `oifname "wrx<slot>"`, all others (while `exits` is present) only
+  `oifname != "wrx*"`. The masquerade of `firewall.internet` covers `wrx*` (source = `local4`/`local6`).
+DNS: queries from a `dns.steer` entry's sources for names outside the zones go to its `upstream` (in order) instead
+of `dns.upstream`. The gateway sets `net.ipv4.conf.all.src_valid_mark=1` where it can.
 
 Host firewall compatibility (gateway and subnet router): when the host's iptables `FORWARD` chain drops by
 default (Docker's `-P FORWARD DROP`, ufw), the agent inserts accept rules commented `warrener` — into
@@ -388,15 +483,22 @@ GET  /v1/status → { state: "unconfigured"|"logged_out"|"disconnected"|"connect
                     network?: { id, name }, gateway?: { endpoint, lastHandshake?, rxBytes, txBytes },
                     expiresAt?, autoRenew?: boolean, error?, version,
                     routeAll?: boolean,          // the user's choice: route all traffic through Warrener
-                    routeAllAllowed?: boolean,   // the current map says internet: true
-                    routeAllActive?: boolean }   // both, and the default route is in place
+                    routeAllAllowed?: boolean,   // the current map allows the chosen way out (gateway uplink:
+                                                 // internet: true; profile: listed in exitProfiles)
+                    internetAllowed?: boolean,   // the current map says internet: true (the gateway uplink is allowed)
+                    routeAllActive?: boolean,    // both, and the default route is in place
+                    exitProfile?: string,        // the chosen exit profile (absent = the gateway's uplink)
+                    exitProfiles?: { id, name, description? }[],  // profiles the map offers
+                    exitNode?: { status, egress?, egressUp? } }   // this machine advertises itself as exit node
 POST /v1/device/session { serverUrl, accessToken, refreshToken, networkId? }   // after login in CLI/desktop
 POST /v1/up   { networkId? }       POST /v1/down       POST /v1/logout
 POST /v1/machine/enroll { serverUrl, enrollmentKey, name?, tags?, advertiseRoutes?, routeMode?: "masquerade"|"routed",
+                          advertiseExit?: boolean, exitEgress?: string,   // absent = keep
                           force?: boolean }   (root only via SO_PEERCRED uid 0)
      // already enrolled with this server and !force → only updates advertised routes (PUT /routes) and comes up
-POST /v1/route-all { enabled: boolean }   // routing all traffic on/off (kept across restarts and sessions;
-                                          // device mode: socket users; machine: root; gateway: 409 WRONG_MODE)
+POST /v1/route-all { enabled: boolean, exitProfile?: string }   // routing all traffic on/off (kept across restarts
+                                          // and sessions; device mode: socket users; machine: root; gateway: 409
+                                          // WRONG_MODE); exitProfile: "" = the gateway's uplink, absent = keep
 GET  /v1/networks   → { items: { id, name, color }[] }        (joinable, proxied with the user's token)
 GET  /v1/resources  → same as GET /api/v1/me/resources
 GET  /v1/watch      → newline-delimited JSON stream of /v1/status objects on every change
@@ -479,7 +581,17 @@ Decisions the server made where the sections above were open; clients can rely o
   `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `240.0.0.0/4`, plus `2000::/3`,
   minus every overlay network and approved route. It is enforced at the gateway like any destination but never added
   to a peer's `allowedIPs`; a peer covered by a source of such a rule gets `internet: true` in its PeerMap and the
-  gateway `firewall.internet: true`.
+  gateway `firewall.internet: true`. `{ type: 'internet', via }` is the same set leaving through that exit node: it
+  compiles to a separate rule with `exit` (only while the node is approved and its machine active, otherwise to
+  nothing); `via` must name an existing exit node (400 `UNKNOWN_EXIT_NODE`). It does not set `internet` in the
+  PeerMap, but a peer whose own addresses are covered by its sources may use the node in exit profiles.
+- **Exit profiles offered** to a peer (`exitProfiles`): every exit node a profile names (rules and `dnsExitId`) is
+  live and allowed to the peer as above, and it names at least one. The selection (`peers.exit_profile_id`) takes
+  effect (PeerMap `exitProfile`, GatewayMap `exits.profiles`/`dns.steer`) only while offered. Exit node slots are the
+  lowest free number at advertise time; transfer addresses: `169.254.83.(2·slot+1)` (gateway) / `(2·slot+2)` (exit),
+  `fdc8:1f7e:2bd4:83::<hex(2·slot+1)>` / `<hex(2·slot+2)>`; `mtu` = the exit node's network MTU − 24. Audit:
+  `exit.advertise`, `exit.withdraw`, `exit.approve|reject|disable`, `exit.update`, `exit_profile.create|update|delete`,
+  `peer.exit_profile`.
 - **GatewayMap `firewall.rules`** contain only enabled policies where at least one family has both a source and a
   destination. A family whose `src*` or `dst*` array is empty must be skipped for that rule. Rules are sorted by
   policy name; set entries are aggregated CIDRs (host routes as `/32` / `/128`).
@@ -498,7 +610,8 @@ Decisions the server made where the sections above were open; clients can rely o
   `ACCOUNT_DISABLED`, `SETUP_DONE`, `LAST_ADMIN`, `ALREADY_EXISTS`, `NAME_TAKEN`, `PREFIX_OVERLAP`, `ROUTE_OVERLAP`,
   `POOL_EXHAUSTED`, `SEGMENT_FULL`, `PEERS_EXIST`, `LAST_PURPOSE_SEGMENT`, `INVALID_ENROLLMENT_KEY`, `TAGS_NOT_ALLOWED`, `PUBLIC_KEY_IN_USE`,
   `NOT_ALLOWED_IN_NETWORK`, `NO_JOINABLE_NETWORK`, `CIDR_NOT_IN_ROUTE`, `UNKNOWN_SELECTOR_TARGET`, `NO_GATEWAY`,
-  `NOT_A_CONFIG_PEER`, `NOT_A_DEVICE`, `USER_REQUIRED`.
+  `NOT_A_CONFIG_PEER`, `NOT_A_DEVICE`, `USER_REQUIRED`, `UNKNOWN_EXIT_NODE`, `EXIT_PROFILE_NOT_ALLOWED`,
+  `EXIT_NOT_SUPPORTED`, `SLOTS_EXHAUSTED`.
 
 ## 7. Downloads (`DOWNLOADS_DIR`)
 

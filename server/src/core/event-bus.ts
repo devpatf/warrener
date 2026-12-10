@@ -8,6 +8,8 @@ export type BusEvent =
   | 'peer.handshake'
   | 'gateway.updated'
   | 'route.updated'
+  | 'exit.updated'
+  | 'exit.removed'
   | 'audit';
 
 /** In-process pub/sub for SSE and netmap waiters (single instance in v1). */

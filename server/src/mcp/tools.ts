@@ -128,8 +128,9 @@ const selector: Schema = {
   description:
     'Exactly one of: {"type":"any"} | {"type":"user"|"group"|"peer"|"segment"|"network"|"route","id":"<uuid>"} | ' +
     '{"type":"tag","value":"<tag>"} | {"type":"cidr","value":"<canonical CIDR>"} | ' +
-    '{"type":"internet"} (destinations only: public internet through the gateway; devices may then route all traffic there)',
-  properties: { type: oneOf(SELECTOR_TYPES, 'Selector type'), id: id('Object'), value: str('Tag or CIDR') },
+    '{"type":"internet","via"?:"<exit node uuid>"} (destinations only: public internet through the gateway, or through that ' +
+    'exit node; devices may then route all traffic there)',
+  properties: { type: oneOf(SELECTOR_TYPES, 'Selector type'), id: id('Object'), value: str('Tag or CIDR'), via: id('Exit node') },
   required: ['type'],
   additionalProperties: false,
 };

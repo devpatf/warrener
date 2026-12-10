@@ -8,8 +8,8 @@ export type Selector =
   | { type: 'network'; id: string }
   | { type: 'route'; id: string }
   | { type: 'cidr'; value: string }
-  /** Destinations only: the public internet through the gateway (contracts §6). */
-  | { type: 'internet' };
+  /** Destinations only: the public internet through the gateway's uplink, or with `via` through that exit node (§6). */
+  | { type: 'internet'; via?: string };
 
 export type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };
 
@@ -21,6 +21,8 @@ export interface CompiledRule {
   dst4: string[];
   dst6: string[];
   services: Service[];
+  /** Only traffic leaving through this exit node (GatewayMap `firewall.rules[].exit`). */
+  exit?: string;
 }
 
 export interface CompiledRuleset {
@@ -34,4 +36,9 @@ export interface CompiledRuleset {
   internetByPeer: Record<string, boolean>;
   /** Some rule in `rules` has destination `internet`: the gateway masquerades egress (GatewayMap `firewall.internet`). */
   internet: boolean;
+  /** Per active peer: live exit nodes a rule `internet via` lets it use (sorted ids). */
+  exitsByPeer: Record<string, string[]>;
+  /** The `internet` selector's prefixes (GatewayMap `exits.internet4/6`). */
+  internet4: string[];
+  internet6: string[];
 }

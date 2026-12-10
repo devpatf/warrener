@@ -33,6 +33,8 @@ export interface SnapPeer {
   status: 'active' | 'expired' | 'disabled';
   /** ISO string or null. */
   expiresAt: string | null;
+  /** The exit profile the peer chose (PUT /exit-profile); effective only while offered. */
+  exitProfileId?: string | null;
 }
 export interface SnapRoute {
   id: string;
@@ -58,6 +60,20 @@ export interface SnapGateway {
   publicKey: string | null;
   createdAt: string;
 }
+export interface SnapExitNode {
+  id: string;
+  peerId: string;
+  networkId: string;
+  slot: number;
+  status: 'pending' | 'approved' | 'rejected' | 'disabled';
+}
+export interface SnapExitProfile {
+  id: string;
+  name: string;
+  description: string | null;
+  rules: { services: Service[]; exitId: string | null }[];
+  dnsExitId: string | null;
+}
 export interface SnapDnsRecord {
   networkId: string;
   name: string;
@@ -75,6 +91,8 @@ export interface Snapshot {
   policies: SnapPolicy[];
   gateways: SnapGateway[];
   dnsRecords: SnapDnsRecord[];
+  exitNodes?: SnapExitNode[];
+  exitProfiles?: SnapExitProfile[];
   /** groupId → member userIds */
   groupMembers: Record<string, string[]>;
   /** Users whose status is 'active'. */

@@ -30,7 +30,8 @@ export function selectorError(s: unknown): string | null {
       if (typeof o.value !== 'string' || !isCanonicalCidr(o.value)) return 'cidr selector needs a canonical CIDR value';
       return keys.length === 2 ? null : 'cidr selector takes only {type, value}';
     case 'internet':
-      return keys.length === 1 ? null : 'internet selector takes no other keys';
+      if (o.via !== undefined && (typeof o.via !== 'string' || !UUID_RE.test(o.via))) return 'internet selector: via must be an exit node id';
+      return keys.every((k) => k === 'type' || k === 'via') ? null : 'internet selector takes only {type, via?}';
     default:
       return `unknown selector type ${String(o.type)}`;
   }
