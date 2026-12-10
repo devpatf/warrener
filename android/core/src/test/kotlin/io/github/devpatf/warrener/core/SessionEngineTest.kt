@@ -55,6 +55,14 @@ private class FakeApi(val now: () -> Instant) : ServerApi {
     }
 
     override suspend fun status(server: String, agentToken: String, report: StatusReport) {}
+
+    val exitCalls = mutableListOf<String?>()
+    /** Answers of the next PUT /exit-profile calls (null = 204). */
+    val exitErrors = ArrayDeque<Exception?>()
+    override suspend fun putExitProfile(server: String, agentToken: String, profileId: String?) {
+        exitCalls += profileId
+        exitErrors.removeFirstOrNull()?.let { throw it }
+    }
     override suspend fun deleteSelf(server: String, agentToken: String) {
         deleted += agentToken
     }
@@ -109,13 +117,21 @@ private class FakePlatform : Platform {
     override fun mapOptions() = options
 }
 
-private fun envelope(rev: Long, gateway: Boolean = true, internet: Boolean = false): Envelope {
+private fun envelope(
+    rev: Long,
+    gateway: Boolean = true,
+    internet: Boolean = false,
+    exitProfiles: List<String> = emptyList(),
+    exitProfile: String? = null,
+): Envelope {
     val pm = PeerMap(
         peer = PeerInfo("p1", "Pixel-8", "device", "n1", "pixel-8.home.warrener.internal"),
         iface = PeerInterface(addresses = listOf("100.64.1.7/32"), mtu = 1380),
         gateway = if (gateway) GatewayPeer("gwkey", "warrener.example.org:51820", 25, listOf("100.64.0.0/16")) else null,
         dns = PeerDns(listOf("100.64.0.1"), listOf("home.warrener.internal")),
         internet = internet,
+        exitProfiles = exitProfiles.map { ExitProfileRef(it, "profile-$it") },
+        exitProfile = exitProfile,
     )
     val map: JsonElement = WarrenerJson.encodeToJsonElement(PeerMap.serializer(), pm)
     return Envelope(rev, "h$rev", "peer", map)
@@ -382,5 +398,85 @@ class SessionEngineTest {
         s = h.state()
         assertNull(s.routeAllAllowed)
         assertFalse(s.routeAllActive)
+    }
+
+    @Test
+    fun exitProfileIsSelectedOnTheServerBeforeItRoutesAll() = runTest {
+        val h = Harness(this)
+        h.platform.options = MapOptions(routeAll = true, exitProfile = "x1")
+        h.api.netmaps.send(envelope(1, exitProfiles = listOf("x1")))
+        h.signIn()
+        runCurrent()
+        // Offered, not yet steered: the server learns the choice, the tunnel stays split meanwhile.
+        assertEquals(listOf<String?>("x1"), h.api.exitCalls)
+        assertEquals(listOf("100.64.0.0/16"), h.dp.applied.last().allowedIps)
+        var s = h.state()
+        assertEquals(true, s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
+        assertEquals("profile-x1", s.exitProfileRef?.name)
+
+        h.api.netmaps.send(envelope(2, exitProfiles = listOf("x1"), exitProfile = "x1")) // the gateway steers it
+        advanceTimeBy(1_000)
+        assertTrue("2000:0:0:0:0:0:0:0/3" in h.dp.applied.last().allowedIps)
+        s = h.state()
+        assertTrue(s.routeAllActive)
+        assertNull(s.exitProfileError)
+        assertEquals(1, h.api.exitCalls.size) // in step: nothing to send
+
+        h.platform.options = MapOptions(routeAll = true) // back to the gateway's uplink (not allowed here)
+        h.engine.networkChanged()
+        runCurrent()
+        assertEquals(listOf<String?>("x1", null), h.api.exitCalls)
+        assertEquals(listOf("100.64.0.0/16"), h.dp.applied.last().allowedIps)
+        s = h.state()
+        assertEquals(false, s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
+
+        h.platform.options = MapOptions(routeAll = false, exitProfile = "x1") // off: the server's selection goes too
+        h.engine.networkChanged()
+        runCurrent()
+        assertEquals(listOf<String?>("x1", null, null), h.api.exitCalls)
+    }
+
+    @Test
+    fun refusedExitProfileIsNotRetriedUntilTheMapChanges() = runTest {
+        val h = Harness(this)
+        h.platform.options = MapOptions(routeAll = true, exitProfile = "x2")
+        h.api.exitErrors += ApiException(403, "EXIT_PROFILE_NOT_ALLOWED", "not offered")
+        h.api.netmaps.send(envelope(1, exitProfiles = listOf("x1")))
+        h.signIn()
+        runCurrent()
+        assertEquals(listOf<String?>("x2"), h.api.exitCalls)
+        var s = h.state()
+        assertEquals(false, s.routeAllAllowed)
+        assertEquals("not offered", s.exitProfileError)
+
+        h.engine.networkChanged() // same map, same choice
+        advanceTimeBy(10 * 60_000 + 7_000) // not a multiple of the fake's 50 s poll hold (its timeout races a send)
+        assertEquals(1, h.api.exitCalls.size)
+
+        h.api.netmaps.send(envelope(2, exitProfiles = listOf("x1", "x2"))) // now offered
+        advanceTimeBy(1_000)
+        assertEquals(listOf<String?>("x2", "x2"), h.api.exitCalls)
+        s = h.state()
+        assertNull(s.exitProfileError)
+        assertEquals(true, s.routeAllAllowed)
+        assertFalse(s.routeAllActive)
+    }
+
+    @Test
+    fun exitProfileSyncRetriesTransientErrors() = runTest {
+        val h = Harness(this)
+        h.platform.options = MapOptions(routeAll = true, exitProfile = "x1")
+        h.api.exitErrors += IOException("unreachable")
+        h.api.exitErrors += ApiException(502, null, "bad gateway")
+        h.api.netmaps.send(envelope(1, exitProfiles = listOf("x1")))
+        h.signIn()
+        runCurrent()
+        assertEquals(1, h.api.exitCalls.size)
+        assertEquals("unreachable", h.state().exitProfileError)
+        advanceTimeBy(5 * 60_000)
+        assertEquals(3, h.api.exitCalls.size) // two failures, then 204
+        assertTrue(h.api.exitCalls.all { it == "x1" })
     }
 }

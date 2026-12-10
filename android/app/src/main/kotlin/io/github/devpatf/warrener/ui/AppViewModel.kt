@@ -82,6 +82,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val useDns = g.settings.useDns
     val routeLocal = g.settings.routeLocal
     val routeAll = g.settings.routeAll
+    val exitProfile = g.settings.exitProfile
 
     var busy by mutableStateOf<Busy?>(null)
         private set
@@ -228,6 +229,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRouteAll(on: Boolean) {
         g.settings.setRouteAll(on)
+        g.engine.networkChanged()
+    }
+
+    /** The way out while routing all traffic: an exit profile id, "" = the gateway's uplink. */
+    fun setExitProfile(id: String) {
+        g.settings.setExitProfile(id)
         g.engine.networkChanged()
     }
 

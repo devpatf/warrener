@@ -56,7 +56,11 @@ class Effects(private val ctx: Context, private val g: Graph) {
     private fun ongoing(s: Status) {
         val net = s.network?.name?.ifEmpty { null } ?: s.serverUrl.substringAfter("://")
         val text = when (s.state) {
-            ConnState.CONNECTED -> ctx.getString(if (s.routeAllActive) R.string.notif_connected_all else R.string.notif_connected, net)
+            ConnState.CONNECTED -> when {
+                s.routeAllActive && s.exitProfileRef != null -> ctx.getString(R.string.notif_connected_profile, net, s.exitProfileRef!!.name)
+                s.routeAllActive -> ctx.getString(R.string.notif_connected_all, net)
+                else -> ctx.getString(R.string.notif_connected, net)
+            }
             ConnState.CONNECTING -> ctx.getString(R.string.notif_connecting, net)
             else -> null
         }

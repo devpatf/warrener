@@ -117,4 +117,49 @@ class TunnelSpecTest {
         val absent = kotlinx.serialization.json.JsonObject(json.jsonObject - "internet")
         assertFalse(WarrenerJson.decodeFromJsonElement(PeerMap.serializer(), absent).internet)
     }
+
+    @Test
+    fun exitProfileRoutesAllOnlyOnceTheGatewaySteers() {
+        val plain = tunnelSpec("priv", map).spec!!.allowedIps
+        val offered = map.copy(exitProfiles = listOf(ExitProfileRef("x1", "web-via-cobalt")))
+        val opt = MapOptions(routeAll = true, exitProfile = "x1")
+        // Offered but not selected on the server yet: stays split (no leak through the gateway's uplink).
+        tunnelSpec("priv", offered, opt).let {
+            assertFalse(it.routeAll)
+            assertEquals(plain, it.spec!!.allowedIps)
+        }
+        assertTrue(routeAllAllowed(offered, "x1"))
+        assertFalse(routeAllActive(offered, "x1"))
+        // Selected and steered: everything public goes through the tunnel, `internet` is not needed.
+        val steered = offered.copy(exitProfile = "x1")
+        assertTrue(tunnelSpec("priv", steered, opt).routeAll)
+        // Not offered (any more): no route-all, even if the map still names it.
+        val gone = map.copy(exitProfile = "x1")
+        assertFalse(routeAllAllowed(gone, "x1"))
+        assertFalse(tunnelSpec("priv", gone, opt).routeAll)
+        // The gateway choice keeps needing `internet`, whatever the profiles say.
+        assertFalse(tunnelSpec("priv", steered, MapOptions(routeAll = true)).routeAll)
+        assertTrue(tunnelSpec("priv", steered.copy(internet = true), MapOptions(routeAll = true)).routeAll)
+    }
+
+    @Test
+    fun wantedExitProfile() {
+        assertNull(wantedExitProfile(MapOptions()))
+        assertNull(wantedExitProfile(MapOptions(routeAll = true)))
+        assertNull(wantedExitProfile(MapOptions(routeAll = false, exitProfile = "x1")))
+        assertEquals("x1", wantedExitProfile(MapOptions(routeAll = true, exitProfile = "x1")))
+    }
+
+    @Test
+    fun exitProfilesAreParsed() {
+        val json = WarrenerJson.encodeToJsonElement(PeerMap.serializer(), map)
+        val absent = WarrenerJson.decodeFromJsonElement(PeerMap.serializer(), json)
+        assertEquals(emptyList(), absent.exitProfiles)
+        assertNull(absent.exitProfile)
+        val raw = """{"peer":{"id":"p1"},"interface":{"addresses":[]},"gateway":null,"dns":null,"expiresAt":null,
+            "exitProfiles":[{"id":"x1","name":"web","description":"Web über cobalt"},{"id":"x2","name":"all"}],"exitProfile":"x1"}"""
+        val m = WarrenerJson.decodeFromString(PeerMap.serializer(), raw)
+        assertEquals(listOf(ExitProfileRef("x1", "web", "Web über cobalt"), ExitProfileRef("x2", "all")), m.exitProfiles)
+        assertEquals("x1", m.exitProfile)
+    }
 }

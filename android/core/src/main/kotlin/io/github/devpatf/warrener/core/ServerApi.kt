@@ -33,6 +33,9 @@ interface ServerApi {
     suspend fun status(server: String, agentToken: String, report: StatusReport)
     suspend fun deleteSelf(server: String, agentToken: String)
 
+    /** PUT /exit-profile: the exit profile this device routes all its traffic with (null = none). */
+    suspend fun putExitProfile(server: String, agentToken: String, profileId: String?)
+
     // Member API (/api/v1) with the user's access token
     suspend fun networks(server: String, accessToken: String): List<Network>
     suspend fun resources(server: String, accessToken: String, peerId: String): List<Resource>

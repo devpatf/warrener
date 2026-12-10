@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
@@ -53,6 +55,11 @@ class HttpServerApi(
 
     override suspend fun deleteSelf(server: String, agentToken: String) {
         call<Unit>(http, Request.Builder().url("$server/api/agent/v1/devices/self").delete().bearer(agentToken).build(), null)
+    }
+
+    override suspend fun putExitProfile(server: String, agentToken: String, profileId: String?) {
+        val body = exitProfileBody(profileId).toRequestBody(jsonType)
+        call<Unit>(http, Request.Builder().url("$server/api/agent/v1/exit-profile").put(body).bearer(agentToken).build(), null)
     }
 
     override suspend fun networks(server: String, accessToken: String): List<Network> =
@@ -165,6 +172,10 @@ class HttpServerApi(
     companion object {
         const val OAUTH_CLIENT_ID = "warrener-android"
         const val OAUTH_REDIRECT_URI = "io.github.devpatf.warrener:/oauth/callback"
+
+        /** `{"profileId": …}` with an explicit null (WarrenerJson leaves nulls out). */
+        internal fun exitProfileBody(profileId: String?): String =
+            JsonObject(mapOf("profileId" to JsonPrimitive(profileId))).toString()
 
         internal fun apiError(status: Int, body: String): ApiException {
             val e = runCatching { WarrenerJson.decodeFromString(ErrorBody.serializer(), body) }.getOrNull()

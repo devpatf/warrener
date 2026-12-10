@@ -21,14 +21,34 @@ data class MapOptions(
     val localSubnets: List<Cidr> = emptyList(),
     /** Route allowedIPs even when they overlap a local subnet (like `wrn daemon --accept-local-overlap`). */
     val routeLocal: Boolean = false,
-    /** The user wants all traffic through Warrener (used only while the map says `internet: true`). */
+    /** The user wants all traffic through Warrener (used only while the map allows the chosen way out). */
     val routeAll: Boolean = false,
+    /** The chosen way out while routing all traffic: an exit profile id, "" = the gateway's own uplink. */
+    val exitProfile: String = "",
 )
 
 /**
- * [routeAll]: the public address space is routed through the tunnel (wanted and allowed by the map).
+ * [routeAll]: the public address space is routed through the tunnel (wanted, allowed and active for the choice).
  */
 data class SpecResult(val spec: TunnelSpec?, val skipped: List<String>, val routeAll: Boolean = false)
+
+/**
+ * The map allows routing all traffic the chosen way (contracts §4, Exit profiles): the gateway's uplink while
+ * `internet: true`, a profile while `exitProfiles` lists it.
+ */
+fun routeAllAllowed(map: PeerMap, exitProfile: String): Boolean =
+    if (exitProfile.isEmpty()) map.internet else map.exitProfiles.any { it.id == exitProfile }
+
+/**
+ * Routing all traffic is active for the choice: allowed, and for a profile only once the gateway steers this
+ * device with it (the map's `exitProfile` equals the choice) — never earlier, so nothing leaves through the
+ * gateway's uplink in between.
+ */
+fun routeAllActive(map: PeerMap, exitProfile: String): Boolean =
+    routeAllAllowed(map, exitProfile) && (exitProfile.isEmpty() || map.exitProfile == exitProfile)
+
+/** The server-side selection the device must have (PUT /exit-profile): the profile while routing all traffic with one. */
+fun wantedExitProfile(opt: MapOptions): String? = opt.exitProfile.takeIf { opt.routeAll && it.isNotEmpty() }
 
 /**
  * The public address space (contracts §6 `internet`, without the overlay and approved routes, which come with
@@ -46,7 +66,7 @@ val PUBLIC_PREFIXES: List<Cidr> = Cidr.subtractAll(
 /**
  * Maps a PeerMap onto the tunnel (contracts §4, Agent behaviour): the interface addresses, one peer (the
  * gateway) with its allowedIPs as routes, minus prefixes overlapping a local subnet; DNS when enabled.
- * With [MapOptions.routeAll] and `internet: true` the public address space is added, minus the local subnets
+ * With [MapOptions.routeAll] and the choice active ([routeAllActive]) the public address space is added, minus the local subnets
  * (cut out, not dropped: a phone on a mobile network may hold a public /64), so the LAN stays local.
  * The WireGuard peer's allowed IPs and the VPN routes are the same list. Without a gateway there is no tunnel.
  */
@@ -58,7 +78,7 @@ fun tunnelSpec(privateKey: String, map: PeerMap, opt: MapOptions = MapOptions())
         if (clash) skipped += p.toString()
         !clash
     }
-    val routeAll = opt.routeAll && map.internet
+    val routeAll = opt.routeAll && routeAllActive(map, opt.exitProfile)
     val public = if (routeAll) Cidr.subtractAll(PUBLIC_PREFIXES, opt.localSubnets) else emptyList()
     val allowed = (fromMap + public).distinct().map(Cidr::toString).sorted()
     val dns = map.dns.takeIf { opt.useDns }

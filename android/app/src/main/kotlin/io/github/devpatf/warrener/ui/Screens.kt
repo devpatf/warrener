@@ -198,7 +198,9 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
         Spacer(Modifier.height(16.dp))
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         Text(sub, color = p.text2, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        if (live && s.routeAllActive) Badge(stringResource(R.string.route_all_active))
+        if (live && s.routeAllActive) {
+            Badge(s.exitProfileRef?.let { stringResource(R.string.route_all_active_profile, it.name) } ?: stringResource(R.string.route_all_active))
+        }
         if (phase == Phase.SIGNIN) {
             TextButton(onClick = { vm.cancelLogin() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.action_cancel)) }
         }
@@ -210,7 +212,7 @@ private fun HomeScreen(vm: AppViewModel, s: Status, phase: Phase, now: Instant, 
         ErrorText(vm.error ?: s.error?.takeIf { phase == Phase.CONNECTING && s.state == ConnState.CONNECTING })
         if (vm.strictPrivateDns && live && vm.useDns.collectAsState().value) Note(stringResource(R.string.private_dns_hint), p.warn)
         if (s.skippedRoutes.isNotEmpty() && live) Note(stringResource(R.string.skipped_routes, s.skippedRoutes.joinToString(", ")), p.text3)
-        if (routeAll && live && s.routeAllAllowed == false) Note(stringResource(R.string.route_all_not_allowed), p.warn)
+        if (routeAll && live) RouteAllNotes(s)
 
         s.peer?.takeIf { s.state != ConnState.LOGGED_OUT }?.let { peer ->
             Spacer(Modifier.height(20.dp))
@@ -288,6 +290,7 @@ private fun SettingsScreen(vm: AppViewModel, s: Status, close: () -> Unit) {
     val useDns by vm.useDns.collectAsState()
     val routeLocal by vm.routeLocal.collectAsState()
     val routeAll by vm.routeAll.collectAsState()
+    val exitProfile by vm.exitProfile.collectAsState()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -306,9 +309,10 @@ private fun SettingsScreen(vm: AppViewModel, s: Status, close: () -> Unit) {
         }
         Section(null) {
             ToggleRow(stringResource(R.string.settings_route_all), stringResource(R.string.settings_route_all_hint), routeAll, vm::setRouteAll)
-            // The choice stays either way; it takes effect once a policy allows it (PeerMap `internet`).
-            if (routeAll && s.routeAllAllowed == false) {
-                Text(stringResource(R.string.route_all_not_allowed), color = p.warn, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            // The choice stays either way; it takes effect once the map allows it (contracts §4, Exit profiles).
+            if (routeAll) {
+                ExitChoice(s, exitProfile, vm::setExitProfile)
+                RouteAllNotes(s, inline = true)
             }
             ToggleRow(stringResource(R.string.settings_dns), stringResource(R.string.settings_dns_hint), useDns, vm::setUseDns)
             ToggleRow(stringResource(R.string.settings_local), stringResource(R.string.settings_local_hint), routeLocal, vm::setRouteLocal)
@@ -458,6 +462,54 @@ private fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: (
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/**
+ * The way out while routing all traffic: the gateway's own uplink (while a policy allows it) or one of the exit
+ * profiles the map offers. A chosen profile the map no longer offers stays listed, so the choice is visible.
+ */
+@Composable
+private fun ExitChoice(s: Status, chosen: String, onChoose: (String) -> Unit) {
+    val p = LocalPalette.current
+    val offered = s.exitProfiles
+    if (!s.internet && offered.isEmpty() && chosen.isEmpty()) return
+    Text(stringResource(R.string.settings_exit_title), color = p.text3, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    @Composable
+    fun choice(id: String, title: String, hint: String?, enabled: Boolean) {
+        val selected = id == chosen
+        Row(
+            Modifier.fillMaxWidth().selectable(selected, enabled = enabled) { if (!selected) onChoose(id) }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = null, enabled = enabled)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = if (enabled) p.text else p.text3)
+                hint?.let { Text(it, color = p.text3, fontSize = 13.sp) }
+            }
+        }
+    }
+    choice("", stringResource(R.string.settings_exit_gateway), stringResource(R.string.settings_exit_gateway_hint), s.internet || chosen.isEmpty())
+    offered.forEach { choice(it.id, it.name, it.description?.ifBlank { null }, true) }
+    if (chosen.isNotEmpty() && offered.none { it.id == chosen }) {
+        choice(chosen, stringResource(R.string.settings_exit_unavailable), null, false)
+    }
+}
+
+/** Why routing all traffic is not (yet) active for the chosen way out (settings: inline, home: centred note). */
+@Composable
+private fun RouteAllNotes(s: Status, inline: Boolean = false) {
+    val p = LocalPalette.current
+    val profile = s.exitProfile.isNotEmpty()
+    val (msg, color) = when {
+        s.routeAllAllowed == false ->
+            stringResource(if (profile) R.string.exit_profile_not_allowed else R.string.route_all_not_allowed) to p.warn
+        s.exitProfileError != null -> stringResource(R.string.exit_profile_error, s.exitProfileError!!) to p.warn
+        profile && s.routeAllAllowed == true && !s.routeAllActive && s.exitProfileRef != null ->
+            stringResource(R.string.exit_profile_switching, s.exitProfileRef!!.name) to p.text3
+        else -> return
+    }
+    if (inline) Text(msg, color = color, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) else Note(msg, color)
 }
 
 @Composable

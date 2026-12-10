@@ -28,7 +28,7 @@ class AndroidPlatform(
 
     override fun mapOptions(): MapOptions = MapOptions(
         useDns = settings.useDns.value, localSubnets = network.localSubnets(), routeLocal = settings.routeLocal.value,
-        routeAll = settings.routeAll.value,
+        routeAll = settings.routeAll.value, exitProfile = settings.exitProfile.value,
     )
 
     /** Every 30 s with the screen on, every 2 min while it is off (the gateway sees handshakes anyway). */

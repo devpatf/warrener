@@ -71,11 +71,25 @@ data class Status(
     val error: String? = null,
     /** Local subnets the tunnel leaves out (routing them would cut off the local network). */
     val skippedRoutes: List<String> = emptyList(),
-    /** The current map says `internet: true` (a policy allows routing all traffic); null without a map. */
+    /**
+     * The current map allows routing all traffic the chosen way ([MapOptions.exitProfile]): `internet: true` for
+     * the gateway's uplink, the profile offered for an exit profile; null without a map.
+     */
     val routeAllAllowed: Boolean? = null,
-    /** All traffic goes through the tunnel: wanted ([MapOptions.routeAll]), allowed and applied. */
+    /** All traffic goes through the tunnel: wanted ([MapOptions.routeAll]), allowed, active and applied. */
     val routeAllActive: Boolean = false,
-)
+    /** The map allows routing all traffic through the gateway's own uplink (`internet: true`). */
+    val internet: Boolean = false,
+    /** Exit profiles the map offers (contracts §4, Exit profiles). */
+    val exitProfiles: List<ExitProfileRef> = emptyList(),
+    /** The chosen way out while routing all traffic: a profile id, "" = the gateway's uplink. */
+    val exitProfile: String = "",
+    /** The server refused or has not yet taken the chosen profile (PUT /exit-profile); null when fine. */
+    val exitProfileError: String? = null,
+) {
+    /** The chosen profile, while the map offers it. */
+    val exitProfileRef: ExitProfileRef? get() = exitProfiles.firstOrNull { it.id == exitProfile && exitProfile.isNotEmpty() }
+}
 
 /** A failed user action; [code] is NEEDS_LOGIN, SESSION_EXPIRED, NOT_CONFIGURED, OLD_SERVER or a server code. */
 class EngineException(val code: String?, message: String, cause: Throwable? = null) : Exception(message, cause) {
@@ -114,6 +128,9 @@ class SessionEngine(
     private val tokMu = Mutex()
     private var session: Job? = null
     private var renewJob: Job? = null
+
+    /** Keeps the server's exit-profile selection in step with the user's choice (guarded by [lock]). */
+    private var exitJob: Job? = null
     private val changed = Channel<Unit>(Channel.CONFLATED)
     private val started = now()
 
@@ -126,6 +143,13 @@ class SessionEngine(
         var spec: TunnelSpec? = null,
         var skipped: List<String> = emptyList(),
         var routeAll: Boolean = false,
+        /** The choice the last apply used ([MapOptions.exitProfile]); the status reports it. */
+        var exitChoice: String = "",
+        /** The selection the running sync pushes (PUT /exit-profile). */
+        var exitWanted: String? = null,
+        /** A selection the server refused (403/404) for the map with this hash: not again until either changes. */
+        var exitBlocked: Pair<String?, String>? = null,
+        var exitErr: String? = null,
         var applyErr: String? = null,
         var lastErr: String? = null,
         var fatal: String? = null,
@@ -348,6 +372,10 @@ class SessionEngine(
             it.join()
         }
         session = null
+        synchronized(lock) {
+            exitJob?.cancel()
+            exitJob = null
+        }
         if (teardown) teardown()
         notifyChanged()
     }
@@ -361,6 +389,8 @@ class SessionEngine(
     private suspend fun teardown() {
         runCatching { dataplane.down() }.onFailure { log("tunnel down: $it") }
         synchronized(lock) {
+            exitJob?.cancel()
+            exitJob = null
             rt = Runtime(renewedAt = rt.renewedAt, renewRetryAt = rt.renewRetryAt, renewErr = rt.renewErr)
         }
         notifyChanged()
@@ -481,10 +511,11 @@ class SessionEngine(
     private suspend fun applyEnvelope(env: Envelope) {
         var err: String? = null
         var pm: PeerMap? = null
+        val opt = platform.mapOptions()
         try {
             if (env.kind != "peer") throw IllegalStateException("unexpected map kind ${env.kind}")
             pm = WarrenerJson.decodeFromJsonElement(PeerMap.serializer(), env.map)
-            val res = tunnelSpec(snapshot().privateKey, pm, platform.mapOptions())
+            val res = tunnelSpec(snapshot().privateKey, pm, opt)
             val spec = res.spec
             if (spec == null) {
                 dataplane.down()
@@ -495,7 +526,8 @@ class SessionEngine(
                 if (!same) {
                     dataplane.apply(spec)
                     synchronized(lock) { rt.spec = spec }
-                    log("tunnel configured: revision ${env.revision}, ${spec.allowedIps.size} routes" + if (res.routeAll) ", all traffic" else "")
+                    val way = if (opt.exitProfile.isEmpty()) "" else " (exit profile ${opt.exitProfile})"
+                    log("tunnel configured: revision ${env.revision}, ${spec.allowedIps.size} routes" + if (res.routeAll) ", all traffic$way" else "")
                 }
             }
             synchronized(lock) {
@@ -515,6 +547,7 @@ class SessionEngine(
         synchronized(lock) {
             rt.applied = env
             rt.peerMap = pm
+            rt.exitChoice = opt.exitProfile
             rt.applyErr = err
             if (err == null) {
                 rt.applyBackoff.reset()
@@ -522,6 +555,63 @@ class SessionEngine(
             }
         }
         update { it.copy(lastMap = env, expiresAt = pm?.expiresAt ?: it.expiresAt) }
+        if (pm != null) syncExitProfile(env, pm, opt)
+    }
+
+    /**
+     * Keeps the server's selection in step (contracts §4, Exit profiles): the chosen profile while routing all
+     * traffic with one, null otherwise, whenever the map's `exitProfile` differs; retried with backoff, after a
+     * 403/404 not again until the map or the choice changes.
+     */
+    private fun syncExitProfile(env: Envelope, pm: PeerMap, opt: MapOptions) {
+        val want = wantedExitProfile(opt)
+        synchronized(lock) {
+            if (pm.exitProfile == want) {
+                exitJob?.cancel()
+                exitJob = null
+                rt.exitWanted = null
+                rt.exitErr = null
+                return
+            }
+            if (rt.exitBlocked == (want to env.hash)) return
+            if (exitJob?.isActive == true && rt.exitWanted == want) return
+            exitJob?.cancel()
+            rt.exitWanted = want
+            rt.exitBlocked = null
+            rt.exitErr = null
+            exitJob = scope.launch { pushExitProfile(want, env.hash) }
+        }
+    }
+
+    private suspend fun pushExitProfile(want: String?, hash: String) {
+        val backoff = Backoff(EXIT_RETRY_MIN, EXIT_RETRY_MAX)
+        while (true) {
+            val s = snapshot()
+            try {
+                api.putExitProfile(s.serverUrl, s.agentToken, want)
+                log("exit profile selected: ${want ?: "none"}")
+                return // the server bumps the revision; the next map confirms the selection
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.status == 401) return // the poller handles 401s
+                if (e.status == 403 || e.status == 404) {
+                    log("exit profile ${want ?: "none"} refused: ${e.message}")
+                    synchronized(lock) {
+                        rt.exitBlocked = want to hash
+                        rt.exitErr = e.message
+                    }
+                    notifyChanged()
+                    return
+                }
+                synchronized(lock) { rt.exitErr = e.message }
+                notifyChanged()
+            } catch (e: Exception) {
+                synchronized(lock) { rt.exitErr = e.message ?: e.javaClass.simpleName }
+                notifyChanged()
+            }
+            delay(backoff.next().toMillis())
+        }
     }
 
     private suspend fun statusLoop() {
@@ -699,8 +789,12 @@ class SessionEngine(
             state = state, serverUrl = s.serverUrl, peer = peer, network = network, gateway = gateway,
             expiresAt = s.expiresAt, sessionStartedAt = s.sessionStartedAt, autoRenew = autoRenew, error = error,
             skippedRoutes = r.skipped,
-            routeAllAllowed = pm?.internet,
+            routeAllAllowed = pm?.let { routeAllAllowed(it, r.exitChoice) },
             routeAllActive = running && r.spec != null && r.routeAll,
+            internet = pm?.internet == true,
+            exitProfiles = pm?.exitProfiles.orEmpty(),
+            exitProfile = r.exitChoice,
+            exitProfileError = r.exitErr?.takeIf { r.exitWanted != null || r.exitBlocked != null },
         )
     }
 
@@ -715,6 +809,8 @@ class SessionEngine(
         val RENEW_RETRY_MIN: Duration = Duration.ofSeconds(15)
         val RENEW_RETRY_MAX: Duration = Duration.ofMinutes(5)
         val RENEW_MAX_SLEEP: Duration = Duration.ofMinutes(1)
+        val EXIT_RETRY_MIN: Duration = Duration.ofSeconds(2)
+        val EXIT_RETRY_MAX: Duration = Duration.ofMinutes(2)
         private val SKIPPED = IllegalStateException("renewal not applicable")
     }
 }

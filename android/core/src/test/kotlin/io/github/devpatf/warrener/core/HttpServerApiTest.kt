@@ -43,6 +43,25 @@ class HttpServerApiTest {
     }
 
     @Test
+    fun putExitProfile() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(json(403, """{"statusCode":403,"message":"not offered","code":"EXIT_PROFILE_NOT_ALLOWED"}"""))
+        api.putExitProfile(base, "wpt", "x1")
+        var req = server.takeRequest()
+        assertEquals("PUT", req.method)
+        assertEquals("/api/agent/v1/exit-profile", req.path)
+        assertEquals("Bearer wpt", req.getHeader("Authorization"))
+        assertEquals("""{"profileId":"x1"}""", req.body.readUtf8())
+        api.putExitProfile(base, "wpt", null)
+        req = server.takeRequest()
+        assertEquals("""{"profileId":null}""", req.body.readUtf8())
+        val e = assertFailsWith<ApiException> { api.putExitProfile(base, "wpt", "x2") }
+        assertEquals(403, e.status)
+        assertEquals("EXIT_PROFILE_NOT_ALLOWED", e.code)
+    }
+
+    @Test
     fun netmapLongPoll() = runTest {
         server.enqueue(MockResponse().setResponseCode(304))
         server.enqueue(json(200, """{"revision":7,"hash":"h7","kind":"peer","map":{"peer":{"id":"p1"},"interface":{"addresses":["100.64.1.7/32"],"mtu":1380},"gateway":null,"dns":null,"expiresAt":null}}"""))

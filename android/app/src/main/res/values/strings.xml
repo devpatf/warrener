@@ -50,6 +50,14 @@
     <string name="settings_route_all_hint">Internet traffic goes through the gateway too, if your administrator allows it. The local network stays local.</string>
     <string name="route_all_not_allowed">Your administrator has not allowed internet access through Warrener.</string>
     <string name="route_all_active">All traffic via Warrener</string>
+    <string name="route_all_active_profile">All traffic via Warrener · %1$s</string>
+    <string name="settings_exit_title">Way out</string>
+    <string name="settings_exit_gateway">Gateway</string>
+    <string name="settings_exit_gateway_hint">The gateway\'s own internet connection</string>
+    <string name="settings_exit_unavailable">Chosen exit profile (no longer available)</string>
+    <string name="exit_profile_not_allowed">The exit profile you chose is not available to you. Choose another way out.</string>
+    <string name="exit_profile_error">The server has not taken the exit profile yet: %1$s</string>
+    <string name="exit_profile_switching">Switching to %1$s …</string>
     <string name="settings_local">Route subnets of the local network</string>
     <string name="settings_local_hint">Off: subnets that overlap the Wi-Fi you are on stay local.</string>
     <string name="settings_always_on">Always-on VPN</string>
@@ -68,6 +76,7 @@
     <string name="channel_alerts">Session alerts</string>
     <string name="notif_connected">Connected · %1$s</string>
     <string name="notif_connected_all">Connected · %1$s · all traffic</string>
+    <string name="notif_connected_profile">Connected · %1$s · all traffic via %2$s</string>
     <string name="notif_connecting">Connecting · %1$s</string>
     <string name="notif_ended">Your Warrener session ended</string>
     <string name="notif_ended_body">Sign in again to reconnect.</string>

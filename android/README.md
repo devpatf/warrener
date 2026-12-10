@@ -24,6 +24,12 @@ Decisions (see the plan in the commit history):
   multicast ranges, and `2000::/3`) plus the map's `allowedIPs`, so the LAN stays local; the same list is the
   gateway peer's allowed IPs. Local subnets are cut out of the public prefixes, not dropped with them: a phone on a
   mobile network often holds a public IPv4 subnet or IPv6 /64.
+- **Way out** (with routing all traffic on): the gateway's own uplink (while `internet: true`) or one of the exit
+  profiles the PeerMap offers (`exitProfiles`; an administrator decides which traffic leaves through which exit
+  node). The app tells the server its choice (`PUT /api/agent/v1/exit-profile`, retried with backoff, not again
+  after a 403/404 until the map or the choice changes) and routes all traffic for a profile only once the map's
+  `exitProfile` confirms it, so nothing leaves through the gateway's uplink while it does not steer the phone yet.
+  Steering happens at the gateway; the tunnel itself is the same as for the gateway's uplink.
 - **The app's own traffic bypasses the tunnel** (excluded application), so sign-in and renewal never depend on it.
 - **Status reports:** every 30 s, every 2 min while the screen is off.
 - **Updates** come from the user's own server: the app compares its version with `/downloads/manifest.json`

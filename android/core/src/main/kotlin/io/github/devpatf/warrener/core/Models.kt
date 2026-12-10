@@ -45,7 +45,15 @@ data class PeerMap(
     @Serializable(InstantSerializer::class) val expiresAt: Instant? = null,
     /** A policy lets this device reach the internet through the gateway (contracts §4; absent = false). */
     val internet: Boolean = false,
+    /** Exit profiles this device may route all its traffic with (contracts §4, Exit profiles; absent = none). */
+    val exitProfiles: List<ExitProfileRef> = emptyList(),
+    /** The device's selection the gateway steers right now (PUT /exit-profile); null = none. */
+    val exitProfile: String? = null,
 )
+
+/** An exit profile offered in the PeerMap: which traffic takes which way out, defined by an administrator. */
+@Serializable
+data class ExitProfileRef(val id: String, val name: String = "", val description: String? = null)
 
 @Serializable
 data class PeerInfo(

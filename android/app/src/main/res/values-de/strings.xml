@@ -48,6 +48,14 @@
     <string name="settings_route_all_hint">Auch der Internetverkehr läuft über das Gateway, sofern Ihr Administrator das erlaubt. Das lokale Netz bleibt lokal.</string>
     <string name="route_all_not_allowed">Ihr Administrator hat den Internetzugang über Warrener nicht freigegeben.</string>
     <string name="route_all_active">Gesamter Datenverkehr über Warrener</string>
+    <string name="route_all_active_profile">Gesamter Datenverkehr über Warrener · %1$s</string>
+    <string name="settings_exit_title">Ausgang</string>
+    <string name="settings_exit_gateway">Gateway</string>
+    <string name="settings_exit_gateway_hint">Die Internetverbindung des Gateways</string>
+    <string name="settings_exit_unavailable">Gewähltes Exit-Profil (nicht mehr verfügbar)</string>
+    <string name="exit_profile_not_allowed">Das gewählte Exit-Profil steht Ihnen nicht zur Verfügung. Wählen Sie einen anderen Ausgang.</string>
+    <string name="exit_profile_error">Der Server hat das Exit-Profil noch nicht übernommen: %1$s</string>
+    <string name="exit_profile_switching">Wechsel zu %1$s …</string>
     <string name="settings_local">Subnetze des lokalen Netzes routen</string>
     <string name="settings_local_hint">Aus: Subnetze, die sich mit dem aktuellen WLAN überschneiden, bleiben lokal.</string>
     <string name="settings_always_on">Durchgehend aktives VPN</string>
@@ -66,6 +74,7 @@
     <string name="channel_alerts">Sitzungshinweise</string>
     <string name="notif_connected">Verbunden · %1$s</string>
     <string name="notif_connected_all">Verbunden · %1$s · gesamter Datenverkehr</string>
+    <string name="notif_connected_profile">Verbunden · %1$s · gesamter Datenverkehr über %2$s</string>
     <string name="notif_connecting">Verbinde · %1$s</string>
     <string name="notif_ended">Ihre Warrener-Sitzung wurde beendet</string>
     <string name="notif_ended_body">Melden Sie sich erneut an, um sich zu verbinden.</string>
