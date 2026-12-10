@@ -95,6 +95,18 @@ type Selector struct {
 	Type  string `json:"type" yaml:"type"`
 	ID    string `json:"id,omitempty" yaml:"id,omitempty"`
 	Value string `json:"value,omitempty" yaml:"value,omitempty"`
+	// Via: an internet destination reached through this exit node (contracts §1).
+	Via string `json:"via,omitempty" yaml:"via,omitempty"`
+}
+
+// ExitNode is an item of GET /exit-nodes.
+type ExitNode struct {
+	ID       string `json:"id"`
+	PeerID   string `json:"peerId"`
+	PeerName string `json:"peerName"`
+	Status   string `json:"status"`
+	Slot     int    `json:"slot"`
+	Egress   string `json:"egress,omitempty"`
 }
 
 type Service struct {

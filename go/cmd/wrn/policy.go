@@ -73,6 +73,7 @@ type selectorResolver interface {
 	NetworkID(ctx context.Context, ref string) (string, error)
 	SegmentID(ctx context.Context, ref string) (string, error)
 	RouteID(ctx context.Context, ref string) (string, error)
+	ExitNodeID(ctx context.Context, ref string) (string, error)
 }
 
 // ParseSelector parses "type:value" (or "any").
@@ -98,6 +99,11 @@ func ParseSelector(ctx context.Context, r selectorResolver, s string) (api.Selec
 	var id string
 	var err error
 	switch typ {
+	case "internet": // internet:<exit node> — the internet through an exit node
+		if id, err = r.ExitNodeID(ctx, val); err != nil {
+			return api.Selector{}, fmt.Errorf("selector %q: %w", s, err)
+		}
+		return api.Selector{Type: "internet", Via: id}, nil
 	case "tag":
 		return api.Selector{Type: "tag", Value: val}, nil
 	case "cidr":
@@ -298,6 +304,23 @@ func (s apiSelectorResolver) SegmentID(ctx context.Context, ref string) (string,
 	return "", fmt.Errorf("segment %q not found in %s", segName, n.Slug)
 }
 
+// ExitNodeID resolves an exit node by id or by its machine's name.
+func (s apiSelectorResolver) ExitNodeID(ctx context.Context, ref string) (string, error) {
+	if isUUID(ref) {
+		return ref, nil
+	}
+	xs, err := api.ListAll[api.ExitNode](ctx, s.r.a, "/exit-nodes")
+	if err != nil {
+		return "", err
+	}
+	for _, x := range xs {
+		if strings.EqualFold(x.PeerName, ref) {
+			return x.ID, nil
+		}
+	}
+	return "", fmt.Errorf("exit node %q not found", ref)
+}
+
 func (s apiSelectorResolver) RouteID(ctx context.Context, ref string) (string, error) {
 	rt, err := s.r.route(ctx, ref)
 	if err != nil {
@@ -312,10 +335,16 @@ type describer struct {
 	users  map[string]string
 	peers  map[string]string
 	routes map[string]string
+	exits  map[string]string
 }
 
 func (d *describer) load(ctx context.Context) {
-	d.users, d.peers, d.routes = map[string]string{}, map[string]string{}, map[string]string{}
+	d.users, d.peers, d.routes, d.exits = map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}
+	if xs, err := api.ListAll[api.ExitNode](ctx, d.r.a, "/exit-nodes"); err == nil {
+		for _, x := range xs {
+			d.exits[x.ID] = x.PeerName
+		}
+	}
 	if us, err := api.ListAll[api.User](ctx, d.r.a, "/users"); err == nil {
 		for _, u := range us {
 			d.users[u.ID] = u.Email
@@ -336,7 +365,12 @@ func (d *describer) load(ctx context.Context) {
 func (d *describer) selector(ctx context.Context, s api.Selector) string {
 	name := s.ID
 	switch s.Type {
-	case "any", "internet":
+	case "internet":
+		if s.Via != "" {
+			return "internet:" + orID(d.exits[s.Via], s.Via)
+		}
+		return s.Type
+	case "any":
 		return s.Type
 	case "tag", "cidr":
 		return s.Type + ":" + s.Value

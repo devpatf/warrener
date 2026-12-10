@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -696,6 +697,233 @@ func newRoute() *cobra.Command {
 			}),
 		})
 	}
+	return cmd
+}
+
+// ---- exit nodes ----
+
+func newExitNode() *cobra.Command {
+	cmd := &cobra.Command{Use: "exit-node", Aliases: []string{"exit-nodes"}, Short: "Manage exit nodes (machines that offer their uplink)"}
+	var status string
+	ls := &cobra.Command{
+		Use: "ls", Aliases: []string{"list"}, Short: "List exit nodes", Args: cobra.NoArgs,
+		RunE: withAdmin(func(ctx context.Context, a *api.Admin, _ *resolver) error {
+			path := "/exit-nodes" + api.Query("status", status)
+			if g.json {
+				raw, err := a.Get(ctx, path, nil)
+				if err != nil {
+					return err
+				}
+				return printJSON(raw)
+			}
+			xs, err := api.ListAll[api.ExitNode](ctx, a, path)
+			if err != nil {
+				return err
+			}
+			t := newTable("machine", "egress", "status", "slot", "id")
+			for _, x := range xs {
+				st := x.Status
+				switch st {
+				case "approved":
+					st = green(st)
+				case "pending":
+					st = amber(st)
+				default:
+					st = dim(st)
+				}
+				egress := x.Egress
+				if egress == "" {
+					egress = dim("any")
+				}
+				t.add(x.PeerName, egress, st, fmt.Sprint(x.Slot), dim(x.ID))
+			}
+			t.print()
+			return nil
+		}),
+	}
+	ls.Flags().StringVar(&status, "status", "", "pending|approved|rejected|disabled")
+	cmd.AddCommand(ls)
+	for _, action := range []string{"approve", "reject", "disable"} {
+		action := action
+		cmd.AddCommand(&cobra.Command{
+			Use: action + " <exit node>", Short: strings.ToUpper(action[:1]) + action[1:] + " an exit node (id or machine name)", Args: cobra.ExactArgs(1),
+			RunE: withAdminArgs(func(ctx context.Context, a *api.Admin, r *resolver, args []string) error {
+				id, err := apiSelectorResolver{r}.ExitNodeID(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				raw, err := a.Send(ctx, http.MethodPost, "/exit-nodes/"+esc(id)+"/"+action, struct{}{}, nil)
+				if err != nil {
+					return err
+				}
+				return done(raw, "Exit node %s: %s", args[0], pastTense(action))
+			}),
+		})
+	}
+	return cmd
+}
+
+// ---- exit profiles ----
+
+type exitProfileBody struct {
+	Name        string            `json:"name,omitempty"`
+	Description *string           `json:"description,omitempty"`
+	Rules       []exitProfileRule `json:"rules,omitempty"`
+	DNSExitID   *string           `json:"dnsExitId"`
+}
+
+type exitProfileRule struct {
+	Services []api.Service `json:"services"`
+	ExitID   *string       `json:"exitId"`
+}
+
+type exitProfileItem struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Rules       []exitProfileRule `json:"rules"`
+	DNSExitID   string            `json:"dnsExitId"`
+	SelectedBy  int               `json:"selectedBy"`
+}
+
+func newExitProfile() *cobra.Command {
+	cmd := &cobra.Command{Use: "exit-profile", Aliases: []string{"exit-profiles"},
+		Short: "Manage exit profiles (which traffic leaves through which exit node)"}
+	cmd.AddCommand(&cobra.Command{
+		Use: "ls", Aliases: []string{"list"}, Short: "List exit profiles", Args: cobra.NoArgs,
+		RunE: withAdmin(func(ctx context.Context, a *api.Admin, _ *resolver) error {
+			if g.json {
+				raw, err := a.Get(ctx, "/exit-profiles", nil)
+				if err != nil {
+					return err
+				}
+				return printJSON(raw)
+			}
+			ps, err := api.ListAll[exitProfileItem](ctx, a, "/exit-profiles")
+			if err != nil {
+				return err
+			}
+			names := map[string]string{}
+			if xs, err := api.ListAll[api.ExitNode](ctx, a, "/exit-nodes"); err == nil {
+				for _, x := range xs {
+					names[x.ID] = x.PeerName
+				}
+			}
+			t := newTable("name", "rules", "dns", "selected", "id")
+			for _, p := range ps {
+				var rules []string
+				for _, r := range p.Rules {
+					var svcs []string
+					for _, s := range r.Services {
+						svcs = append(svcs, serviceString(s))
+					}
+					to := "gateway"
+					if r.ExitID != nil {
+						to = orID(names[*r.ExitID], *r.ExitID)
+					}
+					rules = append(rules, strings.Join(svcs, ",")+"→"+to)
+				}
+				dns := dim("gateway")
+				if p.DNSExitID != "" {
+					dns = orID(names[p.DNSExitID], p.DNSExitID)
+				}
+				t.add(p.Name, strings.Join(rules, "  "), dns, fmt.Sprint(p.SelectedBy), dim(p.ID))
+			}
+			t.print()
+			return nil
+		}),
+	})
+	var rules []string
+	var description, dnsVia string
+	set := &cobra.Command{
+		Use:   "set <name>",
+		Short: "Create or replace an exit profile",
+		Long: "Each --rule is SERVICES=WAY: services like a policy's (tcp:80,tcp:443,udp:443 or any), the way out an exit\n" +
+			"node (machine name or id) or gateway. The first matching rule wins; other traffic takes the gateway's uplink.",
+		Example: "  wrn exit-profile set web-via-cobalt --rule tcp:80,tcp:443,udp:443=cobalt --dns-via cobalt\n" +
+			"  wrn exit-profile set all-via-cobalt --rule any=cobalt --dns-via cobalt",
+		Args: cobra.ExactArgs(1),
+		RunE: withAdminArgs(func(ctx context.Context, a *api.Admin, r *resolver, args []string) error {
+			res := apiSelectorResolver{r}
+			body := exitProfileBody{Name: args[0]}
+			if len(rules) == 0 {
+				return errors.New("at least one --rule is required")
+			}
+			for _, spec := range rules {
+				svcs, way, ok := strings.Cut(spec, "=")
+				if !ok || svcs == "" || way == "" {
+					return fmt.Errorf("rule %q: expected SERVICES=EXIT", spec)
+				}
+				var rule exitProfileRule
+				for _, sv := range strings.Split(svcs, ",") {
+					s, err := ParseService(sv)
+					if err != nil {
+						return fmt.Errorf("rule %q: %w", spec, err)
+					}
+					rule.Services = append(rule.Services, s)
+				}
+				if way != "gateway" {
+					id, err := res.ExitNodeID(ctx, way)
+					if err != nil {
+						return err
+					}
+					rule.ExitID = &id
+				}
+				body.Rules = append(body.Rules, rule)
+			}
+			if dnsVia != "" && dnsVia != "gateway" {
+				id, err := res.ExitNodeID(ctx, dnsVia)
+				if err != nil {
+					return err
+				}
+				body.DNSExitID = &id
+			}
+			if cmd.Flags().Changed("description") {
+				body.Description = &description
+			}
+			ps, err := api.ListAll[exitProfileItem](ctx, a, "/exit-profiles")
+			if err != nil {
+				return err
+			}
+			for _, p := range ps {
+				if strings.EqualFold(p.Name, args[0]) {
+					raw, err := a.Send(ctx, http.MethodPatch, "/exit-profiles/"+esc(p.ID), body, nil)
+					if err != nil {
+						return err
+					}
+					return done(raw, "Exit profile %s updated", args[0])
+				}
+			}
+			raw, err := a.Send(ctx, http.MethodPost, "/exit-profiles", body, nil)
+			if err != nil {
+				return err
+			}
+			return done(raw, "Exit profile %s created", args[0])
+		}),
+	}
+	set.Flags().StringArrayVar(&rules, "rule", nil, "SERVICES=EXIT (repeatable, in order)")
+	set.Flags().StringVar(&dnsVia, "dns-via", "", "resolve other names through this exit node (default: the gateway)")
+	set.Flags().StringVar(&description, "description", "", "description shown to users")
+	cmd.AddCommand(set)
+	cmd.AddCommand(&cobra.Command{
+		Use: "rm <name>", Aliases: []string{"delete"}, Short: "Delete an exit profile", Args: cobra.ExactArgs(1),
+		RunE: withAdminArgs(func(ctx context.Context, a *api.Admin, _ *resolver, args []string) error {
+			ps, err := api.ListAll[exitProfileItem](ctx, a, "/exit-profiles")
+			if err != nil {
+				return err
+			}
+			for _, p := range ps {
+				if strings.EqualFold(p.Name, args[0]) || p.ID == args[0] {
+					raw, err := a.Send(ctx, http.MethodDelete, "/exit-profiles/"+esc(p.ID), nil, nil)
+					if err != nil {
+						return err
+					}
+					return done(raw, "Exit profile %s deleted", p.Name)
+				}
+			}
+			return fmt.Errorf("exit profile %q not found", args[0])
+		}),
+	})
 	return cmd
 }
 

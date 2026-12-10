@@ -18,9 +18,10 @@ func (fakeResolver) PeerID(_ context.Context, r string) (string, error) {
 	}
 	return "p-" + r, nil
 }
-func (fakeResolver) NetworkID(_ context.Context, r string) (string, error) { return "n-" + r, nil }
-func (fakeResolver) SegmentID(_ context.Context, r string) (string, error) { return "s-" + r, nil }
-func (fakeResolver) RouteID(_ context.Context, r string) (string, error)   { return "r-" + r, nil }
+func (fakeResolver) NetworkID(_ context.Context, r string) (string, error)  { return "n-" + r, nil }
+func (fakeResolver) SegmentID(_ context.Context, r string) (string, error)  { return "s-" + r, nil }
+func (fakeResolver) RouteID(_ context.Context, r string) (string, error)    { return "r-" + r, nil }
+func (fakeResolver) ExitNodeID(_ context.Context, r string) (string, error) { return "x-" + r, nil }
 
 const policyYAML = `
 prune: true

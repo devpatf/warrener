@@ -70,7 +70,7 @@ func newRoot() *cobra.Command {
 		c.GroupID = "conn"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{newNetwork(), newPeer(), newKey(), newRoute(), newPolicy(), newUser(), newGroup()} {
+	for _, c := range []*cobra.Command{newNetwork(), newPeer(), newKey(), newRoute(), newExitNode(), newExitProfile(), newPolicy(), newUser(), newGroup()} {
 		c.GroupID = "admin"
 		root.AddCommand(c)
 	}
