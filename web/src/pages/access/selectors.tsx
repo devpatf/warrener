@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useList } from '../../api/queries';
-import type { Route, Selector, SelectorType, Service } from '../../api/types';
+import type { ExitNode, Route, Selector, SelectorType, Service } from '../../api/types';
 import { useAllSegments, useGroupMap, useNetworkMap, usePeerMap, useUserMap } from '../../features/common';
 import { useT } from '../../i18n';
 import { Button } from '../../ui/Button';
@@ -23,6 +23,7 @@ export function useLookup(): Lookup {
   const nets = useNetworkMap();
   const segs = useAllSegments(nets.list);
   const routes = useList<Route>('/routes', { status: 'approved' });
+  const exits = useList<ExitNode>('/exit-nodes');
   return useMemo(() => {
     const unknown = t.access.selector.unknown;
     const segName = (id: string) => {
@@ -30,14 +31,18 @@ export function useLookup(): Lookup {
       return sg ? `${nets.map.get(sg.networkId)?.slug ?? '?'}/${sg.name}` : unknown;
     };
     const routeList = routes.data?.items ?? [];
+    const exitList = exits.data?.items ?? [];
     return {
       tags: [...new Set(peers.list.flatMap((p) => p.tags))].sort(),
       label(sel) {
         switch (sel.type) {
           case 'any':
             return t.access.selector.anyLabel;
-          case 'internet':
-            return t.access.selector.internetLabel;
+          case 'internet': {
+            if (!sel.via) return t.access.selector.internetLabel;
+            const x = exitList.find((e) => e.id === sel.via);
+            return t.access.selector.internetVia(x ? x.peerName : unknown);
+          }
           case 'user':
             return users.map.get(sel.id)?.displayName ?? unknown;
           case 'group':
@@ -71,12 +76,17 @@ export function useLookup(): Lookup {
             return segs.map((sg) => ({ value: sg.id, label: `${segName(sg.id)} · ${sg.ipv4Cidr}` }));
           case 'route':
             return routeList.map((r) => ({ value: r.id, label: `${r.cidr} · ${r.peerName}` }));
+          case 'internet':
+            // Exit nodes a policy may send internet traffic through (the gateway's uplink is the empty choice).
+            return exitList
+              .filter((e) => e.status !== 'rejected')
+              .map((e) => ({ value: e.id, label: e.status === 'approved' ? e.peerName : `${e.peerName} · ${t.exits.status[e.status]}` }));
           default:
             return [];
         }
       },
     };
-  }, [t, users.map, users.list, groups.map, groups.list, peers.map, peers.list, nets.map, nets.list, segs, routes.data]);
+  }, [t, users.map, users.list, groups.map, groups.list, peers.map, peers.list, nets.map, nets.list, segs, routes.data, exits.data]);
 }
 
 const MONO: SelectorType[] = ['cidr', 'route', 'tag'];
@@ -147,7 +157,7 @@ export function SelectorPicker({ lookup, onAdd, allowed }: { lookup: Lookup; onA
   const add = () => {
     let sel: Selector | null = null;
     if (type === 'any') sel = { type: 'any' };
-    else if (type === 'internet') sel = { type: 'internet' };
+    else if (type === 'internet') sel = value ? { type: 'internet', via: value } : { type: 'internet' };
     else if (type === 'tag' && value.trim()) sel = { type: 'tag', value: value.trim().toLowerCase() };
     else if (type === 'cidr' && value.trim()) sel = { type: 'cidr', value: value.trim() };
     else if (value) sel = { type, id: value } as Selector;
@@ -221,7 +231,22 @@ export function SelectorPicker({ lookup, onAdd, allowed }: { lookup: Lookup; onA
               </Button>
             </div>
           )}
-          {(type === 'any' || type === 'internet') && (
+          {type === 'internet' && (
+            <div className={s.pickRow}>
+              <Select inputSize="sm" value={value} onChange={(e) => setValue(e.target.value)} aria-label={st.via}>
+                <option value="">{st.viaGateway}</option>
+                {opts.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {st.viaExit(o.label)}
+                  </option>
+                ))}
+              </Select>
+              <Button size="sm" variant="primary" onClick={add}>
+                {st.add}
+              </Button>
+            </div>
+          )}
+          {type === 'any' && (
             <Button size="sm" variant="primary" onClick={add}>
               {st.add}: {st.types[type]}
             </Button>

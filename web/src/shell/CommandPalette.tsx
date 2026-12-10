@@ -82,6 +82,7 @@ export function CommandPalette({ open, onClose, onSwitchLocale }: { open: boolea
         ['/machines', nav.machines, 'machine'],
         ['/devices', nav.devices, 'device'],
         ['/routes', nav.routes, 'route'],
+        ['/exits', nav.exits, 'globe'],
         ['/access', nav.access, 'access'],
         ['/users', nav.users, 'users'],
         ['/keys', nav.keys, 'key'],

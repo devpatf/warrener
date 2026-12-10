@@ -13,6 +13,7 @@ import { NetworkDetailPage } from './pages/networks/NetworkDetail';
 import { MachinesPage, DevicesPage } from './pages/peers/PeersList';
 import { PeerDetailPage } from './pages/peers/PeerDetail';
 import { RoutesPage } from './pages/Routes';
+import { ExitsPage } from './pages/exits/Exits';
 import { AccessPage } from './pages/access/Access';
 import { PolicyEditorPage } from './pages/access/PolicyEditor';
 import { UsersPage } from './pages/Users';
@@ -69,6 +70,7 @@ export const router = createHashRouter([
       { path: 'devices', element: admin(<DevicesPage />) },
       { path: 'peers/:id', element: admin(<PeerDetailPage />) },
       { path: 'routes', element: admin(<RoutesPage />) },
+      { path: 'exits', element: admin(<ExitsPage />) },
       { path: 'access', element: admin(<AccessPage />) },
       { path: 'access/new', element: admin(<PolicyEditorPage />) },
       { path: 'access/:id', element: admin(<PolicyEditorPage />) },

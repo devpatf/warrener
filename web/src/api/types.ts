@@ -175,6 +175,48 @@ export interface Route {
   createdAt: string;
 }
 
+/** A machine that offers its uplink to the internet (contracts §1); same life cycle as a route. */
+export interface ExitNode {
+  id: string;
+  peerId: string;
+  peerName: string;
+  networkId: string;
+  status: RouteStatus;
+  /** 0–126: transfer addresses and the gateway's wrx<slot> device. */
+  slot: number;
+  /** Interface the traffic leaves through (`--exit-egress`); absent = any. */
+  egress?: string | null;
+  egressUp?: boolean | null;
+  online: boolean;
+  description?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  createdAt: string;
+  profileCount: number;
+}
+export interface ExitRule {
+  services: Service[];
+  /** Exit node id; null = the gateway's own uplink. */
+  exitId: string | null;
+}
+export interface ExitProfile {
+  id: string;
+  name: string;
+  description?: string | null;
+  /** First match wins; traffic no rule matches takes the gateway's uplink. */
+  rules: ExitRule[];
+  dnsExitId?: string | null;
+  selectedBy: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ExitProfileInput {
+  name: string;
+  description?: string;
+  rules: ExitRule[];
+  dnsExitId?: string | null;
+}
+
 export type Selector =
   | { type: 'any' }
   | { type: 'user'; id: string }
@@ -185,8 +227,8 @@ export type Selector =
   | { type: 'network'; id: string }
   | { type: 'route'; id: string }
   | { type: 'cidr'; value: string }
-  /** Destinations only: the public internet through the gateway; devices may then route all traffic there. */
-  | { type: 'internet' };
+  /** Destinations only: the public internet through the gateway's uplink, or with `via` through that exit node. */
+  | { type: 'internet'; via?: string };
 export type SelectorType = Selector['type'];
 
 export type Service = { protocol: 'any' } | { protocol: 'icmp' } | { protocol: 'tcp' | 'udp'; ports: string };

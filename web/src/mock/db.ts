@@ -4,6 +4,8 @@ import type {
   AuditEvent,
   DnsRecord,
   EnrollmentKey,
+  ExitNode,
+  ExitProfile,
   Gateway,
   Group,
   Network,
@@ -340,6 +342,63 @@ r(officeRouter, '10.20.0.0/16', 'pending', 'masquerade', 'Office LAN', 1800);
 r(labRouter, '172.16.50.0/24', 'pending', 'routed', 'Lab management VLAN', 600);
 r(officeRouter, '10.99.0.0/24', 'rejected', 'masquerade', 'Guest Wi-Fi', 12 * DAY);
 
+// ---------- exit nodes ----------
+export const exitNodes: ExitNode[] = [];
+const xn = (peer: Peer, slot: number, status: ExitNode['status'], egress: string | null, egressUp: boolean | null, description: string, age: number): ExitNode => {
+  const node: ExitNode = {
+    id: uid(),
+    peerId: peer.id,
+    peerName: peer.name,
+    networkId: peer.networkId,
+    status,
+    slot,
+    egress,
+    egressUp,
+    online: peer.online,
+    description,
+    approvedBy: status === 'approved' ? alice.displayName : null,
+    approvedAt: status === 'approved' ? ago(age - 600) : null,
+    createdAt: ago(age),
+    profileCount: 0,
+  };
+  exitNodes.push(node);
+  return node;
+};
+const cobalt = homelabPeers[HOMELAB.indexOf('cobalt')];
+const exitCobalt = xn(cobalt, 0, 'approved', 'vpn0', true, 'Commercial VPN (example)', 9 * DAY);
+xn(homelabPeers[HOMELAB.indexOf('kestrel')], 1, 'pending', null, true, '', 2400);
+
+export const exitProfiles: ExitProfile[] = [
+  {
+    id: uid(),
+    name: 'web-via-cobalt',
+    description: 'Web traffic through cobalt, everything else through the gateway',
+    rules: [
+      { services: [{ protocol: 'tcp', ports: '80,443' }, { protocol: 'udp', ports: '443' }], exitId: exitCobalt.id },
+      { services: [{ protocol: 'any' }], exitId: null },
+    ],
+    dnsExitId: exitCobalt.id,
+    selectedBy: 1,
+    createdAt: ago(8 * DAY),
+    updatedAt: ago(2 * DAY),
+  },
+  {
+    id: uid(),
+    name: 'all-via-cobalt',
+    description: 'Everything through cobalt',
+    rules: [{ services: [{ protocol: 'any' }], exitId: exitCobalt.id }],
+    dnsExitId: exitCobalt.id,
+    selectedBy: 0,
+    createdAt: ago(8 * DAY),
+    updatedAt: ago(8 * DAY),
+  },
+];
+/** profileCount as the server derives it. */
+export function recountExitProfiles() {
+  for (const n of exitNodes) n.profileCount = exitProfiles.filter((pr) => pr.dnsExitId === n.id || pr.rules.some((r) => r.exitId === n.id)).length;
+}
+recountExitProfiles();
+
 // ---------- policies ----------
 export const policies: Policy[] = [];
 const pol = (name: string, description: string, sources: Policy['sources'], destinations: Policy['destinations'], services: Policy['services'], hits: number, enabled = true): Policy => {
@@ -355,6 +414,7 @@ pol('monitoring-scrape', 'Prometheus scrapes node exporters', [{ type: 'tag', va
 pol('family-files', 'SMB shares in the home LAN for the household', [{ type: 'group', id: gFamily.id }], [{ type: 'cidr', value: '192.168.88.20/32' }], [{ protocol: 'tcp', ports: '445' }], 3310);
 pol('office-web', 'HTTP(S) to the web tier from the office', [{ type: 'network', id: office.net.id }], [{ type: 'tag', value: 'web' }], [{ protocol: 'tcp', ports: '80,443' }], 129004);
 pol('admins-internet', 'Admins may route all their traffic through the gateway', [{ type: 'group', id: gAdmins.id }], [{ type: 'internet' }], [{ protocol: 'any' }], 77120);
+pol('family-via-cobalt', 'The household may use the exit node cobalt', [{ type: 'group', id: gFamily.id }], [{ type: 'internet', via: exitCobalt.id }], [{ protocol: 'any' }], 20311);
 pol('eng-k8s-api', 'Engineers reach the Kubernetes API', [{ type: 'group', id: gEng.id }], [{ type: 'segment', id: k8s.id }], [{ protocol: 'tcp', ports: '6443' }], 512);
 pol('home-lan-dns', 'Home LAN devices may use the DNS on labedge', [{ type: 'route', id: homeLan.id }], [{ type: 'tag', value: 'dns' }], [{ protocol: 'udp', ports: '53' }, { protocol: 'tcp', ports: '53' }], 90211);
 pol('office-to-lab', 'Temporary: office network reaches the lab', [{ type: 'network', id: office.net.id }], [{ type: 'network', id: lab.net.id }], [{ protocol: 'any' }], 0, false);

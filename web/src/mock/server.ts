@@ -1,6 +1,6 @@
 // In-browser mock of the Warrener API (VITE_MOCK=1): intercepts fetch() for /api and fakes the SSE stream.
 import * as db from './db';
-import type { AuditEvent, FlowEnd, Overview, Peer, Policy, Resource, Selector, Service, TopologyFlow, User } from '../api/types';
+import type { AuditEvent, ExitProfile, ExitRule, FlowEnd, Overview, Peer, Policy, Resource, Selector, Service, TopologyFlow, User } from '../api/types';
 
 type Json = unknown;
 interface Ctx {
@@ -648,6 +648,89 @@ on('PATCH', '/routes/:id', (ctx) => {
   Object.assign(rt, ctx.body);
   emit('route.updated', rt);
   return rt;
+});
+
+// ---------- exit nodes / exit profiles ----------
+on('GET', '/exit-nodes', (ctx) => {
+  requireAdmin(ctx);
+  return list(db.exitNodes.filter((x) => !q(ctx, 'status') || x.status === q(ctx, 'status')), ctx);
+});
+for (const [action, status] of [['approve', 'approved'], ['reject', 'rejected'], ['disable', 'disabled']] as const)
+  on('POST', `/exit-nodes/:id/${action}`, (ctx) => {
+    const user = requireAdmin(ctx);
+    const node = find(db.exitNodes, ctx.params.id, 'Exit node');
+    node.status = status;
+    if (status === 'approved') {
+      node.approvedBy = user.displayName;
+      node.approvedAt = now();
+    }
+    addAudit(ctx, `exit.${action}`, 'exit_node', node.peerName);
+    emit('exit.updated', node);
+    bumpRevision();
+    return node;
+  });
+on('PATCH', '/exit-nodes/:id', (ctx) => {
+  requireAdmin(ctx);
+  const node = find(db.exitNodes, ctx.params.id, 'Exit node');
+  if (typeof ctx.body.description === 'string') node.description = ctx.body.description || null;
+  addAudit(ctx, 'exit.update', 'exit_node', node.peerName);
+  emit('exit.updated', node);
+  return node;
+});
+const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
+function checkProfile(body: Record<string, unknown>, selfId?: string) {
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string' || !PROFILE_NAME.test(body.name)) throw new HttpError(400, 'name must be 1-100 chars of letters, digits, space, _ . : -');
+    if (db.exitProfiles.some((x) => x.name === body.name && x.id !== selfId)) throw new HttpError(409, 'An exit profile with this name exists', 'NAME_TAKEN');
+  }
+  const rules = body.rules as ExitRule[] | undefined;
+  if (rules !== undefined && (!Array.isArray(rules) || rules.length < 1 || rules.length > 32)) throw new HttpError(400, 'rules: 1–32 rules');
+  const ids = [...(rules ?? []).map((r) => r.exitId), body.dnsExitId as string | null | undefined].filter((x): x is string => !!x);
+  const missing = ids.filter((id) => !db.exitNodes.some((n) => n.id === id));
+  if (missing.length) throw new HttpError(400, `Unknown exit node(s): ${missing.join(', ')}`, 'UNKNOWN_EXIT_NODE');
+}
+on('GET', '/exit-profiles', (ctx) => (requireAdmin(ctx), list(db.exitProfiles, ctx)));
+on('POST', '/exit-profiles', (ctx) => {
+  requireAdmin(ctx);
+  checkProfile(ctx.body);
+  if (ctx.body.name === undefined || ctx.body.rules === undefined) throw new HttpError(400, 'name and rules are required');
+  const pr: ExitProfile = {
+    id: db.uid(),
+    name: String(ctx.body.name),
+    description: (ctx.body.description as string) || null,
+    rules: ctx.body.rules as ExitRule[],
+    dnsExitId: (ctx.body.dnsExitId as string) || null,
+    selectedBy: 0,
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  db.exitProfiles.push(pr);
+  db.recountExitProfiles();
+  addAudit(ctx, 'exit_profile.create', 'exit_profile', pr.name);
+  bumpRevision();
+  return pr;
+});
+on('PATCH', '/exit-profiles/:id', (ctx) => {
+  requireAdmin(ctx);
+  const pr = find(db.exitProfiles, ctx.params.id, 'Exit profile');
+  checkProfile(ctx.body, pr.id);
+  if (ctx.body.name !== undefined) pr.name = String(ctx.body.name);
+  if (ctx.body.description !== undefined) pr.description = (ctx.body.description as string) || null;
+  if (ctx.body.rules !== undefined) pr.rules = ctx.body.rules as ExitRule[];
+  if (ctx.body.dnsExitId !== undefined) pr.dnsExitId = (ctx.body.dnsExitId as string | null) || null;
+  pr.updatedAt = now();
+  db.recountExitProfiles();
+  addAudit(ctx, 'exit_profile.update', 'exit_profile', pr.name);
+  bumpRevision();
+  return pr;
+});
+on('DELETE', '/exit-profiles/:id', (ctx) => {
+  requireAdmin(ctx);
+  const i = db.exitProfiles.findIndex((x) => x.id === ctx.params.id);
+  if (i >= 0) addAudit(ctx, 'exit_profile.delete', 'exit_profile', db.exitProfiles.splice(i, 1)[0].name);
+  db.recountExitProfiles();
+  bumpRevision();
+  return undefined;
 });
 
 // ---------- policies ----------

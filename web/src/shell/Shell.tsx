@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLiveEvents, useLiveState } from '../api/events';
 import { api } from '../api/client';
 import { useApi, useList } from '../api/queries';
-import type { Route } from '../api/types';
+import type { ExitNode, Route } from '../api/types';
 import { useAuth } from '../core/auth';
 import { useTheme } from '../core/theme';
 import { LOCALES, useI18n } from '../i18n';
@@ -41,6 +41,8 @@ export function Shell() {
   useLiveEvents(!!user);
   const pending = useList<Route>(isAdmin ? '/routes' : null, { status: 'pending' }, { refetchInterval: 60_000 });
   const pendingCount = pending.data?.total ?? 0;
+  const pendingExits = useList<ExitNode>(isAdmin ? '/exit-nodes' : null, { status: 'pending' }, { refetchInterval: 60_000 });
+  const pendingExitCount = pendingExits.data?.total ?? 0;
 
   useEffect(() => setNavOpen(false), [location.pathname]);
   useEffect(() => {
@@ -65,6 +67,7 @@ export function Shell() {
             { to: '/machines', label: n.machines, icon: 'machine' },
             { to: '/devices', label: n.devices, icon: 'device' },
             { to: '/routes', label: n.routes, icon: 'route', badge: pendingCount, badgeLabel: n.pendingRoutes(pendingCount) },
+            { to: '/exits', label: n.exits, icon: 'globe', badge: pendingExitCount, badgeLabel: n.pendingExits(pendingExitCount) },
             { to: '/access', label: n.access, icon: 'access' },
           ],
         },

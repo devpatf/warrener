@@ -70,6 +70,11 @@ function handle(qc: QueryClient, type: string, data: unknown) {
       void invalidate(qc, '/routes', '/overview', '/peers');
       break;
     }
+    case 'exit.updated':
+    case 'exit.removed':
+      // ExitNode or { id }: the list, pending badge and profile labels all come from /exit-nodes and /exit-profiles.
+      void invalidate(qc, '/exit-nodes', '/exit-profiles');
+      break;
     case 'audit': {
       const ev = data as AuditEvent;
       qc.setQueryData<Overview>(queryKey('/overview'), (old) =>
@@ -84,7 +89,7 @@ function handle(qc: QueryClient, type: string, data: unknown) {
   }
 }
 
-const EVENT_TYPES = ['revision', 'peer.updated', 'peer.removed', 'peer.handshake', 'gateway.updated', 'route.updated', 'audit'];
+const EVENT_TYPES = ['revision', 'peer.updated', 'peer.removed', 'peer.handshake', 'gateway.updated', 'route.updated', 'exit.updated', 'exit.removed', 'audit'];
 
 /** Opens the SSE stream while mounted (inside the authenticated shell). Reconnects with backoff. */
 export function useLiveEvents(enabled: boolean) {
