@@ -4,6 +4,8 @@ import (
 	"hash/fnv"
 	"net/http"
 	"net/netip"
+	"os"
+	"strconv"
 	"sync/atomic"
 )
 
@@ -78,9 +80,17 @@ func fnv32a(s string) uint32 {
 	return h.Sum32()
 }
 
-// FullTunnelMark is the fwmark (and routing table) of a full tunnel on Linux, stable per interface name.
+// FullTunnelMark is the fwmark (and routing table) of a full tunnel on Linux, stable per interface name. The per-
+// interface part stays in the low 11 bits: other software tests single mark bits (a transparent proxy on 0x800,
+// kube-proxy on 0x4000/0x8000, …) and would otherwise take the tunnel's own packets. $WARRENER_FWMARK overrides it
+// (decimal or 0x hex, not 0) for hosts where it still collides.
 func FullTunnelMark(iface string) uint32 {
-	return 0x57520000 | fnv32a(iface)&0xffff
+	if v := os.Getenv("WARRENER_FWMARK"); v != "" {
+		if m, err := strconv.ParseUint(v, 0, 32); err == nil && m != 0 {
+			return uint32(m)
+		}
+	}
+	return 0x57520000 | fnv32a(iface)&0x07ff
 }
 
 // FullTunnelRulePriority is the priority of the first of the two policy-routing rules on Linux.

@@ -355,7 +355,7 @@ LANs (those stay reachable):
 
 - **Linux:** like wg-quick: the WireGuard device gets fwmark `M`, table `M` holds `default dev wrn0` (v4 and v6), rules
   `lookup main suppress_prefixlength 0` and `not fwmark M lookup M` (priorities `P`, `P+1`); `M` = `0x57520000 |
-  (fnv32a(interface) & 0xffff)`, `P` = `5200 + fnv32a(interface) % 400 * 2`. nft table `inet warrener_exit`
+  (fnv32a(interface) & 0x07ff)` (bits other software commonly tests stay clear; `$WARRENER_FWMARK` overrides it), `P` = `5200 + fnv32a(interface) % 400 * 2`. nft table `inet warrener_exit`
   (`…_<instance>`) restores the mark on the encrypted UDP replies (`meta mark set ct mark` / `ct mark set meta mark`)
   and drops packets for the tunnel addresses that arrive on other interfaces; `net.ipv4.conf.all.src_valid_mark=1`
   so strict reverse-path filtering accepts the replies. systemd-resolved: routing domain `~.` and `default-route
