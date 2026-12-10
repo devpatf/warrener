@@ -90,6 +90,7 @@ export function App() {
   const autoRenew = !!st?.autoRenew;
   // The choice exists for signed-in devices and machines (gateways never route everything).
   const routeAllOffered = !!st && st.mode !== 'gateway' && st.state !== 'logged_out' && st.state !== 'unconfigured';
+  const activeProfile = st?.exitProfile ? st.exitProfiles?.find((p) => p.id === st.exitProfile) : undefined;
 
   const toggle = () => {
     switch (phase) {
@@ -195,7 +196,7 @@ export function App() {
             {live && st?.routeAllActive && (
               <p className="hero-badge">
                 <Globe size={13} />
-                {t('routeall.badge')}
+                {activeProfile ? t('routeall.badge.via', { name: activeProfile.name }) : t('routeall.badge')}
               </p>
             )}
           </div>
@@ -230,7 +231,14 @@ export function App() {
 
         {st && (live || phase === 'connecting') && st.peer && <AddressCard status={st} now={now} />}
 
-        {routeAllOffered && <RouteAll view={view} live={live} onChange={(on) => run(() => bridge.setRouteAll(on))} />}
+        {routeAllOffered && (
+          <RouteAll
+            view={view}
+            live={live}
+            onChange={(on) => run(() => bridge.setRouteAll(on))}
+            onWayOut={(id) => run(() => bridge.setExitProfile(id))}
+          />
+        )}
 
         <Resources state={res} live={live} />
       </main>

@@ -39,10 +39,46 @@ type Status struct {
 	// RouteAll is the user's choice to send all traffic through Warrener (POST /v1/route-all);
 	// the daemon keeps it across restarts and sessions.
 	RouteAll bool `json:"routeAll,omitempty"`
-	// RouteAllAllowed: the current network map allows it (a policy lets this device reach the internet).
+	// RouteAllAllowed: the current network map allows the chosen way out (the gateway's uplink:
+	// InternetAllowed; an exit profile: listed in ExitProfiles).
 	RouteAllAllowed bool `json:"routeAllAllowed,omitempty"`
-	// RouteAllActive: both, and the default route through the tunnel is in place.
+	// InternetAllowed: the map lets this device reach the internet through the gateway's own uplink.
+	InternetAllowed bool `json:"internetAllowed,omitempty"`
+	// RouteAllActive: both, and the default route through the tunnel is in place (with an exit
+	// profile only once the gateway steers this peer accordingly).
 	RouteAllActive bool `json:"routeAllActive,omitempty"`
+	// ExitProfile is the chosen way out while routing all traffic: an exit profile id, or empty for
+	// the gateway's own uplink.
+	ExitProfile string `json:"exitProfile,omitempty"`
+	// ExitProfiles are the exit profiles the current network map offers this peer.
+	ExitProfiles []ExitProfile `json:"exitProfiles,omitempty"`
+	// ExitNode is set when this machine advertises itself as an exit node.
+	ExitNode *ExitNode `json:"exitNode,omitempty"`
+}
+
+// ExitProfile is a way out to the internet an administrator defined (which traffic leaves through
+// which exit node).
+type ExitProfile struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// ExitNode is this machine's own exit-node state.
+type ExitNode struct {
+	Status   string `json:"status"` // pending | approved | rejected | disabled
+	Egress   string `json:"egress,omitempty"`
+	EgressUp *bool  `json:"egressUp,omitempty"`
+}
+
+// OfferedProfile returns the offered exit profile with id, or nil.
+func (s *Status) OfferedProfile(id string) *ExitProfile {
+	for i := range s.ExitProfiles {
+		if s.ExitProfiles[i].ID == id {
+			return &s.ExitProfiles[i]
+		}
+	}
+	return nil
 }
 
 // Peer is this host's own peer as seen by the daemon.
@@ -102,6 +138,8 @@ type DeviceSessionRequest struct {
 // RouteAllRequest is the body of POST /v1/route-all.
 type RouteAllRequest struct {
 	Enabled bool `json:"enabled"`
+	// ExitProfile selects the way out: an exit profile id, "" for the gateway's uplink; nil keeps it.
+	ExitProfile *string `json:"exitProfile,omitempty"`
 }
 
 type upRequest struct {

@@ -596,6 +596,58 @@ p {
   cursor: default;
 }
 
+/* Way out (gateway or an exit profile) below the switch. */
+.wayout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.wayout-label {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.picker-btn.is-warn {
+  border-color: color-mix(in oklch, var(--warn-text) 45%, transparent);
+  color: var(--warn-text);
+}
+
+.popover.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
+  width: 250px;
+}
+
+.popover-item.wayout-item {
+  height: auto;
+  min-height: 32px;
+  padding: 6px 10px;
+}
+
+.popover-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.wayout-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wayout-hint {
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
 /* On, but without effect (the network map does not allow internet access). */
 .switch.is-on.is-inert {
   background: var(--idle);

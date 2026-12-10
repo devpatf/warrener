@@ -105,6 +105,9 @@ func statusLabel(v app.View) (label string, icon []byte) {
 	case ipc.StateConnected:
 		if v.Status.RouteAllActive {
 			net += " · all traffic"
+			if p := v.Status.OfferedProfile(v.Status.ExitProfile); p != nil {
+				net += ": " + p.Name
+			}
 		}
 		return "Connected" + net, trayConnected
 	case ipc.StateConnecting:
@@ -135,7 +138,10 @@ func (t *tray) render(v app.View) {
 	networks := append([]ipc.Network{}, t.networks...)
 	key := label + "|" + string(state) + "|" + v.Busy + "|" + v.Config.NetworkID
 	if v.Status != nil {
-		key += fmt.Sprintf("|route:%t%t%s", v.Status.RouteAll, v.Status.RouteAllAllowed, v.Status.Mode)
+		key += fmt.Sprintf("|route:%t%t%s|exit:%s", v.Status.RouteAll, v.Status.RouteAllAllowed, v.Status.Mode, v.Status.ExitProfile)
+		for _, p := range v.Status.ExitProfiles {
+			key += "," + p.ID + "=" + p.Name
+		}
 	}
 	if v.Update != nil {
 		key += "|update:" + v.Update.Version + fmt.Sprint(v.Update.Installing)
@@ -221,22 +227,62 @@ func routeAllOffered(v app.View) bool {
 func (t *tray) addRouteAll(m *application.Menu, v app.View, connected bool) {
 	st := v.Status
 	label := "Route all traffic through Warrener"
-	if connected && !st.RouteAllAllowed {
+	allowed := st.RouteAllAllowed // the map allows the chosen way out
+	if connected && !allowed {
 		label += " (not allowed)"
 	}
 	want := !st.RouteAll
 	m.AddCheckbox(label, st.RouteAll).
-		SetEnabled(v.Busy == "" && (st.RouteAll || st.RouteAllAllowed)).
+		SetEnabled(v.Busy == "" && (st.RouteAll || allowed)).
 		OnClick(func(*application.Context) {
-			go func() {
-				if err := t.core.SetRouteAll(t.ctx, want); err != nil {
-					// Wails already flipped the check mark; put it back.
-					t.mu.Lock()
-					t.lastKey = ""
-					t.mu.Unlock()
-					v := t.core.View()
-					application.InvokeAsync(func() { t.render(v) })
-				}
-			}()
+			go t.rerenderOnError(t.core.SetRouteAll(t.ctx, want))
 		})
+	opts := wayOutOptions(st)
+	if len(opts) < 2 && st.ExitProfile == "" {
+		return
+	}
+	sub := m.AddSubmenu("Way out")
+	for _, o := range opts {
+		id := o.id
+		sub.AddRadio(o.label, id == st.ExitProfile).SetEnabled(v.Busy == "" && !o.disabled).OnClick(func(*application.Context) {
+			go t.rerenderOnError(t.core.SetExitProfile(t.ctx, id))
+		})
+	}
+}
+
+// rerenderOnError redraws the menu after a failed change: Wails already moved the check mark.
+func (t *tray) rerenderOnError(err error) {
+	if err == nil {
+		return
+	}
+	t.mu.Lock()
+	t.lastKey = ""
+	t.mu.Unlock()
+	v := t.core.View()
+	application.InvokeAsync(func() { t.render(v) })
+}
+
+type wayOut struct {
+	id, label string
+	disabled  bool // not allowed: listed only because it is the current choice
+}
+
+// wayOutOptions lists the ways out to the internet: the gateway's own uplink (while the map allows
+// it) and the exit profiles the network map offers. A chosen way out that is not (or no longer)
+// allowed stays listed, marked, so the choice remains visible.
+func wayOutOptions(st *ipc.Status) []wayOut {
+	var out []wayOut
+	switch {
+	case st.InternetAllowed:
+		out = append(out, wayOut{id: "", label: "Gateway"})
+	case st.ExitProfile == "":
+		out = append(out, wayOut{id: "", label: "Gateway (not allowed)", disabled: true})
+	}
+	for _, p := range st.ExitProfiles {
+		out = append(out, wayOut{id: p.ID, label: p.Name})
+	}
+	if st.ExitProfile != "" && st.OfferedProfile(st.ExitProfile) == nil {
+		out = append(out, wayOut{id: st.ExitProfile, label: "Chosen profile (not available)", disabled: true})
+	}
+	return out
 }

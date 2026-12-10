@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -186,5 +187,45 @@ func TestRouteAllRequestAlwaysSendsEnabled(t *testing.T) {
 	b, _ := json.Marshal(RouteAllRequest{Enabled: false})
 	if string(b) != `{"enabled":false}` {
 		t.Fatalf("got %s", b)
+	}
+}
+
+func TestSetRouteAllExitProfile(t *testing.T) {
+	var raw []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/route-all", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		raw = append(raw, string(b))
+		io.WriteString(w, `{"state":"connected","mode":"device","routeAll":true,"routeAllAllowed":true,"internetAllowed":true,"exitProfile":"x1",`+
+			`"exitProfiles":[{"id":"x1","name":"web-via-cobalt","description":"Web through cobalt"}],`+
+			`"exitNode":{"status":"approved","egress":"vpn","egressUp":false}}`)
+	})
+	c := fakeDaemon(t, mux)
+	ctx := context.Background()
+	x1, gw := "x1", ""
+	s, err := c.SetRouteAll(ctx, RouteAllRequest{Enabled: true, ExitProfile: &x1})
+	if err != nil || s == nil || s.ExitProfile != "x1" || len(s.ExitProfiles) != 1 || s.ExitProfiles[0].Description != "Web through cobalt" {
+		t.Fatalf("status %+v %v", s, err)
+	}
+	if !s.InternetAllowed || !s.RouteAllAllowed {
+		t.Fatalf("allowed flags %+v", s)
+	}
+	if p := s.OfferedProfile("x1"); p == nil || p.Name != "web-via-cobalt" || s.OfferedProfile("nope") != nil {
+		t.Fatalf("offered %+v", p)
+	}
+	if n := s.ExitNode; n == nil || n.Status != "approved" || n.Egress != "vpn" || n.EgressUp == nil || *n.EgressUp {
+		t.Fatalf("exit node %+v", n)
+	}
+	if _, err := c.SetRouteAll(ctx, RouteAllRequest{Enabled: true, ExitProfile: &gw}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.RouteAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`{"enabled":true,"exitProfile":"x1"}`, `{"enabled":true,"exitProfile":""}`, `{"enabled":false}`}
+	for i := range want {
+		if i >= len(raw) || strings.TrimSpace(raw[i]) != want[i] {
+			t.Fatalf("bodies %q, want %q", raw, want)
+		}
 	}
 }

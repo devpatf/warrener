@@ -4,7 +4,9 @@
 // ?still=1 freezes simulated transitions (for deterministic screenshots).
 // Routing all traffic: ?routeAll=1 starts with the choice on, ?internet=0 makes the "map" forbid it,
 // ?forbid=1 answers the switch like a machine-mode daemon to a non-root user.
-import type { Bridge, Network, Resource, Status, Theme, View } from './types';
+// Exit profiles: ?profiles=0 offers none, ?exit=<id> starts with that way out (x-web, x-all, or an unknown id),
+// ?steer=0 never confirms a profile (stays "switching").
+import type { Bridge, ExitProfile, Network, Resource, Status, Theme, View } from './types';
 
 const params = new URLSearchParams(location.search);
 const still = params.has('still');
@@ -47,13 +49,32 @@ function connectedStatus(left: number, total: number): { status: Status; started
 let routeAll = params.get('routeAll') === '1';
 const internet = params.get('internet') !== '0';
 const forbid = params.has('forbid');
+const PROFILES: ExitProfile[] =
+  params.get('profiles') === '0'
+    ? []
+    : [
+        { id: 'x-web', name: 'Web via cobalt', description: 'Web traffic leaves through cobalt, the rest through the gateway' },
+        { id: 'x-all', name: 'Everything via hydra', description: 'All traffic leaves through hydra' },
+      ];
+let exitProfile = params.get('exit') ?? '';
+const steer = params.get('steer') !== '0';
 
 /** Derives the route-all fields like the daemon: allowed comes from the map, which exists while up. */
 function withRoute(v: View): View {
   const st = v.status;
   if (!st || st.state === 'unconfigured' || st.state === 'logged_out') return v;
-  const allowed = internet && (st.state === 'connected' || st.state === 'connecting');
-  return { ...v, status: { ...st, routeAll, routeAllAllowed: allowed, routeAllActive: routeAll && allowed && st.state === 'connected' } };
+  const up = st.state === 'connected' || st.state === 'connecting';
+  const offered = up ? PROFILES : [];
+  const allowed = up && (exitProfile ? offered.some((p) => p.id === exitProfile) : internet);
+  const steered = !exitProfile || steer;
+  return {
+    ...v,
+    status: {
+      ...st, routeAll, routeAllAllowed: allowed, internetAllowed: up && internet,
+      routeAllActive: routeAll && allowed && steered && st.state === 'connected',
+      exitProfile: exitProfile || undefined, exitProfiles: offered,
+    },
+  };
 }
 
 const os = params.get('os') ?? 'linux';
@@ -170,6 +191,16 @@ export const bridge: Bridge = {
       throw new Error('only root may change routing on this machine');
     }
     routeAll = enabled;
+    set({ busy: '' });
+  },
+  async setExitProfile(id) {
+    set({ busy: 'route-all', error: '' });
+    await wait(still ? 0 : 350);
+    if (forbid) {
+      set({ busy: '', error: 'only root may change routing on this machine' });
+      throw new Error('only root may change routing on this machine');
+    }
+    exitProfile = id;
     set({ busy: '' });
   },
   async cancelLogin() {

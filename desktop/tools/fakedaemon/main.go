@@ -7,6 +7,8 @@
 // Behaviour: /v1/up without a session → 401 NEEDS_LOGIN; with a session → connecting, connected
 // after 1.5 s; /v1/down → disconnected; /v1/logout → logged_out. /v1/watch streams every change.
 // /v1/route-all stores the choice; it is active while connected and -internet (the map allows it).
+// Exit profiles: the "map" offers -profiles (id=name pairs); a chosen profile is allowed while offered
+// and active once connected (the fake gateway steers at once).
 package main
 
 import (
@@ -16,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +32,7 @@ type daemon struct {
 	watchers map[chan ipc.Status]struct{}
 	ttl      time.Duration
 	internet bool // the "map" allows routing all traffic
+	profiles []ipc.ExitProfile
 }
 
 func (d *daemon) set(fn func(*ipc.Status)) {
@@ -36,7 +40,15 @@ func (d *daemon) set(fn func(*ipc.Status)) {
 	fn(&d.st)
 	// routeAllAllowed comes from the current map, which only exists while up.
 	up := d.st.State == ipc.StateConnected || d.st.State == ipc.StateConnecting
-	d.st.RouteAllAllowed = d.internet && up
+	d.st.InternetAllowed = d.internet && up
+	d.st.RouteAllAllowed = d.st.InternetAllowed
+	d.st.ExitProfiles = nil
+	if up {
+		d.st.ExitProfiles = d.profiles
+	}
+	if d.st.ExitProfile != "" {
+		d.st.RouteAllAllowed = up && d.st.OfferedProfile(d.st.ExitProfile) != nil
+	}
 	d.st.RouteAllActive = d.st.RouteAll && d.st.RouteAllAllowed && d.st.State == ipc.StateConnected
 	s := d.st
 	for w := range d.watchers {
@@ -72,12 +84,20 @@ func main() {
 	ttl := flag.Duration("ttl", 8*time.Hour, "device session length")
 	internet := flag.Bool("internet", true, "the network map allows routing all traffic")
 	routeAll := flag.Bool("route-all", false, "initial route-all choice")
+	profiles := flag.String("profiles", "x-web=Web via cobalt,x-all=Everything via hydra", "offered exit profiles (id=name,…)")
+	exitProfile := flag.String("exit-profile", "", "initial way out (exit profile id; empty = gateway)")
 	flag.Parse()
 
 	d := &daemon{watchers: map[chan ipc.Status]struct{}{}, ttl: *ttl, internet: *internet,
 		st: ipc.Status{State: ipc.StateLoggedOut, Mode: "device", ServerURL: os.Getenv("WARRENER_SERVER"), Version: "fake"}}
 	home := &ipc.NetworkRef{ID: "n-home", Name: "home"}
 	d.st.RouteAll = *routeAll
+	d.st.ExitProfile = *exitProfile
+	for _, kv := range strings.Split(*profiles, ",") {
+		if id, name, ok := strings.Cut(strings.TrimSpace(kv), "="); ok && id != "" {
+			d.profiles = append(d.profiles, ipc.ExitProfile{ID: id, Name: name})
+		}
+	}
 	switch *state {
 	case "connected":
 		d.session = true
@@ -174,7 +194,8 @@ func main() {
 		d.session = false
 		d.mu.Unlock()
 		d.set(func(s *ipc.Status) {
-			*s = ipc.Status{State: ipc.StateLoggedOut, Mode: "device", ServerURL: s.ServerURL, Version: "fake", RouteAll: s.RouteAll}
+			*s = ipc.Status{State: ipc.StateLoggedOut, Mode: "device", ServerURL: s.ServerURL, Version: "fake", RouteAll: s.RouteAll,
+				ExitProfile: s.ExitProfile}
 		})
 		w.WriteHeader(204)
 	})
@@ -184,7 +205,12 @@ func main() {
 			writeJSON(w, 400, map[string]any{"statusCode": 400, "error": "Bad Request", "message": "invalid body", "code": "INVALID_REQUEST"})
 			return
 		}
-		d.set(func(s *ipc.Status) { s.RouteAll = req.Enabled })
+		d.set(func(s *ipc.Status) {
+			s.RouteAll = req.Enabled
+			if req.ExitProfile != nil {
+				s.ExitProfile = *req.ExitProfile
+			}
+		})
 		d.mu.Lock()
 		st := d.st
 		d.mu.Unlock()

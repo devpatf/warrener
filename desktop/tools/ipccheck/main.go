@@ -57,6 +57,7 @@ func main() {
 		}
 	}
 	check("routeAllActive implies routeAll and routeAllAllowed", !st.RouteAllActive || (st.RouteAll && st.RouteAllAllowed), st)
+	check("an active exit profile is one the map offers", !st.RouteAllActive || st.ExitProfile == "" || st.OfferedProfile(st.ExitProfile) != nil, st)
 	if st.Mode == "device" && st.State == ipc.StateConnected {
 		ns, err := c.Networks(ctx)
 		check("GET /v1/networks decodes", err == nil && len(ns) > 0, ns)

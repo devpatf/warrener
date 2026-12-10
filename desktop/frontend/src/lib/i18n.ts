@@ -86,6 +86,16 @@ const en = {
   'routeall.denied': 'Your administrator has not allowed internet access through Warrener.',
   'routeall.macos': 'Names outside Warrener use your Mac’s DNS servers.',
   'routeall.badge': 'All traffic via Warrener',
+  'routeall.badge.via': 'All traffic · {name}',
+  'wayout.label': 'Way out',
+  'wayout.choose': 'Choose the way out to the internet',
+  'wayout.gateway': 'Gateway',
+  'wayout.gateway.hint': 'Through the Warrener gateway’s own internet connection',
+  'wayout.unknown': 'Chosen profile',
+  'wayout.unavailable': 'The chosen way out is not available for this device.',
+  'wayout.unavailable.short': 'Not available for this device',
+  'wayout.pending': 'Switching to {name}…',
+  'wayout.via': 'Way out: {name}. Your local network stays reachable.',
 };
 
 type Key = keyof typeof en;
@@ -171,6 +181,16 @@ const de: Partial<Record<Key, string>> = {
   'routeall.denied': 'Ihr Administrator hat den Internetzugang über Warrener nicht freigegeben.',
   'routeall.macos': 'Namen außerhalb von Warrener nutzen die DNS-Server Ihres Mac.',
   'routeall.badge': 'Gesamter Datenverkehr über Warrener',
+  'routeall.badge.via': 'Gesamter Datenverkehr · {name}',
+  'wayout.label': 'Ausgang',
+  'wayout.choose': 'Ausgang ins Internet wählen',
+  'wayout.gateway': 'Gateway',
+  'wayout.gateway.hint': 'Über die Internetverbindung des Warrener-Gateways',
+  'wayout.unknown': 'Gewähltes Profil',
+  'wayout.unavailable': 'Der gewählte Ausgang ist für dieses Gerät nicht verfügbar.',
+  'wayout.unavailable.short': 'Für dieses Gerät nicht verfügbar',
+  'wayout.pending': 'Wechsle zu {name} …',
+  'wayout.via': 'Ausgang: {name}. Ihr lokales Netzwerk bleibt erreichbar.',
 };
 
 const lang = (new URLSearchParams(location.search).get('lang') ?? navigator.language ?? 'en').toLowerCase().startsWith('de') ? 'de' : 'en';

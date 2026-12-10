@@ -58,6 +58,10 @@ type daemon struct {
 	ups     []string
 	// route-all: allowed by the map; forbid answers 403 FORBIDDEN (machine mode, not root)
 	routeAll, routeAllAllowed, forbid bool
+	// exit profiles: the choice, the offered ones; oldDaemon ignores exitProfile in the request
+	exitProfile string
+	profiles    []ipc.ExitProfile
+	oldDaemon   bool
 }
 
 func (d *daemon) handler() http.Handler {
@@ -78,6 +82,9 @@ func (d *daemon) handler() http.Handler {
 			return
 		}
 		d.routeAll = b.Enabled
+		if b.ExitProfile != nil && !d.oldDaemon {
+			d.exitProfile = *b.ExitProfile
+		}
 		json.NewEncoder(w).Encode(d.statusLocked())
 	})
 	mux.HandleFunc("POST /v1/device/session", func(w http.ResponseWriter, r *http.Request) {
@@ -108,8 +115,15 @@ func (d *daemon) handler() http.Handler {
 }
 
 func (d *daemon) statusLocked() ipc.Status {
-	return ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp, AutoRenew: d.auto, RouteAll: d.routeAll,
-		RouteAllAllowed: d.routeAllAllowed, RouteAllActive: d.routeAll && d.routeAllAllowed && d.state == ipc.StateConnected}
+	st := ipc.Status{State: d.state, Mode: "device", ExpiresAt: d.exp, AutoRenew: d.auto, RouteAll: d.routeAll,
+		ExitProfile: d.exitProfile, ExitProfiles: d.profiles}
+	st.RouteAllAllowed = d.routeAllAllowed
+	st.InternetAllowed = d.routeAllAllowed // routeAllAllowed configures the gateway uplink
+	if d.exitProfile != "" {
+		st.RouteAllAllowed = st.OfferedProfile(d.exitProfile) != nil
+	}
+	st.RouteAllActive = d.routeAll && st.RouteAllAllowed && d.state == ipc.StateConnected
+	return st
 }
 
 func startDaemon(t *testing.T, d *daemon) *ipc.Client {
@@ -294,5 +308,57 @@ func TestSetRouteAllOldDaemon(t *testing.T) {
 	}
 	if want := "update Warrener"; !strings.Contains(err.Error(), want) {
 		t.Fatalf("err %q lacks %q", err, want)
+	}
+}
+
+func TestSetExitProfile(t *testing.T) {
+	d := &daemon{state: ipc.StateConnected, routeAllAllowed: true, routeAll: true,
+		profiles: []ipc.ExitProfile{{ID: "x1", Name: "web-via-cobalt", Description: "Web through cobalt"}}}
+	c := New(Options{Client: startDaemon(t, d), Platform: &fakePlatform{}, ConfigPath: filepath.Join(t.TempDir(), "d.json")})
+	ctx := context.Background()
+	c.Refresh(ctx)
+
+	if err := c.SetExitProfile(ctx, "x1"); err != nil {
+		t.Fatal(err)
+	}
+	v := c.View()
+	if v.Status.ExitProfile != "x1" || !v.Status.RouteAll || !v.Status.RouteAllActive || v.Busy != "" || v.Error != "" {
+		t.Fatalf("after x1: %+v", v)
+	}
+	// Back to the gateway's uplink: an empty id is sent, not left out.
+	if err := c.SetExitProfile(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.View(); v.Status.ExitProfile != "" || !v.Status.RouteAll || !v.Status.InternetAllowed || !v.Status.RouteAllAllowed {
+		t.Fatalf("after gateway: %+v", v.Status)
+	}
+	// Choosing the way out while route-all is off keeps it off.
+	if err := c.SetRouteAll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetExitProfile(ctx, "x1"); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.View(); v.Status.ExitProfile != "x1" || v.Status.RouteAll || v.Status.RouteAllActive {
+		t.Fatalf("while off: %+v", v.Status)
+	}
+	// A profile the map no longer offers: kept, but not allowed.
+	d.mu.Lock()
+	d.profiles = nil
+	d.routeAll = true
+	d.mu.Unlock()
+	c.Refresh(ctx)
+	if v := c.View(); v.Status.RouteAllAllowed || v.Status.RouteAllActive || v.Status.OfferedProfile("x1") != nil || !v.Status.InternetAllowed {
+		t.Fatalf("not offered: %+v", v.Status)
+	}
+
+	// A daemon from before exit profiles ignores the field: say so instead of pretending.
+	d.mu.Lock()
+	d.oldDaemon = true
+	d.exitProfile = ""
+	d.mu.Unlock()
+	err := c.SetExitProfile(ctx, "x1")
+	if err == nil || !strings.Contains(err.Error(), "update Warrener") || c.View().Error != err.Error() {
+		t.Fatalf("old daemon: %v", err)
 	}
 }

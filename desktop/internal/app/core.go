@@ -506,19 +506,43 @@ func (c *Core) SetRouteAll(ctx context.Context, enabled bool) error {
 	if err := c.begin("route-all"); err != nil {
 		return err
 	}
-	st, err := c.ipc.RouteAll(ctx, enabled)
+	return c.end(humanize(c.routeAll(ctx, ipc.RouteAllRequest{Enabled: enabled})))
+}
+
+// SetExitProfile chooses the way out while routing all traffic: an exit profile the network map
+// offers (Status.ExitProfiles), or "" for the gateway's own uplink. The route-all switch keeps its
+// position; the daemon keeps the choice and tells the server, and the profile becomes active once
+// the gateway steers this device (Status.RouteAllActive).
+func (c *Core) SetExitProfile(ctx context.Context, id string) error {
+	if err := c.begin("route-all"); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	enabled := c.status != nil && c.status.RouteAll
+	c.mu.Unlock()
+	err := c.routeAll(ctx, ipc.RouteAllRequest{Enabled: enabled, ExitProfile: &id})
+	return c.end(humanize(err))
+}
+
+func (c *Core) routeAll(ctx context.Context, req ipc.RouteAllRequest) error {
+	st, err := c.ipc.SetRouteAll(ctx, req)
 	switch {
 	case err != nil:
 		var ae *ipc.APIError
 		if errors.As(err, &ae) && (ae.StatusCode == http.StatusNotFound || ae.StatusCode == http.StatusMethodNotAllowed) {
 			err = errors.New("this Warrener service cannot route all traffic yet; update Warrener on this computer")
 		}
+		return err
 	case st != nil:
 		c.setStatus(st)
+		// A daemon from before exit profiles ignores the field and keeps routing through the gateway.
+		if req.ExitProfile != nil && st.ExitProfile != *req.ExitProfile {
+			return errors.New("this Warrener service cannot choose a way out yet; update Warrener on this computer")
+		}
 	default:
 		c.Refresh(ctx)
 	}
-	return c.end(humanize(err))
+	return nil
 }
 
 // Logout ends the device session at the daemon (and thereby at the server).

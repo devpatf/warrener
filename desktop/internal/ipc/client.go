@@ -184,8 +184,14 @@ func (c *Client) Down(ctx context.Context) error {
 // RouteAll turns routing all traffic through Warrener on or off. It returns the new status, or nil
 // when the daemon answered without a body.
 func (c *Client) RouteAll(ctx context.Context, enabled bool) (*Status, error) {
+	return c.SetRouteAll(ctx, RouteAllRequest{Enabled: enabled})
+}
+
+// SetRouteAll sends a full POST /v1/route-all (with the way out when req.ExitProfile is set). It
+// returns the new status, or nil when the daemon answered without a body.
+func (c *Client) SetRouteAll(ctx context.Context, req RouteAllRequest) (*Status, error) {
 	var s Status
-	if err := c.do(ctx, http.MethodPost, "/v1/route-all", RouteAllRequest{Enabled: enabled}, &s); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/v1/route-all", req, &s); err != nil {
 		return nil, err
 	}
 	if s.State == "" {

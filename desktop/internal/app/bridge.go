@@ -38,6 +38,9 @@ func (b *Bridge) CancelLogin() { b.core.CancelLogin() }
 // SetRouteAll turns routing all traffic through Warrener on or off.
 func (b *Bridge) SetRouteAll(enabled bool) error { return b.core.SetRouteAll(b.ctx, enabled) }
 
+// SetExitProfile chooses the way out while routing all traffic ("" = the gateway's uplink).
+func (b *Bridge) SetExitProfile(id string) error { return b.core.SetExitProfile(b.ctx, id) }
+
 // Logout ends the device session.
 func (b *Bridge) Logout() error { return b.core.Logout(b.ctx) }
 

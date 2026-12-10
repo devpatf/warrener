@@ -18,6 +18,7 @@ export const bridge: Bridge = {
   cancelLogin: () => call('CancelLogin'),
   logout: () => call('Logout'),
   setRouteAll: (enabled) => call('SetRouteAll', enabled),
+  setExitProfile: (id) => call('SetExitProfile', id),
   networks: () => call<Network[]>('Networks').then((n) => n ?? []),
   resources: () => call<Resource[]>('Resources').then((r) => r ?? []),
   selectNetwork: (id) => call('SelectNetwork', id),

@@ -16,10 +16,24 @@ export interface Status {
   version?: string | null;
   /** The user's choice: route all traffic through Warrener (kept by the daemon). */
   routeAll?: boolean | null;
-  /** The current network map allows it (a policy lets this device reach the internet). */
+  /** The current network map allows the chosen way out (gateway uplink: internetAllowed; profile: offered). */
   routeAllAllowed?: boolean | null;
-  /** Both, and the default route through the tunnel is in place. */
+  /** The map lets this device reach the internet through the gateway's own uplink. */
+  internetAllowed?: boolean | null;
+  /** Both, and the default route through the tunnel is in place (with an exit profile: once the gateway steers us). */
   routeAllActive?: boolean | null;
+  /** The chosen way out: an exit profile id; absent/empty = the gateway's own uplink. */
+  exitProfile?: string | null;
+  /** Exit profiles the network map offers this device. */
+  exitProfiles?: ExitProfile[] | null;
+  /** This machine advertises itself as an exit node. */
+  exitNode?: { status: string; egress?: string | null; egressUp?: boolean | null } | null;
+}
+
+export interface ExitProfile {
+  id: string;
+  name: string;
+  description?: string | null;
 }
 
 export type DaemonProblem = 'not_running' | 'permission' | 'error';
@@ -78,6 +92,8 @@ export interface Bridge {
   cancelLogin(): Promise<void>;
   logout(): Promise<void>;
   setRouteAll(enabled: boolean): Promise<void>;
+  /** The way out while routing all traffic: an exit profile id, '' for the gateway's uplink. */
+  setExitProfile(id: string): Promise<void>;
   networks(): Promise<Network[]>;
   resources(): Promise<Resource[]>;
   selectNetwork(id: string): Promise<void>;
