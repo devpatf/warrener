@@ -90,7 +90,7 @@ if ! fetch "$WARRENER_URL/downloads/wrn.service" "$TMP/wrn.service" 2>/dev/null;
 [Unit]
 Description=Warrener agent (wrn daemon)
 Wants=network-online.target
-After=network-online.target
+After=network-online.target time-sync.target
 
 [Service]
 EnvironmentFile=-/etc/default/wrn

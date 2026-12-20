@@ -5,6 +5,10 @@ Wants=network-online.target
 After=network-online.target nss-lookup.target
 # DNS integration is optional; order after resolved when it exists.
 After=systemd-resolved.service
+# A handshake whose timestamp is older than the last one the gateway saw is dropped as a replay: on hosts
+# without a real-time clock, start once the clock is set (time-sync.target waits only while
+# systemd-time-wait-sync.service is enabled, otherwise it orders nothing).
+After=time-sync.target
 
 [Service]
 Type=simple
