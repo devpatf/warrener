@@ -104,7 +104,10 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --console=plain :app:assembleRelease -PwarrenerVersion=${{ needs.version.outputs.version }}
+        # One more try after a minute when a throttled repository breaks the download (see ci.yml).
+        run: |
+          build() { ./gradlew --no-daemon --console=plain :app:assembleRelease -PwarrenerVersion=${{ needs.version.outputs.version }}; }
+          build || { sleep 60; build; }
       - name: collect
         run: |
           mkdir -p android-dist && echo "Warrener for Android" > android-dist/README.txt

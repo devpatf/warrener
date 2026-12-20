@@ -146,8 +146,12 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       # JVM unit tests (session engine, API client, mapping); no emulator. The release build runs R8.
+      # Tag runs start without a Gradle cache, so a throttled repository fails the whole download: one more
+      # try after a minute (Gradle's own retries are in gradle.properties).
       - working-directory: android
-        run: ./gradlew --no-daemon --console=plain :core:test :app:lintRelease :app:assembleRelease
+        run: |
+          tasks=":core:test :app:lintRelease :app:assembleRelease"
+          ./gradlew --no-daemon --console=plain $tasks || { sleep 60; ./gradlew --no-daemon --console=plain $tasks; }
 
   deploy-lint:
     name: deploy (compose + shell lint)
