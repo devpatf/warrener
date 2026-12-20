@@ -145,6 +145,9 @@ type rtState struct {
 	gatewayExits    bool
 	exitSync        exitSync
 	exitWithdrawn   bool
+
+	// hs is the gateway-handshake watchdog (handshake.go).
+	hs handshakeWatch
 }
 
 type session struct {
@@ -593,6 +596,9 @@ func (d *Daemon) Status() ipc.Status {
 		s.State = ipc.StateConnected
 	default:
 		s.State = ipc.StateConnecting
+	}
+	if s.Error == "" && s.State == ipc.StateConnecting {
+		s.Error = handshakeError(rt.hs, now)
 	}
 	if s.Error == "" && rt.lastErr != "" && s.State != ipc.StateConnected {
 		s.Error = rt.lastErr

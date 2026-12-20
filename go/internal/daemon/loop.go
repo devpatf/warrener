@@ -325,6 +325,7 @@ func (d *Daemon) periodic(ctx context.Context) {
 	}
 	d.retryFailedApply(ctx, now)
 	d.retryExitProfile(ctx)
+	d.checkHandshake(now)
 }
 
 // overlayRetry is how often a map refused for an overlay conflict is tried again.

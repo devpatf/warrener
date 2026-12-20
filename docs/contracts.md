@@ -516,6 +516,11 @@ serialised (rotating refresh tokens must never be presented twice).
 
 `state`: `disconnected` = session/enrollment present but the tunnel is down (`wrn down`, `POST /v1/down`);
 `connecting` = up, waiting for the first map or a handshake (< 180 s); `logged_out` = device mode without a session.
+While a peer's gateway handshake is older than 180 s (with keepalive set; a fresh interface gets 30 s), the
+daemon starts a new handshake every 30 s and, after 90 s without success, moves the interface to a random UDP port
+(`listen-port 0`, backing off from 2 to 30 min) so a NAT that drops the gateway's replies gets a new mapping;
+`error` then says so (`no handshake with the gateway for …; changed the UDP port n× (now p) …`). Gateways are not
+watched; peers never pin their listen port.
 Mutations return the new status object; errors use the §0 error body with `code` (`NEEDS_LOGIN`, `SESSION_EXPIRED`,
 `FORBIDDEN`, `WRONG_MODE`, `NOT_CONFIGURED`, `INVALID_REQUEST`, `SERVER_ERROR` or a passed-through server code).
 In device mode `/v1/up`, `/v1/down`, `/v1/logout`, `/v1/device/session` are open to socket users; in machine/gateway
